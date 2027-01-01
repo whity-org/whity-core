@@ -88,13 +88,13 @@ test.describe('a form with files, from filling in to waiting', () => {
     }
 
     await together.getByRole('button', { name: 'Attach to these questions (2)' }).click();
-    await expect(together.getByRole('status')).toContainText('Files attached: 2');
+    await expect(together.getByRole('status')).toContainText('Files added: 2');
     await together.getByLabel('Question for scan 04.pdf').click();
     // An answered question is not offered again.
     await expect(page.getByRole('option', { name: 'The budget' })).toHaveCount(0);
     await page.getByRole('option', { name: 'A picture of the room' }).click();
     await together.getByRole('button', { name: 'Attach to these questions (1)' }).click();
-    await expect(together.getByRole('status')).toContainText('Files attached: 1');
+    await expect(together.getByRole('status')).toContainText('Files added: 1');
 
     // WHIT-1941: after coming back, each question names its file and the browser's own
     // "no file chosen" box is out of sight.
@@ -103,9 +103,9 @@ test.describe('a form with files, from filling in to waiting', () => {
     await page.reload();
     for (const [key, name] of [['budget', 'budget 2027.pdf'], ['plan', 'research plan.pdf'], ['room', 'scan 04.pdf']]) {
       await expect(page.getByTestId(`field-${key}-attached`)).toContainText(name);
-      await expect(page.locator(`#field-${key}`)).toHaveClass('sr-only');
+      await expect(page.locator(`#field-${key}`)).toBeHidden();
     }
-    await expect(page.getByRole('button', { name: 'Attach another instead' })).toHaveCount(3);
+    await expect(page.getByRole('button', { name: /^Replace / })).toHaveCount(3);
     await expectNothingSideways(page);
     if (PICTURES) {
       await page.getByTestId('field-budget-attached').scrollIntoViewIfNeeded();

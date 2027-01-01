@@ -1,0 +1,441 @@
+<!-- @dsCard group="Templates · Forms" height=900 width=1280 subtitle="WHIT-2078: one way to add files everywhere. Before, choosing, sending, attached, problems, files sent earlier, read only, and the other places. Screen, language, look and size change at the top" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adding files</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--background);color:var(--foreground);font:400 15px/1.5 var(--font-sans)}
+[lang=ar]{font-family:var(--font-arabic);line-height:1.7}
+h1,h2,h3,p,ul{margin:0;padding:0}
+ul{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+svg.i{flex:none;inline-size:20px;block-size:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+.sr{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* The board around the screen: not part of the design. */
+#tools{display:flex;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;background:var(--card);border-block-end:1px solid var(--border)}
+#tools label{display:grid;gap:2px}
+#tools select{min-block-size:44px;padding:0 10px;border:1px solid var(--input);border-radius:var(--radius-control);background:var(--card)}
+.bare #tools{display:none}
+#s{position:relative;margin-inline:auto;min-block-size:100vh;background:var(--background)}
+.phone #s{max-inline-size:390px;font-size:17px}
+main{padding:32px 24px 48px}
+.phone main{padding:20px 16px 32px}
+.w{max-inline-size:var(--form-max);margin-inline:auto;display:grid;gap:20px}
+.org{display:flex;align-items:center;gap:10px;font-weight:500}
+.logo{display:grid;place-items:center;inline-size:36px;block-size:36px;border-radius:var(--radius-control-sm);background:var(--primary);color:var(--primary-foreground);font-weight:600}
+h1{font-size:24px;line-height:1.3;font-weight:600}
+[lang=ar] h1{line-height:1.5}
+h2{font-size:18px;line-height:1.4;font-weight:600}
+.muted{color:var(--muted-foreground)}
+.small{font-size:13px}
+.phone .small{font-size:15px}
+.card{display:grid;gap:12px;padding:20px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--card)}
+.phone .card{padding:16px}
+.b,.go{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-block-size:40px;padding:6px 16px;border-radius:var(--radius-control);font-weight:500;line-height:1.3;cursor:pointer;text-align:center}
+.b{border:1px solid var(--input);background:var(--card)}
+.b:hover,.g:hover{background:var(--muted)}
+.go{border:0;background:var(--primary);color:var(--primary-foreground);box-shadow:var(--plane-primary-rest);font-weight:600}
+.g{display:inline-flex;align-items:center;gap:6px;min-block-size:32px;padding:4px 10px;border:0;border-radius:var(--radius-control-sm);background:none;font-weight:500;color:var(--link,var(--primary));cursor:pointer;text-decoration:none}
+.phone .b,.phone .go,.phone .g{min-block-size:48px}
+.phone .g{padding:8px 12px}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.sendrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.phone .sendrow{display:grid}
+
+/* The upload control */
+.up{display:grid;gap:10px}
+.lab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px}
+.lab b{font-weight:600}
+.drop{display:grid;justify-items:center;gap:10px;padding:20px 16px;border:1.5px dashed var(--input);border-radius:var(--radius-card);text-align:center;transition:background-color var(--dur-fast),border-color var(--dur-fast)}
+.drop .ic{color:var(--muted-foreground)}
+.drop.over{border-color:var(--primary);background:var(--primary-tint);color:var(--primary-tint-foreground);min-block-size:150px;align-content:center;font-weight:600}
+.drop.over .ic{color:inherit}
+.drop.bad{border-color:var(--error-text)}
+.drop.more{grid-template-columns:1fr auto;justify-items:start;align-items:center;text-align:start;padding:12px 16px}
+.phone .drop.more{grid-template-columns:1fr;justify-items:stretch}
+.phone .drop{padding:16px;justify-items:stretch;text-align:start}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.phone .btns{display:grid;justify-content:stretch}
+.facts{display:grid;gap:2px}
+.files{display:grid;border:1px solid var(--border);border-radius:var(--radius-card);overflow:hidden}
+.files>li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-block-size:64px;padding:10px 12px}
+.files>li+li{border-block-start:1px solid var(--border)}
+.phone .files>li{grid-template-columns:44px minmax(0,1fr)}
+.th{display:grid;place-items:center;inline-size:44px;block-size:44px;border-radius:var(--radius-control-sm);background:var(--muted);color:var(--muted-foreground);overflow:hidden}
+.th img,.th .pic{inline-size:100%;block-size:100%;object-fit:cover}
+.n{font-weight:500;overflow-wrap:anywhere}
+.st{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;color:var(--muted-foreground)}
+.ok{display:inline-flex;align-items:center;gap:4px;color:var(--success-text);font-weight:500}
+.ok svg.i,.er svg.i,.wa svg.i{inline-size:16px;block-size:16px}
+.acts{display:flex;flex-wrap:wrap;gap:0 4px}
+.phone .acts{grid-column:1/-1;margin-inline-start:44px;margin-block:-4px -6px}
+.err .th,.warn .th{align-self:start}
+.full{grid-column:2/-1}
+.bar{block-size:6px;border-radius:3px;background:var(--muted);overflow:hidden;margin-block:4px 2px}
+.bar i{display:block;block-size:100%;background:var(--primary);transition:inline-size .3s linear}
+.held .bar i{background:var(--input)}
+.err .th{background:var(--error-tint);color:var(--error-text)}
+.warn .th{background:var(--warning-tint);color:var(--warning-text)}
+.er{color:var(--error-text)}
+.wa{color:var(--warning-text)}
+.er,.wa{display:flex;gap:6px;align-items:start}
+.er svg.i,.wa svg.i{margin-block-start:3px}
+.note{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:10px 14px;border-radius:var(--radius-control);background:var(--muted)}
+.note>span{flex:1 1 220px}
+.note.w1{background:var(--warning-tint);color:var(--warning-text)}
+.note.info{background:var(--primary-tint);color:var(--primary-tint-foreground)}
+.note ul{list-style:disc;padding-inline-start:20px}
+/* Phone sheet */
+.scrim{position:fixed;inset:0;margin-inline:auto;background:var(--overlay);display:flex;align-items:end}
+.phone .scrim{max-inline-size:390px}
+.desk .scrim{align-items:center;justify-content:center}
+.sheet{inline-size:100%;display:grid;gap:4px;padding:16px 16px 24px;border-radius:var(--radius-dialog) var(--radius-dialog) 0 0;background:var(--popover)}
+.desk .sheet{max-inline-size:400px;border-radius:var(--radius-dialog)}
+.sheet .o{display:flex;align-items:center;gap:14px;min-block-size:60px;padding:8px;border:0;border-radius:var(--radius-control);background:none;text-align:start;cursor:pointer}
+.sheet .o:hover{background:var(--muted)}
+.sheet .o svg.i{inline-size:24px;block-size:24px;color:var(--primary)}
+.sheet .o span{display:grid}
+/* Other places */
+.logoRow{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.logoBox{display:grid;place-items:center;inline-size:150px;block-size:72px;border:1px solid var(--border);border-radius:var(--radius-control);background:var(--muted);font:600 18px var(--font-display);color:var(--primary)}
+.composer{display:flex;align-items:center;gap:8px;min-block-size:48px;padding:4px 8px;border:1px solid var(--input);border-radius:var(--radius-card)}
+.composer span{flex:1}
+</style>
+</head>
+<body>
+<div id="tools">
+<label>Screen <select id="t-view"></select></label>
+<label>Language <select id="t-lang"><option value="en">English</option><option value="ar">العربية</option></select></label>
+<label>Look <select id="t-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Size <select id="t-device"><option value="desk">Computer</option><option value="phone">Phone</option></select></label>
+</div>
+<div id="s"></div>
+<div id="live" class="sr" role="status"></div>
+<script>
+{
+const ICONS = {
+  upload: '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/>',
+  doc: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M9 13h6"/><path d="M9 17h6"/>',
+  image: '<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/>',
+  camera: '<path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
+  folder: '<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"/>',
+  check: '<path d="M5 12l5 5l10 -10"/>',
+  alert: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"/>',
+  plus: '<path d="M12 5l0 14"/><path d="M5 12l14 0"/>',
+  send: '<path d="M10 14l11 -11"/><path d="M21 3l-6.500 18a.55 .55 0 0 1 -1 0l-3.500 -7l-7 -3.500a.55 .55 0 0 1 0 -1l18 -6.500"/>',
+};
+const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+const VIEWS = [
+  ['before', 'Before choosing'], ['choose', 'Choosing'], ['sending', 'Sending'], ['offline', 'Connection lost'],
+  ['attached', 'Attached'], ['full', 'Too many'], ['problems', 'Problems'], ['same', 'Same file twice'],
+  ['missing', 'Required and empty'], ['kept', 'Sent earlier'], ['readonly', 'Only reading'], ['other', 'Other places'],
+];
+const P = new URLSearchParams(location.hash.slice(1));
+const st = { view: P.get('view') || 'before', lang: P.get('lang') || 'en', theme: P.get('theme') || 'light', device: P.get('device') || (innerWidth < 640 ? 'phone' : 'desk') };
+if (P.get('bare')) document.body.classList.add('bare');
+const T = (en, ar) => (st.lang === 'ar' ? ar : en);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const bdi = (s) => `<bdi>${esc(s)}</bdi>`;
+const ltr = (s) => `<bdi dir="ltr">${esc(s)}</bdi>`;
+const MB = 1024 * 1024;
+const size = (b) => ltr(b >= MB ? (b / MB).toFixed(1).replace('.0', '') + ' MB' : Math.max(b ? 1 : 0, Math.round(b / 1024)) + ' KB');
+/** "7 more files", with the forms Arabic needs. */
+const more = (n) => st.lang === 'ar'
+  ? (n === 1 ? 'ملف واحد آخر' : n === 2 ? 'ملفين آخرين' : n <= 10 ? `${n} ملفات أخرى` : `${n} ملفًا آخر`)
+  : `${n} more ${n === 1 ? 'file' : 'files'}`;
+const upTo = (n) => st.lang === 'ar'
+  ? (n === 1 ? 'ملف واحد فقط' : n === 2 ? 'حتى ملفين' : n <= 10 ? `حتى ${n} ملفات` : `حتى ${n} ملفًا`)
+  : n === 1 ? 'One file' : `Up to ${n} files`;
+
+const KIND = { pdf: 'PDF', docx: 'Word', png: 'PNG', jpg: 'JPG', jpeg: 'JPG' };
+const ext = (n) => (n.split('.').pop() || '').toLowerCase();
+const isPic = (n) => ['png', 'jpg', 'jpeg', 'heic', 'webp'].includes(ext(n));
+
+let uid = 1, qs = [], sheetFor = null, waiting = false;
+const F = (name, mb, s = 'done', extra = {}) => ({ id: uid++, name, size: Math.round(mb * MB), s, p: 1, ...extra });
+
+const QUESTIONS = () => [
+  { key: 'cert', label: ['Your certificates', 'شهاداتك'], help: ['Trade licence, food safety, and any others you have.', 'السجل التجاري وسلامة الغذاء وأي شهادات أخرى لديك.'], max: 10, required: true, files: [] },
+  { key: 'price', label: ['Price list', 'قائمة الأسعار'], max: 1, required: false, files: [] },
+];
+const LIC = () => T('Trade licence.pdf', 'السجل التجاري.pdf');
+const PRICE = () => T('Price list 2027.pdf', 'قائمة أسعار 2027.pdf');
+
+function seed() {
+  qs = QUESTIONS(); sheetFor = null; waiting = false;
+  const [c, p] = qs;
+  const v = st.view;
+  if (v === 'choose') { if (st.device === 'phone') sheetFor = 'cert'; else c.over = true; }
+  if (v === 'sending') {
+    c.files = [F(LIC(), 1.2), F('Food safety 2026.pdf', 3.4, 'up', { p: .64 }), F('IMG_2041.jpg', 2.8, 'up', { p: .2 }), F('ISO 22000.pdf', 4.6, 'queue', { p: 0 })];
+  }
+  if (v === 'offline') c.files = [F(LIC(), 1.2), F('Food safety 2026.pdf', 3.4, 'held', { p: .64 }), F('IMG_2041.jpg', 2.8, 'fail')];
+  if (v === 'attached') { c.files = [F(LIC(), 1.2), F('Food safety 2026.pdf', 3.4), F('IMG_2041.jpg', 2.8)]; p.files = [F(PRICE(), .4)]; }
+  if (v === 'full') {
+    c.files = [LIC(), 'Food safety 2026.pdf', 'IMG_2041.jpg', 'ISO 22000.pdf', 'Halal.pdf', 'Insurance.pdf', 'Lab test 1.pdf', 'Lab test 2.pdf', 'Lab test 3.pdf', 'Lab test 4.pdf'].map((n, i) => F(n, .6 + i * .3));
+    c.left = ['Lab test 5.pdf', 'Lab test 6.pdf'];
+  }
+  if (v === 'problems') c.files = [
+    F('All certificates.pdf', 24, 'err', { why: 'large' }), F('Suppliers.xlsx', .3, 'err', { why: 'type' }), F('IMG_2050.heic', 2.1, 'err', { why: 'heic' }),
+    F('scan.pdf', 0, 'err', { why: 'empty' }), F('Insurance.pdf', .8, 'err', { why: 'damaged' }), F('Bank letter.pdf', .5, 'done', { warn: 'locked' }), F(LIC(), 1.2)];
+  if (v === 'same') { c.files = [F(LIC(), 1.2)]; c.again = [LIC()]; p.files = [F(LIC(), 1.2, 'done', { warn: 'both' })]; }
+  if (v === 'missing') c.missing = true;
+  if (v === 'kept') { c.files = [F(LIC(), 1.2, 'done', { kept: 1 }), F('Food safety 2025.pdf', 2.2, 'done', { kept: 1 }), F('Food safety 2026.pdf', 3.4)]; p.files = [F(PRICE(), .4, 'done', { kept: 1 })]; }
+}
+
+const max = () => (st.view === 'kept' ? 10 : 5);
+const counted = (q) => q.files.filter((f) => f.s !== 'err').length;
+const busyCount = () => qs.reduce((n, q) => n + q.files.filter((f) => ['up', 'queue', 'held'].includes(f.s)).length, 0);
+
+const WHY = {
+  large: (f) => T(`This file is ${size(f.size)}. The most is ${size(max() * MB)}. Scan it at a lower quality, or split it into smaller files.`, `حجم هذا الملف ${size(f.size)}، والحد الأعلى ${size(max() * MB)}. امسحه بجودة أقل، أو قسّمه إلى ملفات أصغر.`),
+  type: () => T('This kind of file can’t be added here. Save it as a PDF, then add the PDF.', 'لا يمكن إضافة هذا النوع من الملفات هنا. احفظه بصيغة PDF ثم أضفه.'),
+  heic: () => T('This is an iPhone photo (HEIC), which can’t be added here. Add a screenshot of it instead, or save it as JPG.', 'هذه صورة آيفون (HEIC) ولا يمكن إضافتها هنا. أضف لقطة شاشة لها، أو احفظها بصيغة JPG.'),
+  empty: () => T('This file is empty. Open it to check, save it again, then add it.', 'هذا الملف فارغ. افتحه للتأكد، واحفظه من جديد، ثم أضفه.'),
+  damaged: () => T('We couldn’t read this file. It may be damaged. Open it to check, save it again, then add it.', 'لم نتمكن من قراءة هذا الملف، وقد يكون تالفًا. افتحه للتأكد، واحفظه من جديد، ثم أضفه.'),
+};
+
+const btn = (act, q, f, label, name) => `<button type="button" class="g" data-act="${act}" data-q="${q.key}" ${f ? `data-f="${f.id}"` : ''} ${name ? `aria-label="${esc(label + ' ' + name)}"` : ''}>${label}</button>`;
+const L = {
+  open: () => T('Open', 'فتح'), replace: () => T('Replace', 'استبدال'), remove: () => T('Remove', 'إزالة'),
+  cancel: () => T('Cancel', 'إلغاء'), again: () => T('Try again', 'حاول مرة أخرى'),
+};
+
+function thumb(f) {
+  if (f.s === 'err') return `<span class="th">${ic('alert')}</span>`;
+  if (f.url && isPic(f.name)) return `<span class="th"><img src="${f.url}" alt=""></span>`;
+  if (isPic(f.name)) return `<span class="th"><svg class="pic" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" fill="var(--primary-tint)"/><rect x="11" y="7" width="22" height="30" rx="2" fill="var(--card)" stroke="var(--input)"/><path d="M15 14h14M15 19h14M15 24h9" stroke="var(--input)" stroke-width="2"/><circle cx="28" cy="30" r="3.500" fill="var(--primary)"/></svg></span>`;
+  return `<span class="th">${ic('doc')}</span>`;
+}
+
+function row(q, f, ro) {
+  const nm = f.name, kind = `<span>${KIND[ext(nm)] || ltr(ext(nm).toUpperCase())}</span><span>·</span>${size(f.size)}`;
+  let body = '', acts = '', cls = '';
+  if (f.s === 'up' || f.s === 'queue' || f.s === 'held') {
+    const pc = Math.round(f.p * 100);
+    cls = f.s === 'held' ? 'held' : '';
+    body = f.s === 'queue'
+      ? `<p class="st small">${T('Next in line', 'التالي في الدور')} <span>·</span> ${size(f.size)}</p>`
+      : `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}" aria-label="${esc(nm)}"><i style="inline-size:${pc}%"></i></div>
+        <p class="st small">${f.s === 'held' ? T('Waiting for your connection', 'بانتظار عودة الاتصال') : T(`Adding, ${ltr(pc + '%')}`, `جارٍ الإضافة، ${ltr(pc + '%')}`)} <span>·</span> ${T(`${size(f.size * f.p)} of ${size(f.size)}`, `${size(f.size * f.p)} من ${size(f.size)}`)}</p>`;
+    acts = btn('remove', q, f, L.cancel(), nm);
+  } else if (f.s === 'fail') {
+    cls = 'err';
+    body = `<p class="er">${ic('alert')}<span>${T('This one didn’t arrive. Your other files and answers are safe.', 'لم يصل هذا الملف. ملفاتك وإجاباتك الأخرى محفوظة.')}</span></p>`;
+    acts = btn('retry', q, f, L.again(), nm) + btn('remove', q, f, L.remove(), nm);
+  } else if (f.s === 'err') {
+    cls = 'err';
+    body = `<p class="er">${T('Not added', 'لم يُضف')}</p><p>${WHY[f.why](f)}</p>`;
+    acts = btn('swap', q, f, T('Choose another', 'اختر ملفًا آخر'), nm) + btn('dismiss', q, f, T('Clear', 'إخفاء'), nm);
+  } else {
+    body = `<p class="st small">${kind}<span>·</span><span class="ok">${ic('check')}${f.kept ? T('Sent before, stays as it is', 'أُرسل سابقًا ويبقى كما هو') : T('Attached', 'أُرفق')}</span></p>`;
+    acts = btn('open', q, f, L.open(), nm);
+    if (!ro) acts += (q.max === 1 || f.kept ? btn('swap', q, f, L.replace(), nm) : '') + btn('remove', q, f, L.remove(), nm);
+    else acts += btn('open', q, f, T('Download', 'تنزيل'), nm);
+    if (f.warn === 'locked') {
+      cls = 'warn';
+      body += `<p class="wa">${ic('alert')}<span>${T('This file asks for a password, so the people who read your form may not be able to open it. Add a copy without a password if you can.', 'يطلب هذا الملف كلمة مرور، وقد لا يتمكن من يقرأ طلبك من فتحه. أضف نسخة بلا كلمة مرور إن أمكن.')}</span></p>`;
+    }
+    if (f.warn === 'both') {
+      cls = 'warn';
+      const other = qs.find((x) => x !== q);
+      body += `<p class="wa">${ic('alert')}<span>${T(`This is the same file as under “${other.label[0]}”. Is that what you want?`, `هذا هو الملف نفسه الموجود في «${other.label[1]}». هل هذا ما تريده؟`)}</span></p>`;
+      acts = btn('fine', q, f, T('Yes, use it in both', 'نعم، استخدمه في السؤالين'), nm) + btn('swap', q, f, T('Choose another', 'اختر ملفًا آخر'), nm);
+    }
+  }
+  return `<li class="${cls}">${thumb(f)}<div><p class="n">${bdi(nm)}</p>${body}</div><div class="acts">${acts}</div></li>`;
+}
+
+function limits(q) {
+  const kinds = T('PDF, Word, PNG or JPG', 'PDF أو Word أو PNG أو JPG');
+  return `${kinds}<br>${T(`${upTo(q.max)}, ${q.max > 1 ? 'each up' : 'up'} to ${size(max() * MB)}`, `${upTo(q.max)}، ${size(max() * MB)} كحد أعلى${q.max > 1 ? ' لكل ملف' : ''}`)}`;
+}
+
+function uploader(q) {
+  const n = counted(q), room = q.max - n, phone = st.device === 'phone';
+  const label = T(...q.label), id = 'q-' + q.key;
+  const tag = q.required ? T('Required', 'مطلوب') : T('Optional', 'اختياري');
+  const other = qs.find((x) => x !== q && x.files.some((f) => f.s === 'done' && !f.warn));
+  const choose = `<button type="button" class="b" data-act="choose" data-q="${q.key}" aria-describedby="${id}-lim">${ic(phone ? 'plus' : 'folder')}${n ? T('Add more files', 'أضف ملفات أخرى') : q.max > 1 ? T('Choose files', 'اختر الملفات') : T('Choose a file', 'اختر ملفًا')}</button>`;
+  const reuse = n === 0 && other ? `<button type="button" class="g" data-act="reuse" data-q="${q.key}">${T('Use a file you already added', 'استخدم ملفًا أضفته من قبل')}</button>` : '';
+  let zone = '';
+  if (q.over) zone = `<div class="drop over" data-drop="${q.key}"><span class="ic">${ic('upload')}</span>${T('Let go to add the files', 'اترك الملفات هنا لإضافتها')}</div>`;
+  else if (room > 0 && n > 0) zone = `<div class="drop more" data-drop="${q.key}"><p id="${id}-lim"><b style="font-weight:500">${T(`You can add ${more(room)}`, `يمكنك إضافة ${more(room)}`)}</b><br><span class="small muted">${T(`PDF, Word, PNG or JPG, each up to ${size(max() * MB)}`, `PDF أو Word أو PNG أو JPG، ${size(max() * MB)} كحد أعلى لكل ملف`)}</span></p>${choose}</div>`;
+  else if (room > 0) zone = `<div class="drop${q.missing ? ' bad' : ''}" data-drop="${q.key}">${phone ? '' : `<span class="ic">${ic('upload')}</span><p>${q.max > 1 ? T('Drag files here, paste them, or', 'اسحب الملفات إلى هنا أو ألصقها، أو') : T('Drag a file here, paste it, or', 'اسحب ملفًا إلى هنا أو ألصقه، أو')}</p>`}<div class="btns">${choose}${reuse}</div><p class="small muted" id="${id}-lim">${limits(q)}</p></div>`;
+  else if (q.max > 1) zone = `<p class="note"><span>${T(`That’s all ${q.max} files. Remove one to add another.`, `اكتمل العدد: ${q.max}. أزل ملفًا لتضيف غيره.`)}</span></p>`;
+
+  const notes = [];
+  if (q.missing) notes.push(`<p class="er" role="alert">${ic('alert')}<span>${T('Add at least one file, then send again.', 'أضف ملفًا واحدًا على الأقل، ثم أرسل من جديد.')}</span></p>`);
+  if (q.files.some((f) => f.s === 'held')) notes.push(`<div class="note w1" role="status"><span>${T('No connection. We carry on by ourselves when it is back. Keep this page open.', 'لا يوجد اتصال. سنكمل تلقائيًا عند عودته. أبقِ هذه الصفحة مفتوحة.')}</span><button type="button" class="b" data-act="resume" data-q="${q.key}">${T('Try now', 'حاول الآن')}</button></div>`);
+  if (q.again) notes.push(`<div class="note info" role="status"><span>${T(`${bdi(q.again[0])} is already here, so we didn’t add it twice.`, `${bdi(q.again[0])} موجود هنا، لذلك لم نضفه مرتين.`)}</span>${btn('hide', q, null, T('OK', 'حسنًا'))}</div>`);
+  if (q.left) notes.push(`<div class="note w1" role="status"><span>${T('There was no room for these, so they were not added:', 'لم يتسع المكان لهذه الملفات فلم تُضف:')} ${q.left.map(bdi).join(T(', ', '، '))}</span>${btn('hide', q, null, T('OK', 'حسنًا'))}</div>`);
+  if (q.gone) notes.push(`<div class="note" role="status"><span>${T(`${bdi(q.gone.f.name)} removed`, `أُزيل ${bdi(q.gone.f.name)}`)}</span>${btn('undo', q, null, T('Undo', 'تراجع'))}</div>`);
+
+  return `<section class="card up" role="group" aria-labelledby="${id}" data-up="${q.key}">
+    <div><p class="lab"><b id="${id}">${label}</b><span class="small muted">${q.max > 1 && n ? T(`${ltr(n + ' of ' + q.max)} · ${tag}`, `${n} من ${q.max} · ${tag}`) : tag}</span></p>${q.help ? `<p class="muted">${T(...q.help)}</p>` : ''}</div>
+    ${notes.join('')}
+    ${q.files.length ? `<ul class="files" aria-label="${esc(label)}">${q.files.map((f) => row(q, f)).join('')}</ul>` : ''}
+    ${zone}
+    <input type="file" class="sr" tabindex="-1" aria-hidden="true" data-in="${q.key}" ${q.max > 1 ? 'multiple' : ''} accept=".pdf,.docx,image/png,image/jpeg">
+  </section>`;
+}
+
+const head = (title, sub) => `<p class="org"><span class="logo">E</span>Example Bakery</p><div><h1>${title}</h1><p class="muted">${sub}</p></div>`;
+
+function formPage() {
+  const b = busyCount(), kept = st.view === 'kept';
+  return `<main><div class="w">${head(T('Become a supplier', 'كن مورّدًا لنا'), T('About 5 minutes. Your answers are kept as you go.', 'نحو 5 دقائق. تُحفظ إجاباتك أثناء الكتابة.'))}
+    ${kept ? `<div class="note info"><span>${T('Example Bakery asked: “Please add this year’s food safety certificate.” The files you sent before are still here. Change only what you need.', 'طلب Example Bakery: «يرجى إضافة شهادة سلامة الغذاء لهذا العام». الملفات التي أرسلتها سابقًا ما زالت هنا. غيّر ما يلزم فقط.')}</span></div>` : ''}
+    ${qs.map(uploader).join('')}
+    <div class="sendrow"><button type="button" class="go" data-act="send">${kept ? T('Send again', 'أرسل من جديد') : T('Send', 'إرسال')}</button>
+    ${b ? `<p class="muted">${waiting ? T('We send your answers as soon as your files are in.', 'سنرسل إجاباتك فور وصول ملفاتك.') : T('Files are still being added. You can carry on filling in the form.', 'ما زالت الملفات تُضاف. يمكنك متابعة تعبئة النموذج.')}</p>` : ''}</div>
+  </div></main>`;
+}
+
+function readPage() {
+  const q = { key: 'cert', max: 10, files: [F(LIC(), 1.2), F('Food safety 2026.pdf', 3.4), F('IMG_2041.jpg', 2.8)] };
+  const none = { en: 'No files were added.', ar: 'لم تُضف ملفات.' };
+  return `<main><div class="w">${head(T('Your answers', 'إجاباتك'), T('Sent on 29 Dec 2026. You can read them, not change them.', 'أُرسلت في 29 ديسمبر 2026. يمكنك قراءتها دون تغييرها.'))}
+    <section class="card up"><p class="lab"><b>${T('Your certificates', 'شهاداتك')}</b><span class="small muted">${T('3 files', '3 ملفات')}</span></p><ul class="files">${q.files.map((f) => row(q, f, true)).join('')}</ul></section>
+    <section class="card up"><p class="lab"><b>${T('Price list', 'قائمة الأسعار')}</b></p><p class="muted">${T(none.en, none.ar)}</p></section>
+  </div></main>`;
+}
+
+function otherPage() {
+  const imp = { key: 'imp', max: 1, files: [F(T('Customers.xlsx', 'العملاء.xlsx'), .7)] };
+  KIND.xlsx = 'Excel';
+  const strip = [F('IMG_2044.jpg', 2.4), F(T('Offer.pdf', 'العرض.pdf'), 1.1, 'up', { p: .55 })];
+  return `<main><div class="w"><div><h1>${T('The same control in other places', 'الأداة نفسها في أماكن أخرى')}</h1><p class="muted">${T('Same words, same rows, same buttons. Only the limits differ.', 'الكلمات والصفوف والأزرار نفسها، وتختلف الحدود فقط.')}</p></div>
+    <section class="card up"><p class="lab"><b>${T('Logo', 'الشعار')}</b></p><div class="logoRow"><span class="logoBox">Example</span><div class="facts"><div class="acts" style="margin:0">${btn('noop', imp, null, L.replace())}${btn('noop', imp, null, L.remove())}</div><p class="small muted">${T(`PNG, WebP or SVG, up to ${ltr('2 MB')}`, `PNG أو WebP أو SVG، ${ltr('2 MB')} كحد أعلى`)}</p></div></div></section>
+    <section class="card up"><p class="lab"><b>${T('Spreadsheet to import', 'جدول للاستيراد')}</b></p><ul class="files">${imp.files.map((f) => row(imp, f)).join('')}</ul><p class="small muted">${T(`Excel or CSV, up to ${ltr('5 MB')} and ${ltr('5,000')} rows`, `Excel أو CSV، ${ltr('5 MB')} و${ltr('5,000')} صف كحد أعلى`)}</p></section>
+    <section class="card up"><p class="lab"><b>${T('Chat', 'الدردشة')}</b><span class="small muted">${T(`Up to 10 files in a message, ${ltr('25 MB')} each`, `حتى 10 ملفات في الرسالة، ${ltr('25 MB')} لكل ملف`)}</span></p><ul class="files">${strip.map((f) => row(imp, f).replace(/<button[^>]*data-act="swap"[^>]*>.*?<\/button>/, '')).join('')}</ul><div class="composer">${ic('plus')}<span class="muted">${T('Message Emad Nasser', 'رسالة إلى Emad Nasser')}</span>${ic('send')}</div></section>
+  </div></main>`;
+}
+
+const sheet = () => `<div class="scrim" data-act="close"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h2 id="sh">${T('Add files', 'إضافة ملفات')}</h2>
+  <button type="button" class="o" data-act="cam" data-q="${sheetFor}">${ic('camera')}<span>${T('Take a photo', 'التقط صورة')}<small class="muted small">${T('Of a paper or a certificate', 'لورقة أو شهادة')}</small></span></button>
+  <button type="button" class="o" data-act="photos" data-q="${sheetFor}">${ic('image')}<span>${T('Choose photos', 'اختر صورًا')}<small class="muted small">${T('From this phone', 'من هذا الهاتف')}</small></span></button>
+  <button type="button" class="o" data-act="pick" data-q="${sheetFor}">${ic('folder')}<span>${T('Choose files', 'اختر ملفات')}<small class="muted small">${T('PDF or Word', 'PDF أو Word')}</small></span></button>
+  <button type="button" class="b" data-act="close">${L.cancel()}</button></div></div>`;
+
+function draw() {
+  const root = document.documentElement, keep = document.activeElement?.dataset || {};
+  root.dataset.theme = st.theme; root.lang = st.lang; root.dir = st.lang === 'ar' ? 'rtl' : 'ltr';
+  document.body.classList.toggle('phone', st.device === 'phone');
+  document.body.classList.toggle('desk', st.device !== 'phone');
+  const s = document.getElementById('s');
+  s.innerHTML = (st.view === 'readonly' ? readPage() : st.view === 'other' ? otherPage() : formPage()) + (sheetFor ? sheet() : '');
+  if (keep.act) s.querySelector(`[data-act="${keep.act}"][data-q="${keep.q}"]${keep.f ? `[data-f="${keep.f}"]` : ''}`)?.focus();
+}
+const say = (t) => { document.getElementById('live').textContent = t; };
+const Q = (k) => qs.find((q) => q.key === k);
+
+/** Checked before anything is sent, so the answer comes at once. */
+async function check(file) {
+  if (file.size === 0) return ['empty'];
+  if (/^hei[cf]$/.test(ext(file.name))) return ['heic'];
+  if (!KIND[ext(file.name)] || ext(file.name) === 'xlsx') return ['type'];
+  if (file.size > max() * MB) return ['large'];
+  const text = new TextDecoder('latin1').decode(await file.arrayBuffer());
+  const head = { pdf: '%PDF-', png: '\u0089PNG', docx: 'PK' }[ext(file.name)] ?? 'ÿØÿ';
+  if (ext(file.name) === 'docx' && text.startsWith('ÐÏ')) return [null, 'locked'];
+  if (!text.startsWith(head)) return ['damaged'];
+  return [null, ext(file.name) === 'pdf' && text.includes('/Encrypt') ? 'locked' : null];
+}
+
+async function add(q, list) {
+  q.over = q.missing = false; q.again = q.left = q.gone = null; sheetFor = null;
+  if (q.max === 1 && list.length && counted(q)) q.files = [];
+  for (const file of list) {
+    const like = (f) => f.s !== 'err' && f.name === file.name && f.size === file.size;
+    if (q.files.some(like)) { (q.again ??= []).push(file.name); continue; }
+    const [why, warn] = await check(file);
+    if (why) { q.files.push({ ...F(file.name, 0, 'err'), size: file.size, why }); continue; }
+    if (counted(q) >= q.max) { (q.left ??= []).push(file.name); continue; }
+    const both = qs.some((x) => x !== q && x.files.some(like));
+    q.files.push({ ...F(file.name, 0, 'queue'), size: file.size, p: 0, warn: warn || (both ? 'both' : null), url: URL.createObjectURL(file) });
+  }
+  draw(); tick();
+}
+
+let timer;
+/** The card only plays the sending: nothing leaves this page. */
+function tick() {
+  clearInterval(timer);
+  timer = setInterval(() => {
+    const all = qs.flatMap((q) => q.files);
+    const going = all.filter((f) => f.s === 'up');
+    all.filter((f) => f.s === 'queue').slice(0, Math.max(0, 2 - going.length)).forEach((f) => { f.s = 'up'; });
+    going.forEach((f) => { f.p = Math.min(1, f.p + .08); if (f.p === 1) { f.s = 'done'; say(T(`${f.name} attached`, `أُرفق ${f.name}`)); } });
+    if (!all.some((f) => f.s === 'up' || f.s === 'queue')) { clearInterval(timer); waiting = false; }
+    draw();
+  }, 250);
+}
+
+let swapping = null;
+function pick(q, mode) {
+  const input = document.querySelector(`[data-in="${q.key}"]`);
+  if (mode === 'cam') { input.setAttribute('capture', 'environment'); input.accept = 'image/jpeg'; }
+  if (mode === 'photos') input.accept = 'image/png,image/jpeg';
+  input.click();
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const { act } = el.dataset, q = Q(el.dataset.q), f = q?.files.find((x) => x.id === Number(el.dataset.f));
+  if (act === 'close') { if (el.classList.contains('scrim') && e.target !== el) return; sheetFor = null; return draw(); }
+  if (act === 'send') {
+    if (busyCount()) waiting = true;
+    else qs.forEach((x) => { x.missing = x.required && !counted(x); });
+    draw();
+    return document.querySelector('.drop.bad .b')?.focus();
+  }
+  if (!q) return;
+  if (act === 'choose') { swapping = null; if (st.device === 'phone') { sheetFor = q.key; draw(); return document.querySelector('.sheet .o').focus(); } return pick(q); }
+  if (['cam', 'photos', 'pick'].includes(act)) return pick(q, act);
+  if (act === 'swap') { swapping = f; return pick(q); }
+  if (act === 'open' && f?.url) return window.open(f.url, '_blank', 'noopener');
+  if (act === 'remove') { q.gone = { f, at: q.files.indexOf(f) }; q.files = q.files.filter((x) => x !== f); say(T(`${f.name} removed`, `أُزيل ${f.name}`)); }
+  if (act === 'dismiss') q.files = q.files.filter((x) => x !== f);
+  if (act === 'undo') { q.files.splice(q.gone.at, 0, q.gone.f); q.gone = null; }
+  if (act === 'hide') q.again = q.left = null;
+  if (act === 'fine') f.warn = null;
+  if (act === 'reuse') { const from = qs.find((x) => x !== q).files.find((x) => x.s === 'done'); q.files.push({ ...from, id: uid++ }); }
+  if (act === 'retry') { f.s = 'queue'; f.p = 0; tick(); }
+  if (act === 'resume') { q.files.forEach((x) => { if (x.s === 'held') x.s = 'up'; }); tick(); }
+  draw();
+});
+document.addEventListener('change', (e) => {
+  const key = e.target.dataset.in;
+  if (key) {
+    const q = Q(key), list = [...e.target.files];
+    if (swapping && list.length) q.files = q.files.filter((x) => x !== swapping);
+    swapping = null;
+    return add(q, list);
+  }
+  const m = e.target.id.match(/^t-(.+)/);
+  if (m) { st[m[1]] = e.target.value; seed(); draw(); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetFor) { sheetFor = null; draw(); } });
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  const q = Q(e.target.closest?.('[data-up]')?.dataset.up);
+  if (q && !q.over) { qs.forEach((x) => { x.over = false; }); q.over = true; draw(); }
+});
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) { qs.forEach((x) => { x.over = false; }); draw(); } });
+document.addEventListener('drop', (e) => { e.preventDefault(); const q = Q(e.target.closest?.('[data-up]')?.dataset.up); if (q) add(q, [...e.dataTransfer.files]); });
+document.addEventListener('paste', (e) => { const q = Q(document.activeElement?.closest?.('[data-up]')?.dataset.up); if (q && e.clipboardData.files.length) add(q, [...e.clipboardData.files]); });
+
+document.getElementById('t-view').innerHTML = VIEWS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+for (const k of ['view', 'lang', 'theme', 'device']) document.getElementById('t-' + k).value = st[k];
+seed(); draw();
+}
+</script>
+</body>
+</html>
