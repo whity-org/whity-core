@@ -572,7 +572,7 @@ final class DocumentPublishingApiHandler
             'direction' => $row['lang'] === 'ar' ? 'rtl' : 'ltr',
             'title' => (string) $row['title'],
         ];
-        // Sent only when chosen: an older Whity Render prints the plain label.
+        // Sent only when chosen, so a plain label prints on an older renderer too.
         if (($grid['layout'] ?? 'plain') !== 'plain') {
             $payload['layout'] = (string) $grid['layout'];
         }
@@ -594,7 +594,7 @@ final class DocumentPublishingApiHandler
         } catch (DocumentRenderRejectedException $e) {
             $this->refund($tenantId, $metered);
 
-            return Response::error($e->clientMessage, 422, ['code' => 'print_rejected']);
+            return Response::error($e->clientMessage, 422, ['code' => $e->reason]);
         } catch (RenderServiceUnavailableException $e) {
             $this->refund($tenantId, $metered);
             error_log('[DocumentPublishingApiHandler] label render failed: ' . $e->getMessage());

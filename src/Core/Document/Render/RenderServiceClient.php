@@ -397,6 +397,18 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
             $this->forgetReadiness();
             throw new RenderServiceUnavailableException('Render service is ' . $was . ', app is ' . $this->appVersion);
         }
+        // It prints this app's ordinary documents but not this one: say which
+        // part, and leave every other print alone.
+        $needed = RenderContract::neededBy($payload);
+        if ($needed > RenderContract::ORDINARY && ($contract->current ?? 0) < $needed) {
+            error_log('[RenderServiceClient] this payload needs render contract ' . $needed . '; the render service serves '
+                . $contract->describe() . '; PDF refused');
+            throw DocumentRenderRejectedException::because(
+                'The print service here is older than this app and cannot print labels with a dark band yet. Choose the '
+                    . 'plain arrangement, or ask the person who runs this server to update the print service.',
+                'print_layout_unsupported',
+            );
+        }
 
         if (!is_string($raw) || !str_starts_with($raw, '%PDF-')) {
             error_log('[RenderServiceClient] render service returned a 200 response that is not a PDF');

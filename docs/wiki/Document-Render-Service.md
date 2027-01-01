@@ -123,14 +123,18 @@ second copy to forget. A renderer reports a range on `GET /health` and in the
 unchanged (`render_contract_oldest`) and its own (`render_contract`).
 
 **An app prints with a renderer when the app's contract is in that range**,
-whatever the two releases are. A renderer that is too old, too new or reports no
+whatever the two releases are. An older renderer is also accepted for everything
+but the newest features, down to `RenderContract::ORDINARY`: an app and its
+renderer are not updated in the same minute, and a shared one may wait weeks.
+What needs more is named in `RenderContract::neededBy()` and refused on its own,
+with a sentence saying why; every other document prints. A renderer that is too old, too new or reports no
 range (any image from before contracts existed) must be the app's exact release.
 
 **When to raise it** (for whoever changes `render-service/`):
 
 | The change | `CURRENT` | `OLDEST_SERVED` |
 |---|---|---|
-| A payload may hold something new: a block type, a theme key, a field | +1 | leave |
+| A payload may hold something new: a block type, a theme key, a field | +1, `ORDINARY` stays, and `neededBy()` names what the new thing needs | leave |
 | A payload that already existed prints differently: a position, a size, a font, a line break, a page count, even as a fix | +1 | set to the new `CURRENT` |
 | Anything else: a release, a refactor, a faster render | leave | leave |
 

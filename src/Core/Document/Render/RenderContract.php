@@ -25,6 +25,13 @@ namespace Whity\Core\Document\Render;
  *    counts on the old layout (a machine-read sheet is read back by position),
  *    so it must refuse this renderer until it is updated itself.
  *
+ * IN THE FIRST CASE LEAVE ORDINARY ALONE TOO, and name what the new thing needs
+ * in {@see neededBy()}. An app and its renderer are not updated in the same
+ * minute, and a renderer shared by several apps may wait weeks. An app whose
+ * ordinary documents needed the newest contract would stop printing all of them
+ * over a feature nobody there has used. Raise ORDINARY only when documents
+ * everyone prints start to carry the new thing, or print differently.
+ *
  * Nothing else raises it: not a release, not a refactor, not a faster render.
  *
  * Numbers are given out on develop. A hotfix that raises one is merged back
@@ -42,6 +49,9 @@ final class RenderContract
 
     /** The oldest contract this release's renderer still prints unchanged. */
     public const OLDEST_SERVED = 1;
+
+    /** The oldest contract whose renderer prints this release's ordinary documents as meant. */
+    public const ORDINARY = 8;
 
     /** The answer header, `<oldest served>-<current>`, e.g. `1-3`. */
     public const HEADER = 'x-render-contract';
@@ -86,6 +96,19 @@ final class RenderContract
         return new self($oldest, $current);
     }
 
+    /**
+     * The oldest contract that can print this payload: ORDINARY, unless it uses
+     * something newer.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function neededBy(array $payload): int
+    {
+        // Contract 9: a label sheet's arrangement (WHIT-2324). An older renderer
+        // ignores the word and prints a plain label, so the app has to ask.
+        return ($payload['layout'] ?? 'plain') === 'plain' ? self::ORDINARY : 9;
+    }
+
     /** Whether an app written for `$contract` gets its own layout from this renderer. */
     public function serves(int $contract): bool
     {
@@ -95,13 +118,17 @@ final class RenderContract
 
     /**
      * THE RULE, used before a print and again on the printed answer: the
-     * renderer serves the app's contract, or it is the app's own release. The
+     * renderer serves the app's contract, or an older one that still prints the
+     * app's ordinary documents, or it is the app's own release. The
      * second half is the rule from before contracts existed (WHIT-1001), and
      * still decides for a renderer that is too old to report one.
      */
     public function accepts(int $contract, string $appVersion, ?string $renderVersion): bool
     {
-        return $this->serves($contract) || ($renderVersion !== null && $renderVersion === $appVersion);
+        return $this->serves($contract)
+            || ($this->oldest !== null && $this->current !== null
+                && $this->oldest <= $contract && $this->current >= min($contract, self::ORDINARY))
+            || ($renderVersion !== null && $renderVersion === $appVersion);
     }
 
     /** For logs and the command line: `1-3`, or `none reported`. */

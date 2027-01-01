@@ -33,6 +33,7 @@ export function usePaperWords(): (details: Details) => Record<string, string> {
         record_gone: t('paperRefused.recordGone', 'One of the records you chose isn’t here any more. Choose again.'),
         labels_missing: t('paperRefused.labelsMissing', 'Some labels have empty fields that are needed. The first is label {n}.', { n: Number(first?.label ?? 0) }),
         print_limit: t('paperRefused.printLimit', 'This workspace has made all the PDFs its plan allows for now.'),
+        print_layout_unsupported: t('paperRefused.printLayout', 'The print service here is older and can’t print labels with a dark band yet. Choose the plain arrangement, or ask an administrator to update it.'),
         print_rejected: t('paperRefused.printRejected', 'These labels couldn’t be printed. Try fewer labels, or smaller pictures.'),
 
         // The file the labels come from.
