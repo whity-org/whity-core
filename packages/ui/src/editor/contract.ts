@@ -290,6 +290,8 @@ export interface LabelGrid {
   gapMm: number;
   /** Between rows, when stock differs from its column gap (Avery L7160: 2.5 and 0). */
   gapYMm?: number;
+  /** How print arranges the blocks: under each other, or `band` (WHIT-2324). Absent is `plain`. */
+  layout?: 'plain' | 'band';
 }
 /**
  * E.43: what Print fills the labels from: one label per record, or per row of a CSV.

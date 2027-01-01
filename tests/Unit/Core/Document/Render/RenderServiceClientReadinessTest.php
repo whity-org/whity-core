@@ -6,6 +6,7 @@ namespace Tests\Unit\Core\Document\Render;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\RenderContract;
 use Whity\Core\Document\Render\RenderReadiness;
 use Whity\Core\Document\Render\RenderServiceClient;
@@ -185,6 +186,45 @@ final class RenderServiceClientReadinessTest extends TestCase
             self::assertSame('%PDF-1.4', $pdf);
         } catch (RenderServiceUnavailableException) {
             self::assertFalse($taken);
+        } finally {
+            fclose($pipes[1]);
+            proc_close($process);
+        }
+    }
+
+    /** The new app, and a renderer one contract behind it: only the new kind of label is refused. */
+    public function testAnOlderRendererPrintsEverythingButTheNewLabel(): void
+    {
+        $older = ['/health' => self::health('0.2.26', [1, RenderContract::ORDINARY]), '/auth-check' => [204, '']];
+        self::assertTrue($this->client($older)->readiness()->isReady());
+
+        $header = 'X-Render-Contract: 1-' . RenderContract::ORDINARY;
+        self::assertSame('%PDF-1.4', $this->printsOn($header, static fn (RenderServiceClient $c): string => $c->renderFlow(['content' => []])->bytes));
+        self::assertSame('%PDF-1.4', $this->printsOn($header, static fn (RenderServiceClient $c): string => $c->renderLabels(['labels' => []])->bytes));
+
+        // Also when it is the same release by name: two builds of one release can differ.
+        foreach (['0.2.26', self::APP] as $version) {
+            try {
+                $this->printsOn($header, static fn (RenderServiceClient $c): string => $c->renderLabels(['labels' => [], 'layout' => 'band'])->bytes, $version);
+                self::fail('a plain label was taken for a banded one');
+            } catch (DocumentRenderRejectedException $e) {
+                self::assertSame('print_layout_unsupported', $e->reason);
+                self::assertStringContainsString('Choose the plain arrangement', $e->clientMessage);
+            }
+        }
+        self::assertSame('%PDF-1.4', $this->printsOn('X-Render-Contract: 1-9', static fn (RenderServiceClient $c): string => $c->renderLabels(['labels' => [], 'layout' => 'band'])->bytes));
+    }
+
+    /** @param \Closure(RenderServiceClient): string $print */
+    private function printsOn(string $contractHeader, \Closure $print, string $version = '0.2.26'): string
+    {
+        $answer = "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nConnection: close\r\nX-Render-Core-Version: {$version}\r\n{$contractHeader}\r\n\r\n%PDF-1.4";
+        $serveOnce = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n";'
+            . '$c = stream_socket_accept($s, 10); fread($c, 65536); fwrite($c, base64_decode("' . base64_encode($answer) . '"));';
+        $process = proc_open([PHP_BINARY, '-r', $serveOnce], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        try {
+            return $print(new RenderServiceClient('http://' . trim((string) fgets($pipes[1])), self::SECRET, 10, 1024, null, self::APP));
         } finally {
             fclose($pipes[1]);
             proc_close($process);

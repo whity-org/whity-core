@@ -230,7 +230,7 @@ export function LabelSetup({
                 type="button"
                 role="option"
                 aria-selected={p === preset}
-                onClick={() => onChange(p.grid, p.sheet)}
+                onClick={() => onChange(grid.layout ? { ...p.grid, layout: grid.layout } : p.grid, p.sheet)}
                 className={cn(
                   "flex items-center justify-between rounded-control px-2 py-1.5 text-start text-sm hover:bg-accent",
                   p === preset && "bg-primary-tint text-primary-tint-foreground"
@@ -265,6 +265,23 @@ export function LabelSetup({
           {num(grid.size.heightMm, (n) => ({ ...grid, size: { ...grid.size, heightMm: n } }), { min: 10, max: 297, step: 0.1, label: labels.labelHeight })}
           {num(grid.gapMm, (n) => ({ ...grid, gapMm: n }), { min: 0, max: 20, step: 0.1, label: labels.labelGapX })}
           {num(grid.gapYMm ?? grid.gapMm, (n) => ({ ...grid, gapYMm: n }), { min: 0, max: 20, step: 0.1, label: labels.labelGapY })}
+        </div>
+        <div className="grid gap-1 text-xs text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
+            {labels.labelLayout}
+            <ToggleGroup
+              size="sm"
+              label={labels.labelLayout}
+              required
+              value={grid.layout ?? "plain"}
+              onChange={(v) => v && onChange({ ...grid, layout: v as NonNullable<LabelGrid["layout"]> }, sheet)}
+              options={[
+                { value: "plain", label: labels.labelLayoutPlain },
+                { value: "band", label: labels.labelLayoutBand },
+              ]}
+            />
+          </div>
+          {grid.layout === "band" && <p className="m-0">{labels.labelLayoutBandHint}</p>}
         </div>
         {!fits && (
           <p role="alert" className="m-0 flex items-center gap-1.5 text-xs text-error-text">

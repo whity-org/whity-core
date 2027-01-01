@@ -54,6 +54,27 @@ final class RenderContractTest extends TestCase
         self::assertFalse(RenderContract::fromHealth([])->accepts(3, '0.3.0', null));
     }
 
+    /**
+     * An app and its renderer are not updated in the same minute, so this
+     * release must go on printing with the one from before it, and the other
+     * way round. Only the payload that uses something new may be refused.
+     */
+    public function testAnUpdateOfOnlyOneSideKeepsOrdinaryPrinting(): void
+    {
+        $older = RenderContract::fromHeader('1-' . RenderContract::ORDINARY);
+        $newer = RenderContract::fromHeader(RenderContract::OLDEST_SERVED . '-' . RenderContract::CURRENT);
+
+        self::assertLessThan(RenderContract::CURRENT, RenderContract::ORDINARY);
+        self::assertTrue($older->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'), 'a new app, an older renderer');
+        self::assertTrue($newer->accepts(RenderContract::ORDINARY, '0.2.0', '0.3.0'), 'an older app, a new renderer');
+        self::assertFalse(RenderContract::fromHeader('1-' . (RenderContract::ORDINARY - 1))->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'));
+        self::assertFalse(RenderContract::fromHeader('10-12')->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'), 'a renderer that dropped us');
+
+        self::assertSame(RenderContract::ORDINARY, RenderContract::neededBy(['content' => []]));
+        self::assertSame(RenderContract::ORDINARY, RenderContract::neededBy(['labels' => [], 'layout' => 'plain']));
+        self::assertSame(9, RenderContract::neededBy(['labels' => [], 'layout' => 'band']));
+    }
+
     public function testThisReleaseServesItself(): void
     {
         self::assertGreaterThanOrEqual(1, RenderContract::OLDEST_SERVED);
