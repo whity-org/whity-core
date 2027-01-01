@@ -171,6 +171,34 @@ final class InventoryImportsRealEngineTest extends TestCase
         self::assertSame(['code:sweet_1', 'code:bread-5'], array_map(fn (string $sku): string => $this->items->show(1, (int) $this->items->itemIdBySku(1, $sku))['tax_category'], ['C', 'D']));
     }
 
+    /** WHIT-2334: what the Items data feed gives for a rate added in Money settings, which names no category, an import takes. */
+    public function testTheDataFeedsTaxOfAnAddedRateComesBackInAnImport(): void
+    {
+        $books = new AccountingDb($this->pdo);
+        $taxes = new Taxes($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD'));
+        $rate = $taxes->create(1, ['code' => 'BREAD-5', 'name' => ['en' => 'Bread', 'ar' => 'خبز'], 'direction' => 'output', 'rate_bp' => 500]);
+        $this->items->create(1, ['name' => 'Loaf', 'sku' => 'LOAF', 'tax_category' => $rate['category']], self::AMRO);
+        $this->items->create(1, ['name' => 'Roll', 'sku' => 'ROLL'], self::AMRO);
+        $feed = fn (): array => array_column((new \Whity\Core\Report\Feed\Datasets\ItemsDataset($this->pdo))->page(
+            1, self::AMRO, static fn (string $permission, ?int $ou = null): bool => true, static fn (int $ou): bool => true, new \Whity\Core\Report\Feed\FeedQuery()
+        )->rows, 'tax_category', 'sku');
+
+        $given = $feed()['LOAF'];
+        self::assertSame('code:bread-5', $given);
+        $rows = $this->bring("SKU,Name,Tax\nLOAF,Loaf,{$given}\nROLL,Roll,{$given}\n")['summary']['rows'];
+        self::assertSame([['skip', 'up_to_date'], ['update', null]], array_map(static fn (array $r): array => [$r['action'], $r['why']['code'] ?? null], $rows), 'the loaf has it already');
+        $fed = [$feed()];
+
+        // Archived: the feed still says what the item has, and that item keeps it. Nothing else gets it.
+        $taxes->archive(1, $rate['id']);
+        $fed[] = $feed();
+        $rows = $this->bring("SKU,Name,Tax\nLOAF,White loaf,{$given}\nNEW,Bun,{$given}\n")['summary']['rows'];
+        self::assertSame([['update', null], ['skip', 'tax_unknown']], array_map(static fn (array $r): array => [$r['action'], $r['why']['code'] ?? null], $rows));
+        self::assertSame('White loaf', $this->items->show(1, (int) $this->items->itemIdBySku(1, 'LOAF'))['name']);
+        $fed[] = $feed();
+        self::assertSame(array_fill(0, 3, ['LOAF' => $given, 'ROLL' => $given]), $fed, 'taken, archived, brought in again');
+    }
+
     public function testWithoutTaxCodesACategoryIsKeptAsWrittenAndNoBooksAreMade(): void
     {
         $this->bring("SKU,Name,Tax\nA,Cake,reduced_8\nB,Tart,No tax\n");
