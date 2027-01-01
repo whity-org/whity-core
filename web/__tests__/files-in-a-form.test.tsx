@@ -32,19 +32,20 @@ const upload = jest.fn(
 );
 const submit = jest.fn().mockResolvedValue(null);
 
-function Harness({ steps = false, guided = false }: { steps?: boolean; guided?: boolean }) {
+function Harness({ steps = false, guided = false, noteAsked = false, way = 'normal' }: { steps?: boolean; guided?: boolean; noteAsked?: boolean; way?: 'normal' | 'guided' }) {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const fields = FIELDS.map((one) => (one.field_key === 'note' ? { ...one, is_required: noteAsked } : one));
 
   return (
     <FormFill
-      fields={FIELDS}
+      fields={fields}
       sections={steps ? [{ key: 'one', field_keys: ['licence', 'photos'], title: { en: 'Papers' } }, { key: 'two', field_keys: ['note'], title: { en: 'Words' } }] : [{ key: null, field_keys: FIELDS.map((one) => one.field_key) }]}
       answers={answers}
       onAnswersChange={setAnswers}
       preferArabic={false}
       upload={upload}
       guidedAvailable={guided}
-      version={guided ? 'normal' : null}
+      version={guided ? way : null}
       submitLabel="Send"
       submit={submit}
     />
@@ -73,6 +74,44 @@ it('Send waits for the files, says so, and sends by itself once they are in', as
   await waitFor(() => expect(submit).toHaveBeenCalledWith({ licence: 'ref/licence.pdf' }));
   expect(submit).toHaveBeenCalledTimes(1);
 });
+
+it('Send says at once that another answer is missing, also while files are on their way', async () => {
+  render(<Harness noteAsked />);
+  await choose('licence', 'licence.pdf');
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await press('Send');
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+  expect(screen.getByTestId('files-on-the-way')).not.toHaveTextContent('We send your answers');
+  await calls[0]!.done();
+  expect(submit).not.toHaveBeenCalled();
+
+  await userEvent.type(screen.getByRole('textbox'), 'Ready');
+  await press('Send');
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ licence: 'ref/licence.pdf', note: 'Ready' }));
+});
+
+it('the same in the guided way: it opens the question', async () => {
+  const { rerender } = render(<Harness guided way="guided" />);
+  await choose('licence', 'licence.pdf');
+  await waitFor(() => expect(calls).toHaveLength(1));
+  // A tap right after a new screen came is not taken, so it is pressed until the last one is there.
+  await waitFor(
+    async () => {
+      if (screen.queryByRole('button', { name: 'Next' }) !== null) await press('Next');
+      expect(screen.getByTestId('guided-heading')).toHaveTextContent('Check your answers');
+    },
+    { timeout: 8000, interval: 300 }
+  );
+  // The question is required by now, as when another answer asks for it.
+  rerender(<Harness guided way="guided" noteAsked />);
+  await press('Send');
+  expect(screen.getByTestId('guided-heading')).toHaveTextContent('A note');
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.getByTestId('files-on-the-way')).not.toHaveTextContent('We send your answers');
+  await calls[0]!.done();
+  expect(submit).not.toHaveBeenCalled();
+}, 15_000);
 
 it('never sends without a file that was refused on the way: it leads to it', async () => {
   render(<Harness />);

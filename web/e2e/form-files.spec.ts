@@ -1,9 +1,8 @@
-import type { APIRequestContext, Browser, BrowserContext, BrowserContextOptions, Page, TestInfo } from '@playwright/test';
-import { createServer, request as ask, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { createAuthedApi, ensureUser, findRoleIdByName } from './support/api';
+import type { APIRequestContext, Browser, BrowserContextOptions, Page, TestInfo } from '@playwright/test';
+import { createAuthedApi } from './support/api';
 import type { Credentials } from './support/constants';
 import { test, expect } from './support/fixtures';
+import { HEADERS, UPLOADS, box, lineTo, made, pdf, reviewedForm, rows, sentBack, signedIn, speedOf, stranger, type Made } from './support/form-files';
 import { PHONE, expectNothingSideways, speak, type Language } from './support/phone';
 import { PICTURES, picture } from './support/pictures';
 
@@ -15,8 +14,6 @@ import { PICTURES, picture } from './support/pictures';
 
 const SUFFIX = Date.now().toString(36);
 const NOUR: Credentials = { email: `nour-${SUFFIX}@example.com`, password: `Orbit-${SUFFIX}-walk-3` };
-const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
-const UPLOADS = /\/public\/forms\/[^/]+\/uploads$/;
 
 const WORDS = {
   en: {
@@ -26,20 +23,12 @@ const WORDS = {
     drop: 'Let go to add the files', before: 'Sent before, stays as it is', stuck: 'This one didn’t arrive.', waits: 'We send your answers as soon as your files are in.',
   },
   ar: {
-    choose: 'اختيار ملفات', one: 'اختر ملفًا', more: 'أضف ملفات أخرى', attached: 'مُرفق', remove: 'إزالة', undo: 'تراجع', send: 'إرسال', photo: /^التقط صورة/,
+    choose: 'اختر ملفات', one: 'اختر ملفًا', more: 'أضف ملفات أخرى', attached: 'مُرفق', remove: 'إزالة', undo: 'تراجع', send: 'إرسال', photo: /^التقط صورة/,
     offline: 'لا يوجد اتصال. سنكمل تلقائيًا عند عودته.', limited: 'ستُضاف البقية تلقائيًا عند', missing: 'أضف ملفًا واحدًا على الأقل هنا، ثم حاول من جديد.',
     locked: 'يطلب هذا الملف كلمة مرور', twice: 'هذا هو الملف نفسه الموجود في', again: 'موجود هنا، لذلك لم نضفه مرتين', full: 'اكتمل العدد: 5.', noRoom: 'لم يتسع المكان لهذه الملفات',
     drop: 'اترك الملفات هنا لإضافتها', before: 'أُرسل سابقًا ويبقى كما هو', stuck: 'لم يصل هذا الملف.', waits: 'سنرسل إجاباتك فور وصول ملفاتك.',
   },
 } as const;
-
-type Made = { name: string; mimeType: string; buffer: Buffer };
-/** A PDF that is one, as large as asked. */
-const pdf = (name: string, kilobytes = 1, inside = ''): Made => ({
-  name,
-  mimeType: 'application/pdf',
-  buffer: Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\n% ${name} ${'x'.repeat(kilobytes * 1024)}\ntrailer<</Root 1 0 R${inside}>>\n%%EOF\n`),
-});
 
 /** A photo with something to see, drawn by the browser. */
 async function photo(page: Page, name: string, colour: string): Promise<Made> {
@@ -56,11 +45,6 @@ async function photo(page: Page, name: string, colour: string): Promise<Made> {
     return canvas.toDataURL('image/jpeg', 0.9);
   }, colour);
   return { name, mimeType: 'image/jpeg', buffer: Buffer.from(url.split(',')[1]!, 'base64') };
-}
-
-async function made(response: Awaited<ReturnType<APIRequestContext['post']>>): Promise<Record<string, unknown>> {
-  expect(response.ok(), `${response.url()}: ${response.status()} ${await response.text()}`).toBe(true);
-  return ((await response.json()) as { data: Record<string, unknown> }).data;
 }
 
 const FIELDS = [
@@ -87,100 +71,6 @@ async function link(key: string, options = {}): Promise<string> {
   return (await made(await api.post(`/api/v1/forms/${id}/public-link`, { data: {} }))).public_slug as string;
 }
 
-/** Somebody with no account. */
-async function stranger(browser: Browser, baseURL: string, options: BrowserContextOptions = {}): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, ...options });
-  return { context, page: await context.newPage() };
-}
-
-/** The line between the browser and the site: it can lose an answer, and be cut with files on it. */
-async function lineTo(baseURL: string) {
-  const to = new URL(baseURL);
-  const stored: string[] = [];
-  const answers: string[] = [];
-  let lose = false;
-  let down = false;
-  const between = createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
-    const upload = incoming.method === 'POST' && UPLOADS.test(incoming.url ?? '');
-    const headers = { ...incoming.headers, host: to.host, ...(incoming.headers.origin !== undefined ? { origin: to.origin } : {}), ...(upload ? { 'accept-encoding': 'identity' } : {}) };
-    const onward = ask({ host: to.hostname, port: to.port, path: incoming.url, method: incoming.method, headers }, (answer) => {
-      answer.on('error', () => outgoing.destroy());
-      if (!upload) {
-        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.pipe(outgoing);
-        return;
-      }
-      const parts: Buffer[] = [];
-      answer.on('data', (part: Buffer) => parts.push(part));
-      answer.on('end', () => {
-        const words = Buffer.concat(parts).toString();
-        const reference = /"reference":\s*"([^"]+)"/.exec(words)?.[1];
-        if (reference !== undefined) stored.push(reference);
-        if (lose) {
-          lose = false;
-          incoming.socket.destroy();
-          return;
-        }
-        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-        outgoing.end(Buffer.concat(parts));
-      });
-    });
-    onward.on('error', () => outgoing.destroy());
-    incoming.on('error', () => onward.destroy());
-    if (incoming.method === 'POST' && incoming.url?.endsWith('/submissions')) {
-      const parts: Buffer[] = [];
-      incoming.on('data', (part: Buffer) => parts.push(part));
-      incoming.on('end', () => answers.push(Buffer.concat(parts).toString()));
-    }
-    incoming.pipe(onward);
-  });
-  between.on('connection', (socket) => {
-    if (down) socket.destroy();
-  });
-  await new Promise<void>((ready) => between.listen(0, 'localhost', ready));
-  return {
-    address: `http://localhost:${(between.address() as AddressInfo).port}`,
-    /** The references the server gave out, also in an answer that was lost. */
-    stored,
-    /** The answers that were sent. */
-    answers,
-    loseAnAnswer: () => void (lose = true),
-    cut: () => {
-      down = true;
-      between.closeAllConnections();
-    },
-    mend: () => void (down = false),
-    close: () => {
-      between.closeAllConnections();
-      between.close();
-    },
-  };
-}
-
-/**
- * How fast this page's line is, in bytes a second. The browser's own "offline" only stops
- * what starts after it, and lets go of the speed: so the line is cut first, and then it says so.
- */
-async function speedOf(context: BrowserContext, page: Page, line: { cut: () => void; mend: () => void }) {
-  const session = await context.newCDPSession(page);
-  await session.send('Network.enable');
-  const set = (offline: boolean, uploadThroughput: number) => session.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput });
-  return {
-    slow: (bytes: number) => set(false, bytes),
-    gone: () => {
-      line.cut();
-      return set(true, -1);
-    },
-    back: () => {
-      line.mend();
-      return set(false, -1);
-    },
-  };
-}
-
-const box = (page: Page, key: string) => page.getByTestId(`field-${key}-input`);
-const rows = (page: Page, key: string, state: string) => page.getByTestId(`field-${key}-${state}`);
-
 test.beforeAll(async ({ baseURL }) => {
   api = await createAuthedApi(baseURL!);
 });
@@ -192,9 +82,9 @@ test.afterAll(async () => {
   await api.dispose();
 });
 
-test('a connection that drops in the middle keeps what has arrived, and the rest goes on by itself', async ({ browser, baseURL }) => {
-  test.setTimeout(120_000);
-  const slug = await link('drop');
+for (const noticed of [true, false]) test(`a connection that drops in the middle keeps what has arrived, and the rest goes on by itself, ${noticed ? 'and the browser says so' : 'while the browser says it is online'}`, async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const slug = await link(`drop_${noticed}`);
   const line = await lineTo(baseURL!);
   const { context, page } = await stranger(browser, line.address);
   await page.goto(`/f/${slug}`);
@@ -208,16 +98,24 @@ test('a connection that drops in the middle keeps what has arrived, and the rest
   await expect(rows(page, 'papers', 'sending')).toHaveCount(2);
   await expect(rows(page, 'papers', 'queued')).toContainText('course three.pdf');
   await expect.poll(async () => Number(await page.getByRole('progressbar', { name: 'course one.pdf' }).getAttribute('aria-valuenow'))).toBeGreaterThan(3);
-  await speed.gone();
+  if (noticed) await speed.gone();
+  else speed.cut();
   await expect(page.getByText(WORDS.en.offline)).toBeVisible();
   await expect(rows(page, 'papers', 'held')).toHaveCount(3);
+  expect(await page.evaluate(() => navigator.onLine)).toBe(!noticed);
   await expect(rows(page, 'papers', 'attached')).toHaveCount(2);
 
   // They press Send all the same. It goes when the files are in, and nobody presses anything again.
   await page.getByRole('button', { name: WORDS.en.send, exact: true }).click();
   await expect(page.getByTestId('files-on-the-way')).toContainText(WORDS.en.waits);
-  const sent = page.waitForResponse((response) => response.url().endsWith('/submissions') && response.request().method() === 'POST', { timeout: 60_000 });
-  await speed.back();
+  const sent = page.waitForResponse((response) => response.url().endsWith('/submissions') && response.request().method() === 'POST', { timeout: 90_000 });
+  if (noticed) await speed.back();
+  else {
+    // Longer than a few quick tries last.
+    await page.waitForTimeout(12_000);
+    await expect(rows(page, 'papers', 'held')).toHaveCount(3);
+    speed.mend();
+  }
   expect((await sent).status()).toBe(201);
   expect(line.answers).toHaveLength(1);
   const { papers } = (JSON.parse(line.answers[0]!) as { data: { papers: string[] } }).data;
@@ -303,32 +201,14 @@ test.describe('a submission that came back', () => {
   let formId = 0;
   let submission = 0;
 
-  async function nour(browser: Browser, baseURL: string, language: Language, options: BrowserContextOptions = {}) {
-    const { context, page } = await stranger(browser, baseURL, options);
-    expect((await page.request.post('/api/v1/login', { data: NOUR, headers: HEADERS })).status()).toBe(200);
-    expect((await speak(page, language)).ok()).toBe(true);
-    return { context, page };
-  }
+  const nour = (browser: Browser, baseURL: string, language: Language, options: BrowserContextOptions = {}) => signedIn(browser, baseURL, NOUR, language, options);
 
   test.beforeAll(async ({ baseURL }) => {
-    await ensureUser(api, { ...NOUR, role: 'user' });
-    const role = await findRoleIdByName(api, 'admin');
-    const route = (await made(await api.post('/api/v1/document-route-templates', { data: { name: `Scholarship review ${SUFFIX}` } }))).id as number;
-    await made(await api.put(`/api/v1/document-route-templates/${route}/graph`, { data: { steps: [{ position: 1, rule_kind: 'role', rule_config: { role_id: role }, label: 'Review' }], edges: [] } }));
-    formId = await form('back', { route });
-    await made(await api.post(`/api/v1/forms/${formId}/member-access`));
-    const member = await createAuthedApi(baseURL!, NOUR);
-    const give = async (file: Made) => (await made(await member.post(`/api/v1/me/forms/${formId}/uploads`, { multipart: { file } }))).reference;
-    const data = { papers: [await give(pdf('degree.pdf', 420)), await give(pdf('diploma.pdf', 180))], letter: await give(pdf('letter.pdf', 90)) };
-    await made(await member.post(`/api/v1/me/forms/${formId}/submissions`, { data: { data } }));
-    submission = ((await (await member.get(`/api/v1/me/form-submissions?form_id=${formId}`)).json()) as { data: { id: number }[] }).data[0]!.id;
-    const routes = (await (await api.get(`/api/v1/routes?subject_type=form_submission&subject_id=${submission}`)).json()) as { data: { routes: { id: number }[] } };
-    const back = await api.post(`/api/v1/routes/${routes.data.routes[0]!.id}/actions`, { data: { action: 'sent_back', note: 'The diploma is not readable. Please add a new scan.' } });
-    expect(back.ok(), await back.text()).toBe(true);
-    await member.dispose();
+    formId = await reviewedForm(api, `Scholarship review ${SUFFIX}`, (route) => form('back', { route }));
+    submission = await sentBack(api, baseURL!, NOUR, formId, { papers: [pdf('degree.pdf', 420), pdf('diploma.pdf', 180)], letter: pdf('letter.pdf', 90) });
   });
 
-  for (const [language, device, theme] of [['en', 'computer', 'light'], ['ar', 'phone', 'light'], ['ar', 'computer', 'light'], ['en', 'phone', 'dark']] as const) {
+  for (const [language, device, theme] of [['en', 'computer', 'light'], ['ar', 'phone', 'light'], ['ar', 'computer', 'light'], ['en', 'phone', 'light'], ['en', 'phone', 'dark']] as const) {
     test(`its files are still there, ${language} ${device} ${theme} @pictures`, async ({ browser, baseURL }, testInfo) => {
       const { context, page } = await nour(browser, baseURL!, language, { colorScheme: theme, ...(device === 'phone' ? PHONE : {}) });
       await page.goto(`/forms/${formId}?edit=${submission}`);
@@ -336,6 +216,24 @@ test.describe('a submission that came back', () => {
       await expect(rows(page, 'papers', 'attached').first()).toContainText(WORDS[language].before);
       await expectNothingSideways(page);
       await shoot(page, testInfo, 'kept', language, device, theme);
+      await speak(page, 'en');
+      await context.close();
+    });
+  }
+
+  for (const language of ['en', 'ar'] as const) {
+    test(`on a phone its buttons stand on one line, each large enough, ${language}`, async ({ browser, baseURL }) => {
+      const { context, page } = await nour(browser, baseURL!, language, PHONE);
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`/forms/${formId}?edit=${submission}`);
+        const buttons = rows(page, 'papers', 'attached').first().getByRole('button');
+        await expect(buttons).toHaveCount(3);
+        const places = await buttons.evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ top, width: wide, height }) => ({ top: Math.round(top), wide, height })));
+        expect(new Set(places.map((place) => place.top)).size, `${width}: ${JSON.stringify(places)}`).toBe(1);
+        for (const place of places) expect(Math.min(place.wide, place.height), `${width}: ${JSON.stringify(places)}`).toBeGreaterThanOrEqual(48);
+        await expectNothingSideways(page);
+      }
       await speak(page, 'en');
       await context.close();
     });

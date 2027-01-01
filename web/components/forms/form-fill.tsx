@@ -400,7 +400,8 @@ export function FormFill({
       setFieldErrors({ [slot]: t('files.stuck', 'A file here was not added. Try again, choose another or remove it, then send.') });
       if (stepped && at >= 0) goTo(at, slot);
       else requestAnimationFrame(() => focusQuestion(slot));
-    }
+    },
+    () => nothingMissing()
   );
 
   const checkAll = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
@@ -449,16 +450,15 @@ export function FormFill({
     }
   }
 
-  async function handleSubmit() {
-    if (submitting) return;
-
+  /** Everything asked has its answer, or a file on its way. If not, it takes them to the first that doesn't. */
+  function nothingMissing(): boolean {
     const errors = requiredErrors(asked);
     setFieldErrors(errors);
     if (!stepped) {
       if (Object.keys(errors).length > 0) {
         showBlocked(asked, errors);
 
-        return;
+        return false;
       }
     } else {
       const firstMissing = steps.findIndex((step) => step.fields.some((field) => errors[field.field_key] !== undefined));
@@ -467,9 +467,15 @@ export function FormFill({
         setBlocked(true);
         goTo(firstMissing, firstKey);
 
-        return;
+        return false;
       }
     }
+
+    return true;
+  }
+
+  async function handleSubmit() {
+    if (submitting || !nothingMissing()) return;
 
     setSubmitting(true);
     setBlocked(false);

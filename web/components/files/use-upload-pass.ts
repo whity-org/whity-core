@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { UploadProblem, type Answered } from '@/lib/files/upload';
+import { serverAnswers, UploadProblem, type Answered } from '@/lib/files/upload';
 
 const PASS = 'X-Upload-Pass';
 /** The check may ask the person something, so this is their time, not a machine's. */
@@ -57,7 +57,11 @@ export function useUploadPass(token: string | null, spent: () => void) {
         const after = await withPass();
         if (after !== null) return after;
         const ready = await tokenReady(TOKEN_WAIT_MS, signal);
-        if (ready === null) throw new UploadProblem(signal?.aborted === true ? 'cancelled' : 'lost');
+        if (ready === null) {
+          if (signal?.aborted === true) throw new UploadProblem('cancelled');
+          // The check needs the line too, so it may be the line that is missing.
+          throw new UploadProblem((await serverAnswers()) ? 'lost' : 'unanswered');
+        }
         try {
           const answer = await run({ 'X-Bot-Token': ready });
           pass.current = answer.header(PASS) ?? pass.current;

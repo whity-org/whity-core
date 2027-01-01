@@ -9,7 +9,7 @@
  */
 
 import { checkFile, kindOf, typeOf, type FileRules, type Refused } from './check-file';
-import { newUploadId, UploadProblem, type SendOptions } from './upload';
+import { newUploadId, serverAnswers, UploadProblem, type SendOptions } from './upload';
 
 export interface StoredFile {
   reference: string;
@@ -30,6 +30,8 @@ export interface PendingFile {
   /** Why the page refused it, or the server's own sentence. */
   refused?: Refused;
   message?: string;
+  /** It failed because there was no connection for minutes, not because of itself. */
+  noLine?: boolean;
   /** The reference of the file it takes the place of, once it has arrived. */
   replaces?: string;
   warn?: Warning;
@@ -84,10 +86,14 @@ export interface AddTo {
 }
 
 const AT_ONCE = 2;
-/** How long to wait before each new try by itself, when a file didn't arrive although there is a connection. */
+/** How long to wait before each new try by itself, when the server answered but couldn't take the file now. */
 export const TRY_AGAIN_MS = [1_000, 4_000];
-/** With no connection: looked at again this often too, because a browser may not notice that it came back. */
-export const LOOK_AGAIN_MS = 15_000;
+/** The same when this file got no answer although the server can be reached. A weak signal does that to large files. */
+export const NO_ANSWER_MS = [2_000, 10_000, 30_000, 60_000];
+/** No connection: how long to wait before each new look at it. Nearly five minutes together; then they are asked to try again. */
+export const LOOK_AGAIN_MS = [2_000, 5_000, 10_000, 20_000, 30_000, 45_000, 60_000, 60_000, 60_000];
+/** The browser says itself that there is no connection: looked at this often for as long as it takes. */
+export const OFFLINE_LOOK_MS = 15_000;
 
 const WAITING: ReadonlyArray<PendingFile['state']> = ['checking', 'queued', 'sending', 'held'];
 const EMPTY: QueueState = { files: [], known: {}, notes: {}, offline: false, limitedUntil: null, limitedFar: false };
@@ -98,11 +104,17 @@ export class FileQueue {
   private readonly stops = new Map<number, AbortController>();
   private readonly uploadIds = new Map<number, string>();
   private readonly tries = new Map<number, number>();
+  private readonly unanswered = new Map<number, number>();
+  private looks = 0;
+  /** One question to the server at a time, for every file that got no answer. */
+  private asking: Promise<boolean> | null = null;
   private nextId = 1;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private going = true;
   private send: SendOne | undefined;
   private arrived: (slot: string, reference: string, replaces: string | undefined) => void = () => undefined;
+
+  constructor(private readonly reachable: () => Promise<boolean> = serverAnswers) {}
 
   /** What the page does with a file, as it is now. Set after each draw. */
   use(send: SendOne | undefined, arrived: (slot: string, reference: string, replaces: string | undefined) => void): void {
@@ -121,7 +133,7 @@ export class FileQueue {
   /** The page is open: it goes on when the connection is back. Returns how to stop. */
   start(): () => void {
     this.going = true;
-    const online = () => this.goOn();
+    const online = () => this.goOn(true);
     window.addEventListener('online', online);
 
     return () => {
@@ -190,26 +202,39 @@ export class FileQueue {
     this.forget(id);
     this.set({ files: this.state.files.filter((one) => one.id !== id) });
     if (!quietly) this.note(file.slot, { said: { what: 'removed', name: file.file.name } });
-    this.pump();
+    // Nothing waits for the line any more, so the next file starts afresh.
+    if (this.state.offline && this.waiting() === 0) this.goOn();
+    else this.pump();
   }
 
   tryAgain(id: number): void {
-    this.tries.delete(id);
-    this.change(id, { state: 'queued', share: 0 });
+    // When the line was gone, one press is for every file it kept back.
+    const again = this.find(id)?.noLine === true ? this.state.files.filter((one) => one.noLine === true) : this.state.files.filter((one) => one.id === id);
+    this.sendAgain(again);
     this.pump();
   }
 
-  /** Try now, the connection is back, or the limit has passed. */
-  goOn(): void {
+  /** Try now. However often they press it, that alone never uses up a file's tries. */
+  tryNow(): void {
+    for (const [id, count] of this.unanswered) this.unanswered.set(id, Math.min(count, NO_ANSWER_MS.length - 1));
+    this.goOn();
+  }
+
+  /** The connection is back, or the limit has passed. `backOnline`: the browser says so, which also brings back what had been given up. */
+  goOn(backOnline = false): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    this.looks = 0;
+    // Tried at once, whatever the question to the server will say.
+    this.asking = null;
+    if (backOnline) this.sendAgain(this.state.files.filter((one) => one.noLine === true));
     const limited = this.state.limitedUntil !== null && this.state.limitedUntil > Date.now();
     this.set({
       offline: false,
       limitedUntil: limited ? this.state.limitedUntil : null,
       files: limited ? this.state.files : this.state.files.map((one) => (one.state === 'held' ? { ...one, state: 'queued', share: 0 } : one)),
     });
-    if (limited) this.later((this.state.limitedUntil ?? 0) - Date.now());
+    if (limited) this.later((this.state.limitedUntil ?? 0) - Date.now(), () => this.goOn());
     else this.pump();
   }
 
@@ -243,6 +268,15 @@ export class FileQueue {
     this.stops.delete(id);
     this.uploadIds.delete(id);
     this.tries.delete(id);
+    this.unanswered.delete(id);
+  }
+
+  private sendAgain(files: readonly PendingFile[]): void {
+    for (const { id } of files) {
+      this.tries.delete(id);
+      this.unanswered.delete(id);
+      this.change(id, { state: 'queued', share: 0, noLine: undefined });
+    }
   }
 
   private set(next: Partial<QueueState>): void {
@@ -258,10 +292,13 @@ export class FileQueue {
     this.set({ notes: { ...this.state.notes, [slot]: { ...this.state.notes[slot], ...next } } });
   }
 
-  private later(ms: number): void {
+  private later(ms: number, then: () => void): void {
     if (this.timer !== null || !this.going) return;
     // A day's limit is longer than a timer should be trusted with; it is looked at again on the way.
-    this.timer = setTimeout(() => this.goOn(), Math.min(Math.max(ms, 1_000), 3_600_000));
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      then();
+    }, Math.min(Math.max(ms, 1_000), 3_600_000));
   }
 
   private pump(): void {
@@ -270,8 +307,19 @@ export class FileQueue {
 
       return;
     }
-    const free = AT_ONCE - this.stops.size;
-    for (const file of this.state.files.filter((one) => one.state === 'queued').slice(0, Math.max(free, 0))) void this.sendOne(file);
+    // Nothing new starts until it is known whether there is a line.
+    if (this.asking !== null) return;
+    // A file that got no answer may be what breaks the line. Such files go last, and never two together,
+    // so the one that does it is soon known by itself and the others get past it.
+    const count = (id: number) => this.unanswered.get(id) ?? 0;
+    let free = AT_ONCE - this.stops.size;
+    let doubtful = [...this.stops.keys()].some((id) => count(id) > 0);
+    for (const file of this.state.files.filter((one) => one.state === 'queued').sort((one, other) => count(one.id) - count(other.id))) {
+      if (free <= 0 || (doubtful && count(file.id) > 0)) break;
+      doubtful ||= count(file.id) > 0;
+      free -= 1;
+      void this.sendOne(file);
+    }
   }
 
   /** Everything that hasn't started waits with the one that was stopped. */
@@ -306,6 +354,8 @@ export class FileQueue {
         known: { ...this.state.known, [stored.reference]: { name: stored.filename ?? entry.file.name, size: stored.byte_size, url: now.url, warn: now.warn } },
       });
       this.note(entry.slot, { said: { what: 'attached', name: entry.file.name } });
+      // It arrived, so there is a line after all.
+      if (this.state.offline) this.goOn();
     } catch (cause) {
       this.stops.delete(entry.id);
       if (this.find(entry.id) === undefined || !this.going) return;
@@ -316,6 +366,8 @@ export class FileQueue {
 
   private stopped(entry: PendingFile, problem: UploadProblem): void {
     if (problem.why === 'cancelled') return;
+    // The server said something, so there is a line after all.
+    if (problem.why !== 'unanswered' && this.state.offline) this.goOn();
     if (problem.why === 'refused') {
       this.change(entry.id, { state: 'refused', message: problem.message });
       this.note(entry.slot, { said: { what: 'refused', name: entry.file.name } });
@@ -324,23 +376,98 @@ export class FileQueue {
     if (problem.why === 'limited') {
       this.change(entry.id, { state: 'held', share: 0 });
       this.set({ limitedUntil: Date.now() + problem.retryAfter * 1000, limitedFar: problem.retryAfter > 12 * 3600 });
-      this.later(problem.retryAfter * 1000);
+      this.later(problem.retryAfter * 1000, () => this.goOn());
       return;
     }
-    if (navigator.onLine === false) {
+    if (problem.why === 'unanswered') {
       this.change(entry.id, { state: 'held' });
-      this.set({ offline: true });
-      this.later(LOOK_AGAIN_MS);
+      void this.noAnswer(entry);
       return;
     }
-    const tried = this.tries.get(entry.id) ?? 0;
-    const wait = TRY_AGAIN_MS[tried];
+    this.soon(entry, this.tries, TRY_AGAIN_MS);
+  }
+
+  /** Nothing came back for a file. Is it the line, for all of them, or only this file? */
+  private async noAnswer(entry: PendingFile): Promise<void> {
+    if (this.state.limitedUntil !== null) return;
+    const sure = navigator.onLine === false;
+    const answered = !sure && !this.state.offline && (await this.ask());
+    if (this.state.limitedUntil !== null) return;
+    if (this.find(entry.id)?.state !== 'held') {
+      this.pump();
+      return;
+    }
+    if (answered) {
+      this.soon(entry, this.unanswered, NO_ANSWER_MS);
+      this.pump();
+      return;
+    }
+    // It counts as its try too, or a file that takes the line down each time would go round for ever.
+    if (!sure && this.counted(entry, this.unanswered, NO_ANSWER_MS) === null) this.fail(entry);
+    if (this.state.offline || this.waiting() === 0) return;
+    this.looks = 0;
+    this.set({ offline: true });
+    this.hold();
+    this.lookLater();
+  }
+
+  private ask(): Promise<boolean> {
+    if (this.asking !== null) return this.asking;
+    const asking = this.reachable().finally(() => {
+      if (this.asking === asking) this.asking = null;
+    });
+    this.asking = asking;
+
+    return asking;
+  }
+
+  private lookLater(): void {
+    const sure = navigator.onLine === false;
+    const wait = sure ? OFFLINE_LOOK_MS : LOOK_AGAIN_MS[this.looks];
     if (wait === undefined) {
-      this.change(entry.id, { state: 'failed' });
-      this.note(entry.slot, { said: { what: 'failed', name: entry.file.name } });
+      this.giveUp();
       return;
     }
-    this.tries.set(entry.id, tried + 1);
+    if (!sure) this.looks += 1;
+    this.later(wait, () => void this.look());
+  }
+
+  private async look(): Promise<void> {
+    const answered = navigator.onLine !== false && (await this.ask());
+    // Try now, or a file that arrived, was quicker.
+    if (!this.going || !this.state.offline || this.timer !== null) return;
+    if (answered || this.waiting() === 0) this.goOn();
+    else this.lookLater();
+  }
+
+  /** No line for minutes: what waited is theirs to try again. */
+  private giveUp(): void {
+    this.looks = 0;
+    const held = this.state.files.filter((one) => one.state === 'held');
+    this.set({ offline: false, files: this.state.files.map((one) => (one.state === 'held' ? { ...one, state: 'failed', noLine: true } : one)) });
+    for (const file of held) this.note(file.slot, { said: { what: 'failed', name: file.file.name } });
+  }
+
+  private fail(entry: PendingFile): void {
+    this.change(entry.id, { state: 'failed' });
+    this.note(entry.slot, { said: { what: 'failed', name: entry.file.name } });
+  }
+
+  /** One more try that came to nothing: how long to wait before the next, or null when that was the last. */
+  private counted(entry: PendingFile, counted: Map<number, number>, waits: readonly number[]): number | null {
+    const tried = counted.get(entry.id) ?? 0;
+    counted.set(entry.id, tried + 1);
+
+    return waits[tried] ?? null;
+  }
+
+  /** Tried again by itself after a while, a few times. */
+  private soon(entry: PendingFile, counted: Map<number, number>, waits: readonly number[]): void {
+    const wait = this.counted(entry, counted, waits);
+    if (wait === null) {
+      this.fail(entry);
+      return;
+    }
     this.change(entry.id, { state: 'held' });
     setTimeout(() => {
       if (this.find(entry.id)?.state !== 'held' || this.state.offline || this.state.limitedUntil !== null) return;

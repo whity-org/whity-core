@@ -426,7 +426,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
         </p>
       )}
       {waiting && state.offline && (
-        <Note tone="warning" action={{ label: t('files.tryNow', 'Try now'), onClick: () => queue.goOn(), outline: true }}>
+        <Note tone="warning" action={{ label: t('files.tryNow', 'Try now'), onClick: () => queue.tryNow(), outline: true }}>
           {t('files.offline', 'No connection. We carry on by ourselves when it is back. Keep this page open.')}
         </Note>
       )}

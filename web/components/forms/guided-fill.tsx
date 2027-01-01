@@ -245,7 +245,8 @@ export function GuidedFill({
     (slot) => {
       setChecking(new Set(askedKeys));
       show(slot, { errors: { [slot]: t('files.stuck', 'A file here was not added. Try again, choose another or remove it, then send.') } });
-    }
+    },
+    () => nothingMissing()
   );
 
   function sectionTitle(at: number): string {
@@ -316,16 +317,22 @@ export function GuidedFill({
     return () => clearTimeout(timer);
   }, [chosen]);
 
-  async function send() {
-    if (submitting) return;
+  /** Everything asked has its answer, or a file on its way. If not, it opens the first that doesn't. */
+  function nothingMissing(): boolean {
     const problems = check(asked, answers);
     const first = asked.find((field) => problems.errors[field.field_key] !== undefined)?.field_key;
     if (first !== undefined) {
       setChecking(new Set(askedKeys));
       show(first, { errors: problems.errors, target: problems.targets[first] });
 
-      return;
+      return false;
     }
+
+    return true;
+  }
+
+  async function send() {
+    if (submitting || !nothingMissing()) return;
 
     setSubmitting(true);
     setFormError(null);

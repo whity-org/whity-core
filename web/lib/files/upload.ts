@@ -18,8 +18,8 @@ export interface SendOptions {
 /** Why a file didn't arrive. `message` is for the person, in their language, when `why` is "refused". */
 export class UploadProblem extends Error {
   constructor(
-    /** lost: no answer, or the server was away. limited: too many for now. refused: this file isn't taken. */
-    readonly why: 'lost' | 'limited' | 'refused' | 'cancelled',
+    /** unanswered: nothing came back at all. lost: the server answered, but not about this file. limited: too many for now. refused: this file isn't taken. */
+    readonly why: 'unanswered' | 'lost' | 'limited' | 'refused' | 'cancelled',
     message = '',
     /** With "limited": when to go on, in seconds from now. */
     readonly retryAfter = 0,
@@ -34,6 +34,26 @@ export interface Answered {
   header: (name: string) => string | null;
 }
 
+/** A try stops when nothing has moved for this long, also while the answer is awaited: a line can hang without a word. */
+export const STALLED_MS = 60_000;
+const ASK_MS = 10_000;
+
+/** Whether the server can be reached at all. A browser says "online" as long as it sees a router. */
+export async function serverAnswers(): Promise<boolean> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ASK_MS);
+  try {
+    await fetch('/api/health', { cache: 'no-store', credentials: 'omit', signal: stop.signal });
+
+    // Whatever it says: something answered.
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const newUploadId = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
 
@@ -45,7 +65,24 @@ function once(url: string, file: File, headers: Record<string, string>, { id, on
     }
     const request = new XMLHttpRequest();
     const stop = () => request.abort();
-    const done = () => signal?.removeEventListener('abort', stop);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+    };
+    const unanswered = () => {
+      done();
+      noteFailed('POST', null);
+      reject(new UploadProblem('unanswered'));
+    };
+    const moved = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        unanswered();
+        request.abort();
+      }, STALLED_MS);
+    };
+    let sent = 0;
     request.open('POST', url);
     request.withCredentials = true;
     request.setRequestHeader('Accept', 'application/json');
@@ -53,8 +90,12 @@ function once(url: string, file: File, headers: Record<string, string>, { id, on
     if (id !== undefined) request.setRequestHeader('X-Upload-Id', id);
     for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) => {
+      if (event.loaded > sent) moved();
+      sent = Math.max(sent, event.loaded);
       if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
     };
+    request.upload.onload = moved;
+    request.onprogress = moved;
     request.onload = () => {
       done();
       let body: unknown = null;
@@ -65,11 +106,7 @@ function once(url: string, file: File, headers: Record<string, string>, { id, on
       }
       resolve({ status: request.status, body, header: (name) => request.getResponseHeader(name) });
     };
-    request.onerror = () => {
-      done();
-      noteFailed('POST', null);
-      reject(new UploadProblem('lost'));
-    };
+    request.onerror = unanswered;
     request.onabort = () => {
       done();
       reject(new UploadProblem('cancelled'));
@@ -77,6 +114,7 @@ function once(url: string, file: File, headers: Record<string, string>, { id, on
     signal?.addEventListener('abort', stop);
     const form = new FormData();
     form.append('file', file);
+    moved();
     request.send(form);
   });
 }
@@ -84,7 +122,7 @@ function once(url: string, file: File, headers: Record<string, string>, { id, on
 /** Sends a file and resolves with the server's answer, whatever it is. Rejects when there was none. */
 export async function sendFile(url: string, file: File, options: SendOptions = {}, headers: Record<string, string> = {}): Promise<Answered> {
   let answer = await once(url, file, headers, options);
-  if (answer.status === 401 && answer.header('X-Auth-Refusal') === null && (await refreshSession()) === 'renewed') {
+  if (answer.status === 401 && answer.header('X-Auth-Refusal') === null && (await Promise.race([refreshSession(), new Promise((resolve) => setTimeout(resolve, STALLED_MS))])) === 'renewed') {
     answer = await once(url, file, headers, options);
   }
   if (answer.status >= 400) noteFailed('POST', answer.status, answer.header('X-Error-Reference'));

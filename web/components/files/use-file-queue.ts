@@ -79,7 +79,9 @@ export function useSendOnceIn(
   /** Whether the question is asked right now. A file under one that isn't holds nothing up. */
   asked: (slot: string) => boolean,
   go: () => void,
-  stuck: (slot: string) => void
+  stuck: (slot: string) => void,
+  /** Looks at the other answers, shows what is wrong with them, and says whether nothing is. */
+  othersRight: () => boolean
 ) {
   // The files already refused when they pressed, which they have seen.
   const [waiting, setWaiting] = useState<ReadonlySet<number> | null>(null);
@@ -96,8 +98,9 @@ export function useSendOnceIn(
     const seen = new Set(state.files.filter((file) => file.state === 'refused').map((file) => file.id));
     const wrong = goneWrong(seen);
     if (wrong !== undefined) now.current.stuck(wrong.slot);
-    else if (onTheWay()) setWaiting(seen);
-    else now.current.go();
+    else if (!onTheWay()) now.current.go();
+    // Found now, while they are here: they may walk away once it says that it sends by itself.
+    else setWaiting(othersRight() ? seen : null);
   }
 
   useEffect(() => {

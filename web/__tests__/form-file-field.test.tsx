@@ -208,7 +208,7 @@ it('a lost connection keeps what has arrived, and the rest goes on by itself as 
   await waitFor(() => expect(calls).toHaveLength(2));
   await calls[0]!.done();
   online = false;
-  await calls[1]!.fail(new UploadProblem('lost'));
+  await calls[1]!.fail(new UploadProblem('unanswered'));
   expect(await screen.findByText(/No connection\. We carry on by ourselves/)).toBeInTheDocument();
   expect(latest).toEqual(['ref/a.pdf']);
   expect(rows('held')[0]).toHaveTextContent('Waiting for your connection');
@@ -226,7 +226,27 @@ it('a lost connection keeps what has arrived, and the rest goes on by itself as 
   expect(screen.queryByText(/No connection/)).not.toBeInTheDocument();
 });
 
-it('a file that did not arrive is tried twice more, then waits for Try again', async () => {
+it('with no answer at all while the browser says it is online, it says so, and Try now tries at once', async () => {
+  const before = global.fetch;
+  global.fetch = jest.fn(async () => Promise.reject(new TypeError('no line')));
+  try {
+    const { upload, calls } = held();
+    show(several(5), upload);
+    choose(pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf'));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await calls[0]!.fail(new UploadProblem('unanswered'));
+    await calls[1]!.fail(new UploadProblem('unanswered'));
+    expect(await screen.findByText(/No connection\. We carry on by ourselves/)).toBeInTheDocument();
+    expect(rows('held')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Try now' }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(2));
+    expect(screen.queryByText(/No connection/)).not.toBeInTheDocument();
+  } finally {
+    global.fetch = before;
+  }
+});
+
+it('a file the server could not take now is tried twice more, then waits for Try again', async () => {
   const { upload, calls } = held();
   show(spec(), upload);
   choose(pdf());

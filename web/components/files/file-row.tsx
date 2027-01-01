@@ -75,7 +75,7 @@ export function FileRow({
         {status}
         {children}
       </div>
-      {actions !== undefined && <div className="flex flex-wrap gap-x-1 max-sm:col-start-2 max-sm:-ms-2.5">{actions}</div>}
+      {actions !== undefined && <div className="flex flex-wrap gap-x-1 max-sm:col-start-2 max-sm:-ms-1.5">{actions}</div>}
     </li>
   );
 }
@@ -83,18 +83,22 @@ export function FileRow({
 /** "PDF · 1.2 MB · Attached". */
 export function FileFacts({ name, size, children }: { name?: string; size?: number; children?: ReactNode }) {
   const inWords = useFileSize();
-  const parts = [name !== undefined ? kindName(name) : '', size !== undefined && size > 0 ? inWords(size) : ''].filter(Boolean);
+  const parts: ReactNode[] = [name !== undefined ? kindName(name) : '', size !== undefined && size > 0 ? inWords(size) : ''].filter(Boolean).map((part) => <bdi key={part}>{part}</bdi>);
+  if (children !== undefined) parts.push(children);
 
+  // The dot stands before each part. At the start of a line it falls outside, so no line begins or ends with one.
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground max-sm:text-sm">
-      {parts.map((part, at) => (
-        <span key={part}>
-          {at > 0 && <span aria-hidden>· </span>}
-          <bdi>{part}</bdi>
-        </span>
-      ))}
-      {children !== undefined && parts.length > 0 && <span aria-hidden>·</span>}
-      {children}
+    <div className="overflow-hidden text-xs text-muted-foreground max-sm:text-sm">
+      <div className="-ms-4 flex flex-wrap items-center">
+        {parts.map((part, at) => (
+          <span key={at} className="relative ps-4">
+            <span aria-hidden className="absolute inset-y-0 start-0 w-4 text-center">
+              ·
+            </span>
+            {part}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -102,7 +106,7 @@ export function FileFacts({ name, size, children }: { name?: string; size?: numb
 /** An action named with its file for a screen reader: "Remove Trade licence.pdf". */
 export function FileAction({ label, name, onClick }: { label: string; name: string; onClick: () => void }) {
   return (
-    <Button type="button" variant="ghost" size="sm" className="text-sm text-link max-sm:min-h-12 max-sm:text-base" aria-label={name === '' ? undefined : `${label} ${name}`} onClick={onClick}>
+    <Button type="button" variant="ghost" size="sm" className="text-sm text-link max-sm:min-h-12 max-sm:min-w-12 max-sm:px-1.5 max-sm:text-base" aria-label={name === '' ? undefined : `${label} ${name}`} onClick={onClick}>
       {label}
     </Button>
   );

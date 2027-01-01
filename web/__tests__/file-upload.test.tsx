@@ -6,7 +6,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useUploadPass } from '@/components/files/use-upload-pass';
 import { earlierAnswers, fromEarlier, withEarlier, withFile } from '@/lib/files/answer';
 import { PUBLIC_RULES, SIGNED_IN_RULES } from '@/lib/files/check-file';
-import { problemOf, sendFile, storedIn, type Answered } from '@/lib/files/upload';
+import { problemOf, sendFile, STALLED_MS, storedIn, type Answered } from '@/lib/files/upload';
 import { refreshSession } from '@/lib/session-refresh';
 import { forgetSteps, lastSteps } from '@/lib/problem-reports/steps';
 
@@ -19,7 +19,7 @@ const file = new File(['%PDF-1.7'], 'Salary of Sam.pdf', { type: 'application/pd
 class FakeRequest {
   static made: FakeRequest[] = [];
   static ends: Array<'lost' | { status: number; body?: string }> = [];
-  upload: { onprogress?: (event: object) => void } = {};
+  upload: { onprogress?: (event: object) => void; onload?: () => void } = {};
   headers: Record<string, string> = {};
   url = '';
   status = 0;
@@ -86,7 +86,7 @@ it('a session that ran out is renewed once, and the file goes again', async () =
 
 it('notes a failure for a problem report without the name of the file', async () => {
   FakeRequest.ends = ['lost', { status: 422, body: '{}' }];
-  await expect(sendFile('/x', file)).rejects.toMatchObject({ why: 'lost' });
+  await expect(sendFile('/x', file)).rejects.toMatchObject({ why: 'unanswered' });
   await sendFile('/x', file);
   expect(lastSteps().map(({ kind, status }) => [kind, status])).toEqual([['failed', null], ['failed', 422]]);
   expect(JSON.stringify(lastSteps())).not.toContain('Salary');
@@ -99,6 +99,44 @@ it('can be stopped, before and during', async () => {
   await expect(sending).rejects.toMatchObject({ why: 'cancelled' });
   await expect(sendFile('/x', file, { signal: stop.signal })).rejects.toMatchObject({ why: 'cancelled' });
   expect(FakeRequest.made).toHaveLength(1);
+});
+
+describe('a line that hangs without a word', () => {
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  const start = () => {
+    const ended = jest.fn();
+    sendFile('/x', file).then(ended, (problem: { why: string }) => ended(problem.why));
+    const request = FakeRequest.made.at(-1)!;
+    const moved = (loaded: number) => request.upload.onprogress?.({ lengthComputable: true, loaded, total: 10 });
+    return { ended, request, moved, wait: (ms: number) => jest.advanceTimersByTimeAsync(ms) };
+  };
+
+  it('is given up when nothing has moved for a minute, and not before', async () => {
+    const { ended, request, moved, wait } = start();
+    const abort = jest.spyOn(request, 'abort');
+    await wait(STALLED_MS - 1);
+    moved(3);
+    await wait(STALLED_MS - 1);
+    // Said again, but no further: that is not moving.
+    moved(3);
+    expect(ended).not.toHaveBeenCalled();
+    await wait(1);
+    expect(ended).toHaveBeenCalledWith('unanswered');
+    expect(abort).toHaveBeenCalled();
+  });
+
+  it('the same when everything has gone and no answer comes', async () => {
+    const { ended, request, moved, wait } = start();
+    await wait(STALLED_MS - 1);
+    moved(10);
+    request.upload.onload?.();
+    await wait(STALLED_MS - 1);
+    expect(ended).not.toHaveBeenCalled();
+    await wait(1);
+    expect(ended).toHaveBeenCalledWith('unanswered');
+  });
 });
 
 it('tells a file that is not taken from one that can go again', () => {
