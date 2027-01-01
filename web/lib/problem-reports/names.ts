@@ -72,6 +72,7 @@ export function usePageName(refs: readonly (string | null | undefined)[]): (page
       '/forms/responses': t('problemReport.page.response', 'A filled-in form'),
       '/admin/routes': t('problemReport.page.approval', 'An approval'),
       '/admin/document-routing': t('problemReport.page.approval', 'An approval'),
+      '/admin/approval-gating': t('problemReport.page.approval', 'An approval'),
       '/admin/reviews': t('problemReport.page.review', 'A review'),
       '/admin/documents': t('problemReport.page.editor', 'Document editor'),
       '/problem-reports': t('problemReport.page.report', 'A problem report'),

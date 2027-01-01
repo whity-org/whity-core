@@ -54,7 +54,7 @@ export function PassingOn({ report, onChanged }: { report: Report; onChanged: (r
   return (
     <ReportCard title={t('problemReports.passOn.title', 'Need more help?')}>
       <p>{rt('problemReports.passOn.notSeen', 'The people who run <0>{host}</0> have not seen this report.', { host }, HOST)}</p>
-      <Button variant="outline" className="h-auto min-h-10 py-2 whitespace-normal max-sm:min-h-12" onClick={() => setOpen(true)}>
+      <Button variant="outline" className="h-auto min-h-10 py-2 leading-snug whitespace-normal max-sm:min-h-12" onClick={() => setOpen(true)}>
         <span>{rt('problemReports.passOn.button', 'Send it to the people who run <0>{host}</0>', { host }, HOST)}</span>
       </Button>
       <p className="text-sm text-muted-foreground">
@@ -106,7 +106,7 @@ function PassOnDialog({ report, host, onClose, onChanged }: { report: Report; ho
 
   return (
     <Dialog open onOpenChange={(next) => (next || busy ? undefined : onClose())}>
-      <DialogContent className="text-base sm:max-w-[620px]" data-testid="pass-on-dialog">
+      <DialogContent className="text-base max-sm:[--control-h:3rem] sm:max-w-[620px]" data-testid="pass-on-dialog">
         <DialogHeader>
           <DialogTitle>{rt('problemReports.passOn.button', 'Send it to the people who run <0>{host}</0>', { host }, HOST)}</DialogTitle>
           <DialogDescription>{t('problemReports.passOn.exactly', 'This is everything they will see. Once it is sent, it can’t be taken back.')}</DialogDescription>

@@ -41,7 +41,7 @@ export function OwnReport({ number }: { number: number }) {
   const report = changed ?? found.data;
 
   return (
-    <div className="grid w-full max-w-2xl gap-5" data-testid="own-report">
+    <div className="grid w-full max-w-2xl gap-5 max-sm:[--control-h:3rem]" data-testid="own-report">
       {found.error !== null ? (
         <AreaError message={t('ownReport.error.load', 'Your report could not be loaded.')} retryLabel={t('access.retry', 'Try again')} onRetry={found.refetch} />
       ) : report === 'gone' ? (

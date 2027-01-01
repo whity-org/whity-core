@@ -58,7 +58,7 @@ export function TeamReport({ number }: { number: number }) {
   if (!accessLoading && !canRead) return <NoAccess area={area} permission={PROBLEM_REPORTS_MANAGE} />;
 
   return (
-    <div className="grid gap-5" data-testid="problem-report">
+    <div className="grid gap-5 max-sm:[--control-h:3rem]" data-testid="problem-report">
       <div>
         <BackLink href="/admin/problem-reports">{t('problemReports.back', 'All reports')}</BackLink>
       </div>
@@ -129,7 +129,7 @@ function Loaded({ report, onChanged }: { report: Report; onChanged: (report: Rep
           <ReportCard title={t('problemReports.steps', 'Last steps')}>
             <ReportSteps steps={report.steps} />
             {fault !== null && (
-              <div className="flex gap-2.5 rounded-control bg-info-tint px-3.5 py-3 text-info-text" data-testid="report-fault">
+              <div className="flex gap-2.5 rounded-control bg-primary-tint px-3.5 py-3" data-testid="report-fault">
                 <Icon name="alert" size={20} className="mt-0.5" />
                 <p className="min-w-0">
                   {rt(
