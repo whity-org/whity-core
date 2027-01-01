@@ -211,8 +211,12 @@ final class ProposalFieldProvider extends InventoryPrintFields
         $customer = $p['company_name'] ?? $p['contact_name'];
         $months = $this->arabicMonths($tenantId);
         $none = $p['tax_over'] ? ProposalFacts::withoutTax((string) $p['language']) : null;
-        $withTax = static fn (int $minor): string => self::money($minor, $currency) . ($none === null ? '' : ' ' . $none['amount']);
-        $tax = static fn (int $minor): string => $none['tax'] ?? self::money($minor, $currency);
+        $tax = static fn (int $minor): ?string => $none['tax'] ?? self::money($minor, $currency);
+        $withTax = static function (int $minor) use ($none, $currency): ?string {
+            $amount = self::money($minor, $currency);
+
+            return $amount === null || $none === null ? $amount : $amount . ' ' . $none['amount'];
+        };
         $values = [
             'proposal.number' => $p['number'],
             'proposal.title' => self::text($p['title']),

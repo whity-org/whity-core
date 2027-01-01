@@ -297,8 +297,7 @@ final class ProposalAnswersRealEngineTest extends TestCase
             $now = $values($id);
             self::assertSame($said[$language], [$now['proposal.tax'], $now['proposal.total']]);
             self::assertSame($said[$language][0], $now['proposal.phases.1.tax']);
-            self::assertStringStartsWith('JOD ', $now['proposal.phases.1.total']);
-            self::assertStringEndsWith(substr($said[$language][1], strlen('JOD 1,205.000')), $now['proposal.phases.1.total']);
+            self::assertSame(str_replace('1,205.000', '535.000', $said[$language][1]), $now['proposal.phases.1.total']);
             self::assertSame(
                 [['Price before tax', $rtl('السعر قبل الضريبة'), 'JOD 1,205.000'], ['Total without tax', $rtl('الإجمالي بدون ضريبة'), 'JOD 1,205.000'],
                     ['No tax is counted here. The tax this proposal had can\'t be used any more.', $rtl('لا ضريبة محسوبة هنا. لم يعد ممكنًا استخدام ضريبة هذا العرض.'), null]],
