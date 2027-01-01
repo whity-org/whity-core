@@ -6022,6 +6022,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     $settingsService,
     // WHIT-1707: which version a visitor is given while a form tests the guided way.
     $guidedRuns,
+    // WHIT-2180: who reads a problem reported on the form's page.
+    new \Whity\Core\Branding\TenantHostRepository($db->getPdo()),
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,

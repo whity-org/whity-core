@@ -34,6 +34,7 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { ReportAtFoot } from '@/components/problem-reports/report-problem';
+import { PageWorkspaceProvider } from '@/lib/problem-reports/page-workspace';
 import { useBranding } from '@/lib/branding-context';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
@@ -80,6 +81,8 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
+  /** WHIT-2180: the workspace whose form it is: its people read a problem reported here. */
+  workspace_name?: string | null;
   /** WHIT-1837: which Arabic month names the workspace's country uses. */
   arabic_months?: string;
   /** WHIT-1688: the guided way (beta) is offered. */
@@ -373,43 +376,45 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
   // workspace's, set for the whole app from its branding).
   const branding = useBranding();
   const shell = (children: React.ReactNode) => (
-    <main className="flex min-h-screen flex-col items-center bg-background px-4 py-10">
-      <div className="w-full max-w-2xl flex-1 space-y-6">
-        <div className="flex justify-center">
-          {branding.skin ? (
-            <SkinBrand className="block text-2xl" />
-          ) : (
-            <TenantLogo
-              name={branding.siteName}
-              src={branding.logoWideUrl ?? branding.logoSquareUrl}
-              shape={branding.logoWideUrl ? 'wide' : 'square'}
-              size={40}
+    <PageWorkspaceProvider name={form?.workspace_name}>
+      <main className="flex min-h-screen flex-col items-center bg-background px-4 py-10">
+        <div className="w-full max-w-2xl flex-1 space-y-6">
+          <div className="flex justify-center">
+            {branding.skin ? (
+              <SkinBrand className="block text-2xl" />
+            ) : (
+              <TenantLogo
+                name={branding.siteName}
+                src={branding.logoWideUrl ?? branding.logoSquareUrl}
+                shape={branding.logoWideUrl ? 'wide' : 'square'}
+                size={40}
+              />
+            )}
+          </div>
+          {children}
+        </div>
+        <footer className="mt-10 flex w-full max-w-2xl flex-wrap items-center justify-between gap-3">
+          {/* WHIT-932: the workspace's plan may remove the credit. Until the form
+              is known nothing is shown, so a workspace that removed it never sees
+              it flash in while the page loads. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {form !== null && form.built_on_whity !== false && (
+              <>
+                <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
+                <OperatorCreditLine credit={branding.credit} />
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <LanguageSwitcher
+              variant="dropdown"
+              className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
-          )}
-        </div>
-        {children}
-      </div>
-      <footer className="mt-10 flex w-full max-w-2xl flex-wrap items-center justify-between gap-3">
-        {/* WHIT-932: the workspace's plan may remove the credit. Until the form
-            is known nothing is shown, so a workspace that removed it never sees
-            it flash in while the page loads. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {form !== null && form.built_on_whity !== false && (
-            <>
-              <BuiltOnWhity label={t('fill.builtOn', 'Built on Whity')} />
-              <OperatorCreditLine credit={branding.credit} />
-            </>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <LanguageSwitcher
-            variant="dropdown"
-            className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-          />
-          <ReportAtFoot known={form !== null} />
-        </div>
-      </footer>
-    </main>
+            <ReportAtFoot known={form !== null} />
+          </div>
+        </footer>
+      </main>
+    </PageWorkspaceProvider>
   );
 
   if (loading) {

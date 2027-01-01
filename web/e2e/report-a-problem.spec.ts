@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { createAuthedApi } from './support/api';
-import { SYSTEM_ADMIN } from './support/constants';
+import { DEFAULT_TENANT_NAME, SYSTEM_ADMIN } from './support/constants';
 import { speak } from './support/phone';
 import { adminStatePath, userStatePath } from './support/storage';
 
@@ -211,10 +211,13 @@ test.describe('from a public form', () => {
       const button = (await page.getByTestId('report-problem').boundingBox())!;
 
       const dialog = await openReport(page);
+      // The form's own workspace, on an address whose name is the installation's.
+      await expect(dialog).toContainText(`Goes to the people who run ${DEFAULT_TENANT_NAME}.`);
       await dialog.getByLabel('What went wrong?').fill('I cannot go on.');
       await dialog.getByLabel('Your email, for the answer').fill('orders@example-dairy.com');
       await dialog.getByRole('button', { name: 'Send', exact: true }).click();
       await expect(page.getByTestId('report-sent')).toContainText('orders@example-dairy.com');
+      await expect(page.getByTestId('report-sent')).toContainText(`The people who run ${DEFAULT_TENANT_NAME} have it now.`);
       const number = await numberSent(page);
       numbers.push(number);
 

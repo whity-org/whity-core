@@ -12388,6 +12388,8 @@ final class CoreApiSchemas
                 // WHIT-920: sign in first, then fill it in at /forms/{form_id}.
                 'sign_in_required' => self::bool(),
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
+                // WHIT-2180: a problem reported on the page goes to the people who run this workspace.
+                'workspace_name' => self::str(true) + ['description' => 'What the workspace the form belongs to is called on its public pages. Null when it can\'t be read.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
                 'arabic_months' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],
@@ -15968,6 +15970,7 @@ final class CoreApiSchemas
                 'builtOnWhity' => ['type' => 'boolean', 'description' => 'Whether this workspace\'s public pages show "Built on Whity". False when its plan removes the credit.'],
                 // WHIT-2180: a problem reported on its sign-in page goes to that workspace.
                 'workspaceSite' => ['type' => 'boolean', 'description' => 'Whether this address is a workspace\'s own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace.'],
+                'workspaceSiteName' => ['type' => 'string', 'nullable' => true, 'description' => 'What the workspace whose own site this address is calls itself there, whoever is signed in. Null on an address that belongs to no workspace.'],
                 // CU.4: the workspace currency, so the app writes money in it.
                 'currency' => ['type' => 'string', 'description' => 'The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one.'],
                 // #2386: an instance's home and its way back to the product beside it.
