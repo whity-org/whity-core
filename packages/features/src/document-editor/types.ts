@@ -181,10 +181,12 @@ export type IssueResult =
   /** The server refused: its sentence, and the field paths it said have no value. */
   | { ok: false; message: string; missing: string[] };
 
-/** What a label print did: how many labels, and how many were cut at their edge. */
+/** What a label print did: how many labels, and how many could not hold everything on them. */
 export interface LabelPrintResult {
   count: number;
   clipped: number;
+  /** Set when some labels lost something: the file waits, and this hands it over once the person agrees. */
+  deliver?: () => void;
 }
 
 export interface TemplateSetup {
