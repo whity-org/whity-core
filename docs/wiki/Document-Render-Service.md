@@ -508,7 +508,7 @@ The service has two render endpoints:
 |---|---|---|
 | Input | a **content tree**: headings, paragraphs, tables, figures, form blocks, no positions at all | one label (a short list of blocks) per record or CSV row, plus the sheet and grid |
 | Page count | **not knowable** before rendering; the renderer decides (`X-Render-Page-Count`) | one page per full sheet of labels |
-| Arrangement | one flow | `layout`: `plain` (the default, blocks under each other) or `band`: the first heading white on a black band, a heading right after it at the band's other end, QR codes beside the other blocks, and what follows the last divider at the foot |
+| Arrangement | one flow | `layout`: `plain` (the default, blocks under each other) or `band` (contract 9): the first heading white on a black band, a heading right after it at the band's other end, QR codes beside the other blocks, and what follows the last divider at the foot |
 | Margins | configurable, real, and the running header/footer are drawn in them | the grid is centred on the sheet |
 | Renderer | plain server-generated HTML plus a paginator that runs in the page | the same HTML building blocks, no paginator |
 
