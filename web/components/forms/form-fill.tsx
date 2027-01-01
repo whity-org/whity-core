@@ -22,9 +22,12 @@ import { Stepper } from '@whity/ui/stepper';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
-  ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { FilesOnTheWay } from '@/components/files/add-files';
+import { PageFilesContext, placeOn, useFileQueue, useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
+import { heldIn, withFile } from '@/lib/files/answer';
+import { acceptOf, SIGNED_IN_RULES, type FileRules } from '@/lib/files/check-file';
 import { filesElsewhere } from '@/components/forms/use-file-again';
 import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
@@ -157,7 +160,8 @@ export function FormFill({
   preferArabic,
   references,
   upload,
-  knownFiles,
+  fileRules = SIGNED_IN_RULES,
+  knownFiles: knownByPage,
   submitLabel,
   submit,
   initialStep = 0,
@@ -186,6 +190,8 @@ export function FormFill({
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
   upload?: FileUploader;
+  /** The kinds and the size of file this surface takes. The server decides. */
+  fileRules?: FileRules;
   /** Names and sizes of attached files, by reference, such as a draft's (WHIT-1684). */
   knownFiles?: KnownFiles;
   submitLabel: string;
@@ -337,10 +343,9 @@ export function FormFill({
   }
 
   /** WHIT-1875: one of the files chosen together, on the question they gave it. */
-  function attachTo(fieldKey: string, reference: string) {
+  function attachTo(fieldKey: string, file: File) {
     const field = byKey.get(fieldKey);
-    const held = latest.current.answers[fieldKey];
-    answerQuestion(fieldKey, field !== undefined && filesTaken(field) > 1 ? [...(Array.isArray(held) ? (held as string[]) : []), reference] : reference);
+    if (field !== undefined) void queue.add([file], placeOn(() => pageFiles, fieldKey, filesTaken(field), () => heldIn(latest.current.answers[fieldKey])));
   }
 
   function switchVersion(to: FormVersion) {
@@ -368,7 +373,38 @@ export function FormFill({
     return (field !== undefined ? localizedText(field.label, preferArabic ? 'ar' : 'en') : '') || fieldKey;
   }
 
-  const check = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
+  // The files they are adding, for both ways of filling the form and every step of it.
+  const files = useFileQueue(upload, (slot, arrived, replaces) => {
+    const field = ordered.find((candidate) => candidate.field_key === slot);
+    if (field !== undefined) answerQuestion(slot, withFile(latest.current.answers[slot], arrived, filesTaken(field), replaces));
+  });
+  const { queue } = files;
+  const knownFiles = useMemo<KnownFiles>(
+    () => ({ ...Object.fromEntries(Object.entries(files.state.known).map(([key, file]) => [key, { filename: file.name, byte_size: file.size }])), ...knownByPage }),
+    [files.state.known, knownByPage]
+  );
+  const pageFiles: PageFiles = {
+    ...files,
+    rules: fileRules,
+    known: knownFiles,
+    all: asked.filter((field) => field.field_type === 'file').flatMap((field) => heldIn(answers[field.field_key]).map((held) => ({ slot: field.field_key, reference: held }))),
+    labelOf,
+  };
+  const sending = useSendOnceIn(
+    files,
+    (slot) => byKey.has(slot),
+    () => void handleSubmit(),
+    (slot) => {
+      const at = steps.findIndex((step) => step.fields.some((field) => field.field_key === slot));
+      setFieldErrors({ [slot]: t('files.stuck', 'A file here was not added. Try again, choose another or remove it, then send.') });
+      if (stepped && at >= 0) goTo(at, slot);
+      else requestAnimationFrame(() => focusQuestion(slot));
+    }
+  );
+
+  const checkAll = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
+  /** A file on its way answers its question as far as going on is concerned. Send waits for it. */
+  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => queue.waiting(field.field_key) === 0), given);
 
   function stepTitle(section: FormSectionSpec, index: number): string {
     return localizedText(section.title, preferArabic ? 'ar' : 'en') || t('step.untitled', 'Part {number}', { number: index + 1 });
@@ -376,6 +412,8 @@ export function FormFill({
 
   /** Opens a step. With `focusKey`, that question takes focus instead of the heading. */
   function goTo(index: number, focusKey?: string) {
+    // They went to look at something, so it isn't sent behind their back.
+    sending.stop();
     setCameBack(false);
     setStepIndex(index);
     onStepChange?.(index);
@@ -536,14 +574,14 @@ export function FormFill({
     : visibleFields
         .filter((field) => field.field_type === 'file')
         .map((field) => {
-          const value = answers[field.field_key];
-          const held = Array.isArray(value) ? value.length : isUnanswered(field, value) ? 0 : filesTaken(field);
+          const held = answers[field.field_key] === true ? filesTaken(field) : heldIn(answers[field.field_key]).length;
+          const coming = files.state.files.filter((file) => file.slot === field.field_key && file.state !== 'refused').length;
 
           return {
             key: field.field_key,
             label: labelOf(field.field_key),
             names: typeof field.label === 'string' ? [field.label] : [field.label?.en ?? '', field.label?.ar ?? ''],
-            room: Math.max(filesTaken(field) - held, 0),
+            room: Math.max(filesTaken(field) - held - coming, 0),
           };
         });
 
@@ -595,7 +633,9 @@ export function FormFill({
 
   if (guidedAvailable && guided) {
     return (
+      <PageFilesContext.Provider value={pageFiles}>
       <GuidedFill
+        files={pageFiles}
         fields={fields}
         sections={sections}
         steps={steps}
@@ -635,10 +675,14 @@ export function FormFill({
           goTo(stepped ? (at >= 0 ? at : 0) : 0, fieldKey ?? undefined);
         }}
       />
+      </PageFilesContext.Provider>
     );
   }
 
+  const onTheWay = queue.waiting() > 0;
+
   return (
+    <PageFilesContext.Provider value={pageFiles}>
     <form
       noValidate
       {...fillingMark(leave, headed)}
@@ -648,7 +692,7 @@ export function FormFill({
         if (stepped && !onReview) {
           handleContinue();
         } else {
-          void handleSubmit();
+          sending.press();
         }
       }}
     >
@@ -768,7 +812,7 @@ export function FormFill({
             </div>
           )}
           {upload !== undefined && fileQuestions.length >= FILES_AT_ONCE_MIN && (
-            <FilesAtOnce key={current} questions={fileQuestions} accept={ACCEPTED_FILE_TYPES} upload={upload} onAttach={attachTo} />
+            <FilesAtOnce key={current} questions={fileQuestions} accept={acceptOf(fileRules)} onAttach={attachTo} />
           )}
           {visibleFields.map((field) => (
             <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
@@ -779,6 +823,8 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                fileRules={fileRules}
+                problem={queue.waiting(field.field_key) === 0 ? fieldErrors[field.field_key] : undefined}
                 filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
@@ -792,7 +838,7 @@ export function FormFill({
                   }}
                 />
               )}
-              {fieldErrors[field.field_key] !== undefined && (
+              {fieldErrors[field.field_key] !== undefined && (field.field_type !== 'file' || upload === undefined) && (
                 <p className="text-sm text-destructive" role="alert">
                   {fieldErrors[field.field_key]}
                 </p>
@@ -859,8 +905,10 @@ export function FormFill({
             {submitting ? t('fill.submitting', 'Submitting…') : submitLabel}
           </Button>
         )}
+        {onTheWay && <FilesOnTheWay waiting={sending.waiting} />}
       </div>
     </form>
+    </PageFilesContext.Provider>
   );
 }
 

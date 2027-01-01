@@ -25,6 +25,8 @@ import { GUIDED_OPTION_ICONS } from '@whity/features/forms';
 import {
   FormField, type Answer, type FileUploader, type KnownFiles, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { FilesOnTheWay } from '@/components/files/add-files';
+import { useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
 import { filesElsewhere } from '@/components/forms/use-file-again';
 import { cellId, focusQuestion, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
 import { QuickAnswers, SuggestedNote } from '@/components/forms/suggested-answer';
@@ -104,6 +106,7 @@ function optionValue(option: Option): string {
 }
 
 export function GuidedFill({
+  files,
   fields,
   sections,
   steps,
@@ -129,6 +132,8 @@ export function GuidedFill({
   footer,
   comeBack,
 }: {
+  /** The files they are adding, kept by the form so both ways share them. */
+  files: PageFiles;
   fields: FillableField[];
   sections: FormSectionSpec[];
   /** The sections with something to ask right now, and what they ask. */
@@ -231,7 +236,17 @@ export function GuidedFill({
     return (found !== undefined ? localizedText(found.label, language) : '') || fieldKey;
   }
 
-  const check = useAnswerChecks(labelOf, language, suggestions);
+  const checkAll = useAnswerChecks(labelOf, language, suggestions);
+  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => files.queue.waiting(field.field_key) === 0), given);
+  const sending = useSendOnceIn(
+    files,
+    (slot) => askedKeys.has(slot),
+    () => void send(),
+    (slot) => {
+      setChecking(new Set(askedKeys));
+      show(slot, { errors: { [slot]: t('files.stuck', 'A file here was not added. Try again, choose another or remove it, then send.') } });
+    }
+  );
 
   function sectionTitle(at: number): string {
     return localizedText(steps[at]?.section.title, language);
@@ -239,6 +254,7 @@ export function GuidedFill({
 
   /** Opens the screen a question is on, or the last screen. */
   function show(key: string | null, problem?: { errors: Record<string, string>; target?: string }) {
+    sending.stop();
     setCurrentKey(key);
     setErrors(problem?.errors ?? {});
     setFormError(null);
@@ -458,6 +474,8 @@ export function GuidedFill({
               references={references}
               upload={upload}
               knownFiles={knownFiles}
+              fileRules={files.rules}
+              problem={files.queue.waiting(key) === 0 ? errors[key] : undefined}
               filesElsewhere={filesElsewhere(fields, answers, knownFiles, key)}
               labelShown={false}
               onChange={(given) => answer(key, given)}
@@ -487,7 +505,7 @@ export function GuidedFill({
             onAnswer={(given) => answer(key, given)}
           />
         )}
-        {errors[key] !== undefined && (
+        {errors[key] !== undefined && (field.field_type !== 'file' || upload === undefined) && (
           <p className="text-sm text-destructive" role="alert">
             {errors[key]}
           </p>
@@ -542,7 +560,7 @@ export function GuidedFill({
       onSubmit={(event) => {
         event.preventDefault();
         if (onReview) {
-          void send();
+          sending.press();
         } else if (Date.now() - movedAt.current > MOVED_ON_GUARD_MS) {
           // A tap on Next just as a choice moved on by itself would skip a question.
           next();
@@ -659,6 +677,7 @@ export function GuidedFill({
       )}
 
       {footer !== undefined && <div className="text-sm text-muted-foreground">{footer}</div>}
+      {files.queue.waiting() > 0 && <FilesOnTheWay waiting={sending.waiting} />}
 
       {/* Under the thumb on a phone: Back and Next share the bottom row, above the page's own bar. */}
       <InterfaceDirection className="sticky bottom-(--shell-bottom,0px) z-10 -mx-1 flex gap-3 bg-card/95 px-1 py-3 backdrop-blur-sm">

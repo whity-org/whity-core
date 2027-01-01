@@ -1,16 +1,15 @@
 'use client';
 
 /**
- * The question kinds that hold more than one value: several files, a table of rows,
- * and a signature. Drawn from {@link FormField}, which also draws each cell of a row.
+ * The question kinds that hold more than one value: a table of rows and a signature. Drawn from {@link FormField}, which also draws each cell of a row.
  */
 
-import { useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '@whity/ui/button';
 import { Input } from '@whity/ui/input';
 import { useTranslation } from '@whity/features/i18n';
 import { SignaturePad, type SignatureAppearance } from '@/components/documents/signature-drawing';
-import type { Answer, FileUploader, FormFieldSpec, KnownFiles, LocalizedText } from '@/components/forms/form-fields';
+import type { Answer, FormFieldSpec, LocalizedText } from '@/components/forms/form-fields';
 
 export interface TableColumn {
   key: string;
@@ -21,137 +20,6 @@ export interface TableColumn {
 }
 
 export type TableRow = Record<string, Answer>;
-
-export function humanSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/**
- * Several files on one question. Each is uploaded as it is picked and the answer is
- * the list of references. A failed upload says so and leaves the others attached,
- * because one bad file should not cost the ones that worked.
- */
-export function SeveralFilesField({
-  id,
-  accept,
-  max,
-  value,
-  upload,
-  known,
-  onChange,
-}: {
-  id: string;
-  accept: string;
-  max: number;
-  value: string[];
-  upload: FileUploader | undefined;
-  /** Files already attached, by reference: a draft brings these back (WHIT-1684). */
-  known?: KnownFiles;
-  onChange: (value: string[]) => void;
-}) {
-  const t = useTranslation('forms');
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-
-  if (upload === undefined) {
-    return (
-      <p className="text-sm text-muted-foreground" role="note">
-        {t('field.noFiles', 'Files cannot be attached here.')}
-      </p>
-    );
-  }
-
-  async function add(picked: File[]) {
-    if (upload === undefined) return;
-
-    setBusy(true);
-    setError(null);
-    let current = value;
-    for (const file of picked.slice(0, Math.max(max - current.length, 0))) {
-      try {
-        const stored = await upload(file);
-        const name = t('field.attached', 'Attached: {name} ({size})', {
-          name: stored.filename ?? file.name,
-          size: humanSize(stored.byte_size),
-        });
-        setNames((known) => ({ ...known, [stored.reference]: name }));
-        current = [...current, stored.reference];
-        onChange(current);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t('field.uploadFailed', 'That file could not be uploaded. Please try again.'));
-      }
-    }
-    if (picked.length > max - value.length) {
-      setError(t('field.tooManyFiles', 'You can attach up to {max} files here.', { max }));
-    }
-    setBusy(false);
-  }
-
-  return (
-    <div className="space-y-1.5">
-      {/* Out of sight once there are files: the browser writes "No file chosen" in it. */}
-      <input
-        ref={input}
-        id={id}
-        type="file"
-        multiple
-        accept={accept}
-        disabled={busy || value.length >= max}
-        tabIndex={value.length > 0 ? -1 : undefined}
-        className={
-          value.length > 0
-            ? 'sr-only'
-            : 'block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80'
-        }
-        onChange={(event) => {
-          const picked = Array.from(event.target.files ?? []);
-          event.target.value = '';
-          if (picked.length > 0) void add(picked);
-        }}
-      />
-      <p className="text-xs text-muted-foreground">
-        {t('field.filesCount', '{count} of {max} files attached', { count: value.length, max })}
-      </p>
-      {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
-      {value.map((reference) => (
-        <div key={reference} className="flex items-center justify-between gap-3 text-sm">
-          <span className="min-w-0 break-words">
-            {names[reference] ??
-              (known?.[reference]?.filename
-                ? t('field.attached', 'Attached: {name} ({size})', {
-                    name: known[reference]?.filename ?? '',
-                    size: humanSize(known[reference]?.byte_size ?? 0),
-                  })
-                : t('review.attached', 'Attached'))}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => onChange(value.filter((other) => other !== reference))}
-          >
-            {t('field.remove', 'Remove')}
-          </Button>
-        </div>
-      ))}
-      {value.length > 0 && value.length < max && (
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
-          {t('files.more', 'Choose more files')}
-        </Button>
-      )}
-      {error !== null && (
-        <p className="text-xs text-destructive" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /**
  * A table the person adds rows to. It always shows at least one row to type into,

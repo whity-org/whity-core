@@ -10,7 +10,8 @@ import { useState } from 'react';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import type { Answer, LocalizedText, UploadedFileRef } from '@/components/forms/form-fields';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
-import { api } from '@/lib/api/client';
+import { PUBLIC_RULES } from '@/lib/files/check-file';
+import { sendFile, storedIn, type SendOptions } from '@/lib/files/upload';
 import { useDirection } from '@/lib/direction-context';
 import { PlatformRequestError, platformApi, refused, type PlatformField, type PlatformSignup } from '@/lib/platform/api';
 import { useTranslation } from '@whity/features/i18n';
@@ -80,22 +81,15 @@ export function ApplicationForm({ handle, signup, onSent }: { handle: string; si
   const sections = form.sections ?? [];
   const content = formContentLanguage(form, fields, sections, preferArabic);
 
-  const upload = async (file: File): Promise<UploadedFileRef> => {
-    const body = new FormData();
-    body.append('file', file);
-    const { data, error, response } = await api.POST('/api/v1/platform/signup/{handle}/uploads', {
-      params: { path: { handle } },
-      body: body as never,
-      bodySerializer: (b: unknown) => b as FormData,
-    });
-    if (!response.ok) {
+  const upload = async (file: File, options?: SendOptions): Promise<UploadedFileRef> => {
+    const answer = await sendFile(`/api/v1/platform/signup/${encodeURIComponent(handle)}/uploads`, file, options);
+    return storedIn<UploadedFileRef>(answer, (error) => {
       const failed = t('marketplace.apply.uploadFailed', 'That file could not be uploaded. Try again.');
-      const refusal = refused({ error, response });
+      const refusal = refused({ error, response: { status: answer.status } as Response });
       // The file itself is judged as in any form; the platform's own reasons are worded here.
-      const reason = (error as RefusalBody | undefined)?.details?.reason;
-      throw new Error(reason !== undefined ? formText(error as RefusalBody, () => '', failed) : refusal.code === null ? failed : errorText(refusal));
-    }
-    return (data as unknown as { data: UploadedFileRef }).data;
+      const reason = (error as RefusalBody | null)?.details?.reason;
+      return reason !== undefined ? formText(error as RefusalBody, () => '', failed) : refusal.code === null ? failed : errorText(refusal);
+    });
   };
 
   const submit = async (given: Record<string, Answer>): Promise<RefusalBody | null> => {
@@ -122,6 +116,7 @@ export function ApplicationForm({ handle, signup, onSent }: { handle: string; si
         onAnswersChange={setAnswers}
         preferArabic={preferArabic}
         upload={upload}
+        fileRules={PUBLIC_RULES}
         submitLabel={t('marketplace.apply.send', 'Send the application')}
         submit={submit}
       />

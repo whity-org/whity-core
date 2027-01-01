@@ -10,13 +10,12 @@
  * more. A question already answered is never offered, so nothing is replaced.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useTranslation } from '@whity/features/i18n';
-import type { FileUploader } from '@/components/forms/form-fields';
-import { humanSize } from '@/components/forms/form-field-kinds';
+import { FileFacts, FileList, FileRow } from '@/components/files/file-row';
 
 /** Offered from this many questions still waiting for a file. */
 export const FILES_AT_ONCE_MIN = 2;
@@ -35,7 +34,6 @@ interface Picked {
   file: File;
   /** The question it answers, or null while nobody has said. */
   question: string | null;
-  error?: string;
 }
 
 const NO_QUESTION = '__none__';
@@ -90,27 +88,19 @@ export function suggestQuestions(files: string[], questions: FileQuestion[]): Ar
 export function FilesAtOnce({
   questions,
   accept,
-  upload,
   onAttach,
 }: {
   /** The step's file questions, in the order they are asked. */
   questions: FileQuestion[];
   accept: string;
-  upload: FileUploader;
-  onAttach: (questionKey: string, reference: string) => void;
+  /** The file goes on its way, and shows under its question from now on. */
+  onAttach: (questionKey: string, file: File) => void;
 }) {
   const t = useTranslation('forms');
   const input = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
   const [picked, setPicked] = useState<Picked[]>([]);
-  const [busy, setBusy] = useState(false);
   const [attached, setAttached] = useState(0);
-  // The questions as they are now: somebody may answer one while files upload.
-  const current = useRef(questions);
-  useEffect(() => {
-    current.current = questions;
-  }, [questions]);
-
   const open = questions.filter((question) => question.room > 0);
   if (picked.length === 0 && attached === 0 && open.length < FILES_AT_ONCE_MIN) return null;
 
@@ -130,30 +120,10 @@ export function FilesAtOnce({
     setPicked((before) => before.map((one) => (one.id === id ? { ...one, ...next } : one)));
   }
 
-  async function attach() {
-    setBusy(true);
-    let done = 0;
-    for (const one of ready) {
-      const key = one.question;
-      if (key === null) continue;
-      try {
-        const stored = await upload(one.file);
-        if ((current.current.find((question) => question.key === key)?.room ?? 0) <= 0) {
-          change(one.id, { question: null });
-          continue;
-        }
-        onAttach(key, stored.reference);
-        done += 1;
-        setPicked((before) => before.filter((other) => other.id !== one.id));
-      } catch (cause) {
-        // One bad file doesn't cost the ones that worked.
-        change(one.id, {
-          error: cause instanceof Error ? cause.message : t('field.uploadFailed', 'That file could not be uploaded. Please try again.'),
-        });
-      }
-    }
-    setAttached(done);
-    setBusy(false);
+  function attach() {
+    for (const one of ready) if (one.question !== null) onAttach(one.question, one.file);
+    setAttached(ready.length);
+    setPicked((before) => before.filter((one) => !ready.includes(one)));
   }
 
   return (
@@ -165,7 +135,7 @@ export function FilesAtOnce({
             {t('files.help', 'Choose them all at once, then say which question each one answers.')}
           </p>
         </div>
-        <Button type="button" variant="outline" disabled={busy || open.length === 0} onClick={() => input.current?.click()}>
+        <Button type="button" variant="outline" disabled={open.length === 0} className="max-sm:min-h-12 max-sm:text-base" onClick={() => input.current?.click()}>
           <Icon name="attach" size={16} aria-hidden />
           {picked.length > 0 ? t('files.more', 'Choose more files') : t('files.choose', 'Choose files')}
         </Button>
@@ -185,21 +155,30 @@ export function FilesAtOnce({
       </div>
 
       {picked.length > 0 && (
-        <ul className="divide-y border-y">
+        <FileList label={t('files.title', 'Attach several files together')}>
           {picked.map((one) => (
-            <li key={one.id} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
-              <p className="min-w-0 text-sm">
-                <span className="block truncate" title={one.file.name}>
-                  <bdi>{one.file.name}</bdi>
-                </span>
-                <bdi className="text-xs text-muted-foreground">{humanSize(one.file.size)}</bdi>
-              </p>
+            <FileRow
+              key={one.id}
+              name={one.file.name}
+              status={<FileFacts name={one.file.name} size={one.file.size} />}
+              actions={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-sm text-link max-sm:min-h-12 max-sm:text-base"
+                  aria-label={t('files.leaveOut', 'Leave out {name}', { name: one.file.name })}
+                  onClick={() => setPicked((before) => before.filter((other) => other.id !== one.id))}
+                >
+                  {t('field.remove', 'Remove')}
+                </Button>
+              }
+            >
               <Select
                 value={goesTo(one) ?? NO_QUESTION}
-                disabled={busy}
-                onValueChange={(next) => change(one.id, { question: next === NO_QUESTION ? null : next, error: undefined })}
+                onValueChange={(next) => change(one.id, { question: next === NO_QUESTION ? null : next })}
               >
-                <SelectTrigger className="w-full min-w-0" aria-label={t('files.questionFor', 'Question for {name}', { name: one.file.name })}>
+                <SelectTrigger className="mt-1.5 w-full min-w-0 max-sm:min-h-12" aria-label={t('files.questionFor', 'Question for {name}', { name: one.file.name })}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -211,33 +190,17 @@ export function FilesAtOnce({
                   ))}
                 </SelectContent>
               </Select>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="justify-self-start"
-                disabled={busy}
-                aria-label={t('files.leaveOut', 'Leave out {name}', { name: one.file.name })}
-                onClick={() => setPicked((before) => before.filter((other) => other.id !== one.id))}
-              >
-                {t('field.remove', 'Remove')}
-              </Button>
-              {one.error !== undefined && (
-                <p className="text-sm text-destructive sm:col-span-3" role="alert">
-                  {one.error}
-                </p>
-              )}
-            </li>
+            </FileRow>
           ))}
-        </ul>
+        </FileList>
       )}
 
       {picked.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" disabled={busy || ready.length === 0} onClick={() => void attach()}>
-            {busy ? t('field.uploading', 'Uploading…') : t('files.attach', 'Attach to these questions ({count})', { count: ready.length })}
+          <Button type="button" variant="outline" className="max-sm:min-h-12 max-sm:text-base" disabled={ready.length === 0} onClick={attach}>
+            {t('files.attach', 'Attach to these questions ({count})', { count: ready.length })}
           </Button>
-          {!busy && ready.length < picked.length && (
+          {ready.length < picked.length && (
             <p className="text-sm text-muted-foreground">
               {t('files.unplaced', 'Without a question yet: {count}. These are not sent.', { count: picked.length - ready.length })}
             </p>
@@ -245,9 +208,9 @@ export function FilesAtOnce({
         </div>
       )}
 
-      {!busy && attached > 0 && (
+      {attached > 0 && (
         <p className="text-sm" role="status">
-          {t('files.done', 'Files attached: {count}. You can see each one under its question.', { count: attached })}
+          {t('files.added', 'Files added: {count}. You can see each one under its question.', { count: attached })}
         </p>
       )}
     </section>
