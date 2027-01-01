@@ -365,12 +365,8 @@ export function useShellNav(): ShellNav {
   // catalogue by scanning the source for them, so a dynamic
   // `t('sidebar.group.' + id)` would never make it into the translations
   // table and every heading would render as a raw key.
-<<<<<<< HEAD
   const counts = useWaitingCounts(pathname, navItems.some((item) => item.id === 'problem-reports'));
-=======
-  const counts = useWaitingCounts(pathname);
   const pluginCounts = usePluginCounts(navItems, pathname);
->>>>>>> origin/develop
   const isSystemTenant = user?.tenant_id === SYSTEM_TENANT_ID;
 
   // The top group (Dashboard, Inbox) has no heading, as on the app map. The
