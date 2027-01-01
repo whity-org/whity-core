@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { api } from '@/lib/api/client';
 import { areaHref, useCustomerArea } from '@/lib/customer-area';
+import { codedAnswer } from '@/lib/refused-text';
 import { Card, CardContent } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -59,7 +60,7 @@ function Messages() {
       router.push(areaHref(handle, `messages/${id}`));
       return null;
     }
-    return refused(error, t('messages.failed', 'Your message wasn’t sent. Try again.'));
+    return refused([401, 404].includes(response.status) ? codedAnswer(error) : error, t('messages.failed', 'Your message wasn’t sent. Try again.'));
   };
 
   const rows =

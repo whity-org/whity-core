@@ -82,7 +82,12 @@ export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpe
       });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.data?.token) {
-        addToast(body?.error || t('pluginStore.error.mint', 'Could not mint a store token for this store.'), 'error');
+        addToast(
+          res.status === 401
+            ? t('pluginStore.error.mintSignIn', 'Sign in to the store as an administrator first, then try again.')
+            : refusal(body, t('pluginStore.error.mint', 'Could not mint a store token for this store.'), res.status),
+          'error',
+        );
         return;
       }
       setToken(body.data.token);

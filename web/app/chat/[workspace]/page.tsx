@@ -23,6 +23,7 @@ import { PublicShell } from '@/components/auth/public-shell';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { ChatHeader, ChatThread, TooManyMessages, type ChatTransport } from '@/components/messages/chat-thread';
 import type { CustomerMessage, PublicChatInfo } from '@/lib/messages-wire';
+import { useVisitorChatRefusal } from '@/components/messages/use-visitor-chat-refusal';
 import { api } from '@/lib/api/client';
 
 type Phase = 'loading' | 'closed' | 'notReady' | 'ready' | 'error';
@@ -83,6 +84,7 @@ export default function PublicChatPage({ params }: { params: Promise<{ workspace
       .catch(() => setPhase('error'));
   }, [workspace]);
 
+  const refused = useVisitorChatRefusal();
   const failure = useCallback(
     (response: Response, errorBody: unknown): Error => {
       if (response.status === 429) {
@@ -94,10 +96,9 @@ export default function PublicChatPage({ params }: { params: Promise<{ workspace
         setEnded(true);
         return new Error(t('chat.error.ended', 'This chat has ended. Send your message again to start a new one.'));
       }
-      const body = (errorBody ?? null) as { error?: string } | null;
-      return new Error(response.status === 422 && body?.error ? body.error : t('chat.error.send', 'Your message was not sent. Please try again.'));
+      return new Error(refused(response.status === 422 ? errorBody : undefined, t('chat.error.send', 'Your message was not sent. Please try again.')));
     },
-    [t, workspace]
+    [refused, t, workspace]
   );
 
   const transport = useMemo<ChatTransport>(

@@ -606,7 +606,7 @@ final class CustomerAreaApiHandler
     {
         return $this->write($request, $params, function (array $ws, array $me) use ($request): Response {
             if (!$this->chatOn($ws['id'])) {
-                return Response::error('This business does not take messages here yet.', 404);
+                return Response::error('This business does not take messages here yet.', 404, ['code' => 'messages_off']);
             }
             $text = $this->messageText($request);
             if ($text === null) {
@@ -1144,7 +1144,7 @@ final class CustomerAreaApiHandler
             } catch (LoyaltyRejectedException $e) {
                 return $e->status === 404 ? Response::error(self::NOT_FOUND, 404) : Response::error($e->clientMessage, $e->status, $e->extra);
             } catch (MessagingException $e) {
-                return Response::error($e->plain(), 422);
+                return Response::error($e->plain(), 422, $e->details());
             } catch (\Throwable $e) {
                 ScrubbedErrorLog::failure('[CustomerAreaApiHandler]', $e);
 

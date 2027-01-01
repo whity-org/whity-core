@@ -16,6 +16,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { ChatHeader, ChatThread, type ChatTransport } from '@/components/messages/chat-thread';
 import { useAuth } from '@/lib/auth-context';
+import { useVisitorChatRefusal } from '@/components/messages/use-visitor-chat-refusal';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useBranding } from '@/lib/branding-context';
@@ -45,12 +46,12 @@ export default function MyMessagesPage() {
     known.current = current;
   }, [current]);
 
+  const refused = useVisitorChatRefusal();
   const plainError = useCallback(
     (response: Response, errorBody: unknown): Error => {
-      const body = (errorBody ?? null) as { error?: string } | null;
-      return new Error(response.status === 422 && body?.error ? body.error : t('chat.error.send', 'Your message was not sent. Please try again.'));
+      return new Error(refused(response.status === 422 ? errorBody : undefined, t('chat.error.send', 'Your message was not sent. Please try again.')));
     },
-    [t]
+    [refused, t]
   );
 
   const transport = useMemo<ChatTransport>(

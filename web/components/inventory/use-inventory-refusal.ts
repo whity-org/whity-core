@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { usePaperWords } from '@/components/documents/use-paper-refusal';
 import { inventoryErrorText, InventoryRequestError } from '@/lib/inventory/api';
 
 /** What a stock refusal says, by its code; `null` for a code nobody has words for. Sales uses it too: an order moves stock. */
@@ -124,6 +125,7 @@ export function useInventoryRefusal(): (error: unknown) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
   const words = useStockWords();
+  const paper = usePaperWords();
 
   return useCallback(
     (error) => {
@@ -132,8 +134,12 @@ export function useInventoryRefusal(): (error: unknown) => string {
       if (!(error instanceof InventoryRequestError)) return other;
       if (error.status === 404) return t('inventory.refused.gone', 'This is no longer here. Reload the page.');
 
-      return words(error.code, error.details) ?? (error.serverMessage === null ? other : inventoryErrorText(error));
+      // Labels and orders print through the documents, whose refusals have their own words.
+      const printed = paper(error.details);
+      const own = error.code !== null && Object.hasOwn(printed, error.code) ? printed[error.code] : undefined;
+
+      return words(error.code, error.details) ?? own ?? (error.serverMessage === null ? other : inventoryErrorText(error));
     },
-    [language, t, words]
+    [language, paper, t, words]
   );
 }

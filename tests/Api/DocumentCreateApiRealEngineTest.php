@@ -909,6 +909,9 @@ final class DocumentCreateApiRealEngineTest extends TestCase
 
         self::assertSame(422, $res->getStatusCode());
         self::assertStringContainsString('template.refrence', self::decode($res)['error'] ?? '');
+        self::assertSame('fields_changed', self::decode($res)['details']['code'] ?? null);
+        $long = $this->create(self::RAISER, ['document_source_id' => $templateId, 'values' => ['template.reference' => str_repeat('A', 1001)]]);
+        self::assertSame([422, ['code' => 'value_long', 'max' => 1000]], [$long->getStatusCode(), self::decode($long)['details'] ?? null]);
         self::assertSame(0, $this->countDocuments());
     }
 
@@ -974,6 +977,7 @@ final class DocumentCreateApiRealEngineTest extends TestCase
 
         self::assertSame(422, $res->getStatusCode());
         self::assertSame(['company.tax_number'], self::decode($res)['details']['missing']);
+        self::assertSame('missing_fields', self::decode($res)['details']['code'] ?? null);
         self::assertSame(0, $this->countDocuments());
         self::assertSame([], $this->fakeRender->calls);
 

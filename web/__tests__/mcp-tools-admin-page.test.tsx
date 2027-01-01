@@ -179,12 +179,12 @@ describe('McpToolsPage', () => {
     api();
     const base = mockApiClient.getMockImplementation()!;
     mockApiClient.mockImplementation(async (path: string, init?: RequestInit) =>
-      path === '/api/v1/settings' ? json({ message: 'Insufficient permissions' }, 403) : base(path, init)
+      path === '/api/v1/settings' ? json({ error: 'Insufficient permissions', required: 'settings:write' }, 403) : base(path, init)
     );
     const user = userEvent.setup();
     render(<Page />);
 
     await user.click(await screen.findByRole('switch', { name: 'List period_close_status without searching' }));
-    await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith('Insufficient permissions', 'error'));
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith('You don’t have the permission for this. Ask an administrator.', 'error'));
   });
 });

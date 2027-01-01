@@ -121,6 +121,60 @@ for (const [device, use] of Object.entries(DEVICES)) {
     });
   });
 
+  test.describe(`A visitor and a document, refused in Arabic, on a ${device} @pictures`, () => {
+    test.use({ ...use, deviceScaleFactor: 2 });
+    test.beforeEach(({ page }) => speak(page, 'ar'));
+    test.afterEach(async ({ page }) => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await speak(page, 'en');
+    });
+
+    test('a chat with a business, with an address that isn’t right', async ({ page }, testInfo) => {
+      const english = 'The email address is not valid.';
+      await answer(page, {
+        'public/chat/example-bakery': { workspace_name: 'Example Bakery', greeting: 'أهلًا بك! كيف نساعدك؟', max_length: 4000, bot_check: null, bot_check_ready: true, brand: null },
+      });
+      await refuse(page, 'POST', 'public/chat/example-bakery/conversations', 422, english, { code: 'email_wrong' });
+      await page.goto('/chat/example-bakery');
+      await page.locator('#chat-email').fill('amira@example');
+      await page.getByRole('textbox', { name: 'رسالتك' }).fill('هل تفتحون يوم الجمعة؟');
+      await page.getByRole('button', { name: 'إرسال', exact: true }).click();
+      const why = page.getByText('يبدو أن عنوان البريد غير صحيح. راجعه، أو اتركه فارغًا.');
+      await why.scrollIntoViewIfNeeded();
+      await expect(why).toBeInViewport();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-8-chat`);
+    });
+
+    test('a document with a value that is too long', async ({ page }, testInfo) => {
+      const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+      const made = await page.request.post('/api/v1/document-sources', {
+        headers,
+        data: {
+          kind: 'template', title: 'خطاب إلى مورّد', scope: 'tenant', own_fields: [{ key: 'supplier', label: 'المورّد' }],
+          blocks: [{ id: 'b1', type: 'paragraph', content: [{ type: 'field', path: 'template.supplier', label: 'المورّد' }] }],
+        },
+      });
+      expect(made.status()).toBe(201);
+      const id = (await made.json()).data.id as number;
+      try {
+        const published = await page.request.post(`/api/v1/document-sources/${id}/publish`, { headers: { ...headers, 'If-Match': '"1"' } });
+        expect(published.status()).toBe(201);
+        const english = "'values.template.supplier' must be text of at most 1000 characters";
+        await refuse(page, 'POST', 'documents', 422, english, { code: 'value_long', max: 1000 });
+        await page.goto(`/admin/document-sources/${id}?issue=1`);
+        await page.locator('#issue-field-supplier').fill('Northwind');
+        await page.getByRole('button', { name: 'إصدار', exact: true }).click();
+        await expect(page.getByText('إحدى القيم طويلة جدًا. الحد الأقصى 1000 حرف.')).toBeInViewport();
+        await expect(page.getByText(english)).toHaveCount(0);
+        await picture(page, testInfo, `refusals-${device}-ar-9-document`);
+      } finally {
+        await page.request.delete(`/api/v1/document-sources/${id}`, { headers });
+      }
+    });
+  });
+
   test.describe(`What a store refuses, in Arabic, on a ${device} @pictures`, () => {
     test.use({ ...use, deviceScaleFactor: 2, storageState: systemStatePath });
     test.beforeEach(({ page }) => speak(page, 'ar'));

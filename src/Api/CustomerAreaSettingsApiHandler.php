@@ -67,7 +67,7 @@ final class CustomerAreaSettingsApiHandler
         }
         $screen = $this->findScreen((string) ($params['screen'] ?? ''));
         if ($screen === null) {
-            return Response::error('No enabled plugin offers that screen.', 404);
+            return Response::error('No enabled plugin offers that screen.', 404, ['reason' => 'screen_gone']);
         }
         if ((JsonBody::parsed($request)['confirm'] ?? null) !== true) {
             return Response::error('Confirm giving your customers this screen first.', 422, ['reason' => 'confirm_required']);

@@ -32,6 +32,15 @@ export function refusedText(
   return own ?? (status >= 500 && code === undefined ? fallback : server);
 }
 
+/**
+ * The answer only when it says why by a code or a missing permission. For a screen
+ * whose own sentence reads better than an English one nobody has words for.
+ */
+export function codedAnswer(answer: unknown): unknown {
+  const body = (answer ?? {}) as { required?: unknown; details?: { code?: unknown; reason?: unknown; required?: unknown } | null };
+  return [body.required, body.details?.code, body.details?.reason, body.details?.required].some((why) => typeof why === 'string') ? answer : undefined;
+}
+
 /** A refused request, with the server's whole answer for the screen to word. */
 export class RefusedAnswer extends Error {
   constructor(

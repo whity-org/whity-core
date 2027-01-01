@@ -5,16 +5,21 @@ import { ContactRequestError, contactErrorText } from '@/lib/contacts/api';
 import { refusedText } from '@/lib/refused-text';
 import { useOwnFieldWords } from './use-own-field-words';
 
-/** Why a contact, or one of the workspace's own fields, wasn't saved, in the reader's language (#3480). */
-export function useContactRefusal(): (error: unknown) => string {
+/**
+ * Why a contact, or one of the workspace's own fields, wasn't saved, in the reader's language (#3480).
+ * `fallback` is for a refusal nobody has words for; without it that reads in English.
+ */
+export function useContactRefusal(): (error: unknown, fallback?: string) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
   const ownFieldWords = useOwnFieldWords();
 
-  return (error) => {
-    const said = contactErrorText(error);
-    if (!(error instanceof ContactRequestError)) return said;
-    const { details } = error;
+  return (error, fallback) => {
+    const ours = fallback !== undefined && language !== 'en';
+    if (!(error instanceof ContactRequestError)) return ours ? fallback : contactErrorText(error);
+    const said = ours && error.status !== 422 ? fallback : contactErrorText(error);
+    // A 403 with no reason names a permission.
+    const details: Record<string, unknown> = error.status === 403 && error.reason === null ? { code: 'not_allowed', ...error.details } : error.details;
     const text = (key: string) => String(details[key] ?? '');
     const name = text(language === 'ar' && details.name_ar !== undefined ? 'name_ar' : 'name');
     const fields: Record<string, string> = {
@@ -32,6 +37,9 @@ export function useContactRefusal(): (error: unknown) => string {
     };
     const field = fields[text('field')] ?? text('field');
     const words = {
+      not_allowed: t('contacts.refused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
+      rate_limited: t('contacts.refused.tooManyTries', 'Too many tries. Wait a few minutes, then try again.'),
+      contact_gone: t('contacts.refused.contactGone', 'This contact isn’t here any more.'),
       ...ownFieldWords(details),
       own_needed: t('contacts.refused.ownNeeded', '{name} needs a value.', { name }),
       field_name_taken: t('contacts.refused.fieldNameTaken', 'Every record already has a field with this name. Choose another name.'),

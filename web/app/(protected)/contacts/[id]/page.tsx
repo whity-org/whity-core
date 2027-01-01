@@ -173,7 +173,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           setProblem(t('contacts.invite.archived', 'This contact is archived. Restore it to invite them.'));
           break;
         default:
-          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : refused(e));
+          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : refused(e, t('contacts.invite.failed', 'The invitation wasn’t sent. Try again.')));
       }
     } finally {
       setBusy(false);

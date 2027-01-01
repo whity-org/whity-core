@@ -15,6 +15,9 @@ export function useAreaRefusal(): Say {
   const words: Record<string, string> = {
     confirm_email: t('refused.confirmEmail', 'Confirm your email address first, then try again.'),
     no_message: t('refused.noMessage', 'Write a message first.'),
+    message_empty: t('refused.noMessage', 'Write a message first.'),
+    messages_off: t('refused.messagesOff', 'This business doesn’t take messages here now.'),
+    rate_limited: t('refused.tooManyTries', 'Too many tries. Wait a few minutes, then try again.'),
     leave_staff: t('refused.leaveStaff', 'You work here, so you leave from My workspaces.'),
     ...Object.fromEntries(['accepted', 'converted', 'declined', 'expired', 'cancelled', 'draft', 'waiting_approval', 'ready', 'decided', 'replaced'].map((code) => [code, closed])),
     proposal: t('refused.proposal', 'This is part of a proposal. Open the proposal to answer it.'),

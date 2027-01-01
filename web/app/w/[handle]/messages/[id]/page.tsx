@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { use } from 'react';
 import { api } from '@/lib/api/client';
 import { areaHref, useCustomerArea } from '@/lib/customer-area';
+import { codedAnswer } from '@/lib/refused-text';
 import { useTranslation } from '@whity/features/i18n';
 import { LoadState, PageTitle, useAreaLoad } from '@/components/customer-area/area-parts';
 import { useAreaRefusal } from '@/components/customer-area/use-area-refusal';
@@ -37,7 +38,8 @@ export default function CustomerConversation({ params }: { params: Promise<{ id:
       retry();
       return null;
     }
-    return refused(error, t('messages.failed', 'Your message wasn’t sent. Try again.'));
+    // A chat that is gone, or a sign-in that ended, has no code: our own words say enough.
+    return refused([401, 404].includes(response.status) ? codedAnswer(error) : error, t('messages.failed', 'Your message wasn’t sent. Try again.'));
   };
 
   return (
