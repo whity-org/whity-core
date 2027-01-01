@@ -20,6 +20,13 @@ async function as<T>(browser: Browser, storageState: string, what: (page: Page) 
   }
 }
 
+/** The menu with every group open, so that an entry that is missing is missing and not folded away. */
+async function openMenu(page: Page): Promise<void> {
+  await expect(page.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
+  const closed = page.locator('[data-slot="app-sidebar-group-toggle"][aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
+
 /** Reported through the same door as the screens, with a small real picture. */
 async function report(page: Page, words: string, withPicture: boolean): Promise<number> {
   await page.goto('/dashboard');
@@ -63,6 +70,7 @@ for (const withPicture of [true, false]) {
 
     // The list, from the menu, which says how many are new.
     await page.goto('/dashboard');
+    await openMenu(page);
     const entry = page.getByRole('link', { name: /^Problem reports/ });
     await expect(entry).toContainText(/\d/);
     await entry.click();
@@ -137,7 +145,7 @@ for (const withPicture of [true, false]) {
 test('somebody without the permission has no menu entry and no page', async ({ browser }) => {
   await as(browser, userStatePath, async (member) => {
     await member.goto('/dashboard');
-    await expect(member.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
+    await openMenu(member);
     await expect(member.getByRole('link', { name: /^Problem reports|^Passed-on reports/ })).toHaveCount(0);
     await member.goto('/admin/problem-reports');
     await expect(member.getByText('You don’t have access to problem reports')).toBeVisible();
@@ -149,5 +157,8 @@ test('somebody without the permission has no menu entry and no page', async ({ b
 test('an administrator of a workspace can’t open what others passed on', async ({ page }) => {
   await page.goto('/admin/passed-on-problem-reports');
   await expect(page.getByText(/You don’t have access/)).toBeVisible();
+  await page.goto('/dashboard');
+  await openMenu(page);
+  await expect(page.getByRole('link', { name: /^Problem reports/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Passed-on reports' })).toHaveCount(0);
 });
