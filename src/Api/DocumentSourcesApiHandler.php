@@ -650,7 +650,7 @@ final class DocumentSourcesApiHandler
             $page = $body['page'];
             if (is_array($page) && array_key_exists('labels', $page) && !self::validLabelGrid($page['labels'])) {
                 return Response::error(
-                    'page.labels must be {columns 1-10, rows 1-30, size {widthMm, heightMm 10-500}, gapMm 0-50, gapYMm? 0-50}',
+                    'page.labels must be {columns 1-10, rows 1-30, size {widthMm, heightMm 10-500}, gapMm 0-50, gapYMm? 0-50, layout? plain or band}',
                     422,
                 );
             }
@@ -905,7 +905,8 @@ final class DocumentSourcesApiHandler
             && $mm($grid['size']['widthMm'] ?? null, 10, 500)
             && $mm($grid['size']['heightMm'] ?? null, 10, 500)
             && $mm($grid['gapMm'] ?? null, 0, 50)
-            && (!array_key_exists('gapYMm', $grid) || $mm($grid['gapYMm'], 0, 50));
+            && (!array_key_exists('gapYMm', $grid) || $mm($grid['gapYMm'], 0, 50))
+            && in_array($grid['layout'] ?? 'plain', ['plain', 'band'], true);
     }
 
     /**
