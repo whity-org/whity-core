@@ -254,6 +254,8 @@
         "builder.save.save": "Save changes",
         "builder.save.summary": "You have changes that are not saved yet.",
         "builder.save.summary.draft": "Saving by itself when you pause.",
+        "builder.save.summary.tooLong": "A text in Settings is too long, so it isn’t saved.",
+        "builder.save.tooLong": "A text in Settings is too long to save. Shorten it first.",
         "builder.search": "Search forms",
         "builder.search.clear": "Clear search",
         "builder.section.bar": "Section {number}",

@@ -75,8 +75,9 @@ it('has words for every code the server refuses with', () => {
   // `product_` ends in why the connector failed; `product_refused` keeps the connector's own sentence.
   admin.delete('product_');
   ['product_sign_in', 'product_rate_limited', 'product_temporary'].forEach((code) => admin.add(code));
-  // The document editor words this one.
+  // The document editor words these.
   admin.delete('suggestion_in_draft');
+  admin.delete('blocks_many');
   expect(missing(admin, 'web/components/admin/use-admin-refusal.ts')).toEqual([]);
 
   const account = codes(['src/Api/MeIdentitiesApiHandler.php', 'src/Api/PasswordResetHandler.php']);

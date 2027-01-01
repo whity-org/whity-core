@@ -22,9 +22,12 @@ export interface LoadedDocument {
   resolvedTheme?: ResolvedDocumentTheme | null;
 }
 
-/** What a save sends: the fields of the document the editor changes. */
-export type DraftPatch = Pick<WhityDocument, 'title' | 'blocks'> &
-  Partial<Pick<WhityDocument, 'lang' | 'defaultView' | 'fullWidth' | 'page' | 'labels' | 'ownFields' | 'theme'>>;
+/** The longest title the server keeps (`DocumentSourcesApiHandler::MAX_TITLE`), in characters. */
+export const TITLE_MAX = 255;
+
+/** What a save sends: the fields of the document the editor changes. A title that is too long is left out. */
+export type DraftPatch = Pick<WhityDocument, 'blocks'> &
+  Partial<Pick<WhityDocument, 'title' | 'lang' | 'defaultView' | 'fullWidth' | 'page' | 'labels' | 'ownFields' | 'theme'>>;
 
 /** A theme the document can pick (E.44, `TplDocThemes`). */
 export interface ThemeChoice {
@@ -42,7 +45,9 @@ export type SaveResult =
   /** `resolvedTheme`: the saved draft's theme, when the server returns the row. */
   | { ok: true; version: number; updatedAt: string; updatedBy?: WhityDocument['updatedBy']; resolvedTheme?: ResolvedDocumentTheme | null }
   /** Someone saved in between; nothing was written. */
-  | { ok: false; conflict: true; currentVersion: number };
+  | { ok: false; conflict: true; currentVersion: number }
+  /** The server refused it and said why: `refused` is for the person, in their language. */
+  | { ok: false; conflict: false; refused: string };
 
 /**
  * How the editor screen reaches the server. Every method throws on a network

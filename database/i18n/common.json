@@ -836,6 +836,8 @@
         "tagPicker.loading": "Loading tags…",
         "tagPicker.placeholder": "Add a tag…",
         "tagPicker.retry": "Retry",
+        "textLimit.over": "Characters to remove: {over}.",
+        "textLimit.why": "Too long, so this isn’t saved yet. The most is {max} characters.",
         "topBar.search": "Search",
         "ui.accessDenied.error": "Something went wrong",
         "ui.accessDenied.forbidden": "Access denied",

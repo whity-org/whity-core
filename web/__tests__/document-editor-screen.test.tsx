@@ -3,9 +3,11 @@
  * stops, with the version it edited; a conflict stops saving and offers the
  * newer version instead of overwriting it; a failed save is retried.
  */
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import { DocumentEditorScreen, type DocumentEditorAdapter, type SaveResult } from '@whity/features/document-editor';
+import { DocumentEditorScreen, TITLE_MAX, type DocumentEditorAdapter, type SaveResult } from '@whity/features/document-editor';
 import { SAMPLE_DOCUMENT } from '@whity/ui/editor/sample';
 import type { ResolvedDocumentTheme, WhityDocument } from '@whity/ui/editor/contract';
 
@@ -24,7 +26,7 @@ jest.mock('@whity/ui/editor/doc-editor', () => ({
 }));
 
 function adapter(saves: Array<SaveResult | Error>) {
-  const calls: Array<{ title: string; version: number }> = [];
+  const calls: Array<{ title: string | undefined; version: number }> = [];
   const a: DocumentEditorAdapter = {
     load: jest.fn(async () => ({ document: SAMPLE_DOCUMENT, version: 4 })),
     save: jest.fn(async (_id, patch, version) => {
@@ -126,6 +128,141 @@ it('retries a failed save, later each time', async () => {
   });
   expect(calls).toHaveLength(3);
   expect(calls[2]).toEqual({ title: 'Draft', version: 4 });
+  expect(screen.getByTestId('editor').dataset.save).toBe('saved');
+});
+
+describe('a title that is too long (WHIT-2315)', () => {
+  const wait = (ms: number) =>
+    act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+  const problem = () => lastProps.titleProblem as { why: string; over: string } | null;
+  const leaves = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const long = 'ع'.repeat(300);
+  const BODY = [{ id: 'new', type: 'paragraph', content: [{ type: 'text', text: 'Changed' }] }] as unknown as WhityDocument['blocks'];
+
+  it('saves the rest without it, says so at the title, and saves the title by itself once it fits', async () => {
+    const { a, calls } = adapter([]);
+    await mount(a);
+
+    act(() => lastOnChange?.({ ...SAMPLE_DOCUMENT, title: long, blocks: BODY }));
+    await wait(800);
+    expect(a.save).toHaveBeenCalledTimes(1);
+    const patch = (a.save as jest.Mock).mock.calls[0][1];
+    expect(patch).toHaveProperty('blocks', BODY);
+    expect(patch).not.toHaveProperty('title');
+    expect(problem()).toEqual({ why: expect.stringContaining('255'), over: 'Characters to remove: 45.' });
+    expect(screen.getByTestId('editor').textContent).toBe(long);
+    expect(leaves()).toBe(true);
+
+    edit('ع'.repeat(255));
+    await wait(800);
+    expect(calls[1]).toEqual({ title: 'ع'.repeat(255), version: 5 });
+    expect(problem()).toBeNull();
+    expect(leaves()).toBe(false);
+  });
+
+  it.each([
+    ['Arabic', 'ش'],
+    ['emoji', '🎉'],
+  ])('counts as the server does: %s', async (_name, one) => {
+    const { a, calls } = adapter([]);
+    await mount(a);
+
+    edit(one.repeat(256));
+    await wait(800);
+    expect(calls[0].title).toBeUndefined();
+    expect(problem()?.over).toBe('Characters to remove: 1.');
+
+    edit(one.repeat(255));
+    await wait(800);
+    expect(calls[1].title).toBe(one.repeat(255));
+  });
+
+  it('has the limit the server has', () => {
+    const php = readFileSync(join(__dirname, '../../src/Api/DocumentSourcesApiHandler.php'), 'utf8');
+    expect(php).toContain(`MAX_TITLE = ${TITLE_MAX};`);
+  });
+
+  it('keeps it through a failed save and its retry', async () => {
+    const { a, calls } = adapter([new Error('network')]);
+    await mount(a);
+
+    edit(long);
+    await wait(800);
+    expect(screen.getByTestId('editor').dataset.save).toBe('error');
+    await wait(2000);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].title).toBeUndefined();
+    expect(screen.getByTestId('editor').textContent).toBe(long);
+  });
+
+  it('keeps it when the newer version is loaded after a conflict', async () => {
+    const { a } = adapter([{ ok: false, conflict: true, currentVersion: 9 }]);
+    await mount(a);
+
+    edit(long);
+    await wait(800);
+    (a.load as jest.Mock).mockResolvedValue({ document: { ...SAMPLE_DOCUMENT, title: 'Theirs', blocks: BODY }, version: 9 });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Load the newer version' })));
+
+    expect((lastProps.document as WhityDocument).blocks).toBe(BODY);
+    expect(screen.getByTestId('editor').textContent).toBe(long);
+    expect(problem()).not.toBeNull();
+  });
+
+  it('keeps it when somebody else changes the document', async () => {
+    const { a } = adapter([]);
+    a.loadCollab = jest.fn(async () => ({ suggestions: [], threads: [], cursor: null }));
+    a.collabChanges = jest.fn(async () => ({ suggestions: [], threads: [], cursor: null, draftVersion: 20 })) as unknown as DocumentEditorAdapter['collabChanges'];
+    await mount(a);
+
+    edit(long);
+    await wait(800);
+    (a.load as jest.Mock).mockResolvedValue({ document: { ...SAMPLE_DOCUMENT, title: 'Theirs', blocks: BODY }, version: 20 });
+    await wait(10000);
+
+    expect((lastProps.document as WhityDocument).blocks).toBe(BODY);
+    expect(screen.getByTestId('editor').textContent).toBe(long);
+  });
+
+  it('Back asks first, and doesn’t ask once all is saved', async () => {
+    const { a } = adapter([]);
+    const onBack = jest.fn();
+    render(<DocumentEditorScreen id="7" adapter={a} canEdit onBack={onBack} />);
+    await act(async () => {});
+    const back = () => act(() => (lastProps.back as { onClick: () => void }).onClick());
+
+    edit(long);
+    await wait(800);
+    back();
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    edit('Short');
+    back();
+    // What was waiting is sent on the way out.
+    expect(a.save).toHaveBeenLastCalledWith('7', expect.objectContaining({ title: 'Short' }), 5);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+  });
+});
+
+it('says why the server refused a save, until one goes through', async () => {
+  const { a } = adapter([{ ok: false, conflict: false, refused: 'This document isn’t here any more.' }]);
+  await mount(a);
+
+  edit('Draft');
+  await act(async () => {
+    jest.advanceTimersByTime(800);
+  });
+  expect(screen.getByRole('alert').textContent).toBe('Your latest changes aren’t saved. This document isn’t here any more.');
+  expect(screen.getByTestId('editor').dataset.save).toBe('error');
+
+  await act(async () => {
+    jest.advanceTimersByTime(2000);
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByTestId('editor').dataset.save).toBe('saved');
 });
 

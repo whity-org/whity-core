@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 
 import { BilingualField } from "./bilingual-field"
+import { FORM_TEXT_MAX } from "./long-texts"
 import { Button } from "@whity/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@whity/ui/card"
 import { IconButton } from "@whity/ui/icon-button"
@@ -156,6 +157,7 @@ export function FormSettingsTab({
             value={settings.title}
             onChange={(title) => onChange({ ...settings, title })}
             disabled={readOnly}
+            limit={FORM_TEXT_MAX.title}
           />
           <BilingualField
             id="form-description"
@@ -164,6 +166,7 @@ export function FormSettingsTab({
             value={settings.description}
             onChange={(description) => onChange({ ...settings, description })}
             disabled={readOnly}
+            limit={FORM_TEXT_MAX.description}
           />
           <BilingualField
             id="form-submit"
@@ -172,6 +175,7 @@ export function FormSettingsTab({
             value={settings.submit_label}
             onChange={(submit_label) => onChange({ ...settings, submit_label })}
             disabled={readOnly}
+            limit={FORM_TEXT_MAX.submit_label}
           />
         </CardContent>
       </Card>
@@ -328,7 +332,7 @@ export function FormSettingsTab({
                   value={section.title}
                   onChange={(title) => setSection(i, { title })}
                   disabled={readOnly}
-                  
+                  limit={FORM_TEXT_MAX.title}
                 />
                 <BilingualField
                   id={`section-${i}-description`}
@@ -336,7 +340,7 @@ export function FormSettingsTab({
                   value={section.description}
                   onChange={(description) => setSection(i, { description })}
                   disabled={readOnly}
-                  
+                  limit={FORM_TEXT_MAX.description}
                 />
               </div>
               {!readOnly && (

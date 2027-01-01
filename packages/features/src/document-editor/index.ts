@@ -2,6 +2,7 @@ export { DocumentEditorScreen, type IssueOptions } from './document-editor-scree
 export { IssueBar } from './issue-bar';
 export { useEditorLabels } from './editor-labels';
 export { PrintLabelsDialog, csvHeader, guessField } from './print-labels-dialog';
+export { TITLE_MAX } from './types';
 export type {
   BulkDecisionResult,
   CollabChanges,

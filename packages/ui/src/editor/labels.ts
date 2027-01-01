@@ -7,6 +7,7 @@ export const EDITOR_LABELS = {
   documentTitle: "Document title",
   untitled: "Untitled",
   saved: "Saved {time}",
+  savedNotTitle: "Saved {time}, but not the title",
   saving: "Saving…",
   offline: "Offline. Changes save when you’re back online",
   saveFailed: "Not saved. Try again",

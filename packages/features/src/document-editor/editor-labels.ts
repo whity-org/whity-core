@@ -13,6 +13,7 @@ export function useEditorLabels(): EditorLabels {
     documentTitle: t('blockEditor.documentTitle', 'Document title'),
     untitled: t('blockEditor.untitled', 'Untitled'),
     saved: t('blockEditor.saved', 'Saved {time}'),
+    savedNotTitle: t('blockEditor.savedNotTitle', 'Saved {time}, but not the title'),
     saving: t('blockEditor.saving', 'Saving…'),
     offline: t('blockEditor.offline', 'Offline. Changes save when you’re back online'),
     saveFailed: t('blockEditor.saveFailed', 'Not saved. Try again'),

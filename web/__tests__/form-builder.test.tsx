@@ -6,7 +6,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { FormBuilderScreen, FormsListScreen } from '@whity/features/forms';
 import { ResponsesTab } from '../../packages/features/src/forms/responses-tab';
@@ -27,6 +27,7 @@ import {
   relabel,
   removeField,
 } from '../../packages/features/src/forms/builder-model';
+import { FORM_TEXT_MAX } from '../../packages/features/src/forms/long-texts';
 import { fieldBody } from '../../packages/features/src/forms/api';
 import type { FieldDraft, FieldKind, FieldValidation } from '../../packages/features/src/forms/types';
 
@@ -447,6 +448,48 @@ describe('FormBuilderScreen', () => {
     await userEvent.type(await screen.findByLabelText(/English/, { selector: '#q-label-en' }), 'Delivery day');
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true), { timeout: 6000 });
   }, 12000);
+
+  it('a title that is too long doesn’t stop the questions from saving (WHIT-2315)', async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const env = fakeEnv(calls);
+    const request = env.transport.request.bind(env.transport);
+    env.transport.request = (async (method: string, path: string, body?: unknown) => {
+      const reply = await request(method, path, body);
+      return method === 'PATCH' ? { status: 200, body: { data: { ...FORM, ...(body as object) } } } : reply;
+    }) as typeof env.transport.request;
+    render(<FormBuilderScreen env={env} formId={7} canManage />);
+    await screen.findByText(/Supplier name/);
+    await userEvent.type(await screenLabel(), '!');
+    await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    const title = document.getElementById('form-title-en') as HTMLInputElement;
+    fireEvent.change(title, { target: { value: '🎉'.repeat(201) } });
+    fireEvent.change(document.getElementById('form-submit-en')!, { target: { value: 'Send it' } });
+
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+    expect(title).toHaveAccessibleDescription('Too long, so this isn’t saved yet. The most is 200 characters. Characters to remove: 1.');
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true), { timeout: 6000 });
+    const sent = () => calls.filter((c) => c.method === 'PATCH').map((c) => c.body as { title: unknown; submit_label: unknown });
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].submit_label).toMatchObject({ en: 'Send it' });
+    expect(JSON.stringify(sent()[0].title)).not.toContain('🎉');
+    // Nothing is lost, nothing says all is saved, and it isn't sent over and over.
+    expect(title.value).toBe('🎉'.repeat(201));
+    expect(screen.getByText('A text in Settings is too long, so it isn’t saved.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(sent()).toHaveLength(1);
+
+    fireEvent.change(title, { target: { value: '🎉'.repeat(200) } });
+    await waitFor(() => expect(sent()).toHaveLength(2), { timeout: 6000 });
+    expect(sent()[1].title).toMatchObject({ en: '🎉'.repeat(200) });
+    expect(title).not.toHaveAttribute('aria-describedby');
+  }, 20000);
+
+  it('has the limits the server has for its texts', () => {
+    const php = readFileSync(join(__dirname, '../../src/Api/FormsApiHandler.php'), 'utf8');
+    expect(php).toContain(`TITLE_MAX = ${FORM_TEXT_MAX.title};`);
+    expect(php).toContain(`SUBMIT_LABEL_MAX = ${FORM_TEXT_MAX.submit_label};`);
+    expect(readFileSync(join(__dirname, '../../src/Http/InputLimits.php'), 'utf8')).toContain(`TEXT_MAX = ${FORM_TEXT_MAX.description};`);
+  });
 
   it('saves a table of rows once, however differently the server words it back', async () => {
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
