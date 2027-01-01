@@ -151,6 +151,14 @@ namespace Whity\Sdk;
  *   `after` (string, optional) is the group it follows, such as `'overview'`
  *   to sit right under Home. The first descriptor to declare a group names it;
  *   core's own groups (`work`, `people`, …) can't be renamed.
+ * - `count` (array, optional; SDK 1.296): `['apiPath' => '/api/…']`, as on a
+ *   customer screen: one of the plugin's OWN GET routes, under the same
+ *   `requiredPermission`, that says how much waits behind this screen. It answers `{"data": {"count": 3, "urgent": true}}` for the person
+ *   asking, and the menus show the number beside the entry; 0 shows nothing.
+ *   `urgent` (optional) is for what is late or going wrong: the number turns
+ *   red, and a screen reader hears it. The web app asks again on every page
+ *   change, so answer from one quick query. Features that name the same route
+ *   share one request. A route that fails shows no number.
  *
  * An invalid descriptor is DROPPED by the host with a logged warning naming
  * the plugin, the descriptor id (when present) and the exact reason; the

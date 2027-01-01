@@ -469,6 +469,14 @@ final class BlockContract
             'dataList' => ['container' => false, 'props' => [
                 'source'     => ['type' => 'apiPath',    'required' => true],
                 'itemField'  => ['type' => 'string',     'required' => true],
+                // SDK 1.296: a list whose rows say more than one thing. Any of
+                // these turns each item into a row: a code, a status, lines of
+                // detail and small buttons, in less height than a table row.
+                'codeField'   => ['type' => 'string',    'required' => false],
+                'statusField' => ['type' => 'string',    'required' => false],
+                'toneField'   => ['type' => 'string',    'required' => false],
+                'detailFields' => ['type' => 'stringList', 'required' => false],
+                'rowActions'  => ['type' => 'rowActionList', 'required' => false],
                 'ordered'    => ['type' => 'bool',       'required' => false],
                 'sortable'   => ['type' => 'bool',       'required' => false],
                 'filterable' => ['type' => 'bool',       'required' => false],

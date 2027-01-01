@@ -3,7 +3,8 @@
  * slots and status colours. A skin draws its choices on those names, so a part
  * drawn by hand would look like Whity inside another brand.
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { apiFetch } from '@/lib/api/client';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import type { Block } from '@/lib/plugin-features';
 
@@ -51,4 +52,28 @@ it('a featured card or number tile is marked for the skin, and only when the pag
   expect(slot(screen.getByText('Notes'), 'card')).not.toHaveAttribute('data-featured');
   expect(slot(screen.getByText('Due today'), 'kpi')).toHaveAttribute('data-featured');
   expect(slot(screen.getByText('This year'), 'kpi')).not.toHaveAttribute('data-featured');
+});
+
+it('a list with a code, a status or buttons shows each item as a row, and finds it by any of its words', async () => {
+  const rows = [
+    { id: 1, ref: 'N-1041', who: 'Omar Nasser', state: 'Late', tone: 'danger', next: 'Call today', empty: '' },
+    { id: 2, ref: 'N-1042', who: 'Lina Saleh', state: 'Ready', tone: 'made-up', next: 'Send it', empty: '' },
+  ];
+  (apiFetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: rows }) });
+  const list = {
+    type: 'dataList', source: '/api/v1/x/rows', itemField: 'who', codeField: 'ref', statusField: 'state', toneField: 'tone',
+    detailFields: ['next', 'empty'], rowActions: [{ label: 'Open', href: '/admin/x/orders/{id}' }], filterable: true,
+  };
+  render(<BlockRenderer blocks={[list as Block]} />);
+
+  const row = (await screen.findByText('Omar Nasser')).closest('[data-slot="list-row"]');
+  expect(row).toHaveTextContent('N-1041');
+  expect(row).toHaveTextContent('Call today');
+  expect(slot(screen.getByText('Late'), 'badge')).toHaveAttribute('data-variant', 'destructive');
+  expect(slot(screen.getByText('Ready'), 'badge')).toHaveAttribute('data-variant', 'outline');
+  expect(screen.getAllByRole('link', { name: 'Open' })[0]).toHaveAttribute('href', '/admin/x/orders/1');
+
+  fireEvent.change(screen.getByLabelText('Filter items'), { target: { value: '1042' } });
+  expect(screen.queryByText('Omar Nasser')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/admin/x/orders/2');
 });

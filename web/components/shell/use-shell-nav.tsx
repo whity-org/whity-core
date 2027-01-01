@@ -17,7 +17,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { IconDashboard, IconSettings } from '@tabler/icons-react';
 import type { Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '@/lib/api/client';
+import { api, apiFetch } from '@/lib/api/client';
 import { useNavItemLabels } from '@/lib/nav-item-labels';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import {
@@ -234,6 +234,66 @@ export function useWaitingCounts(pathname: string | null, withReports = false): 
   return counts;
 }
 
+interface PluginCount {
+  count: number;
+  urgent: boolean;
+}
+
+const lastPluginReads = new Map<string, { at: number; count: Promise<PluginCount | null> }>();
+
+/** One read for the sidebar and the phone's menu together, as sharedWaitingCounts does. */
+function sharedPluginCount(key: string, path: string): Promise<PluginCount | null> {
+  const now = Date.now();
+  for (const [known, read] of lastPluginReads) {
+    if (now - read.at >= WAITING_READ_SHARE_MS) lastPluginReads.delete(known);
+  }
+  const shared = lastPluginReads.get(key);
+  if (shared) return shared.count;
+  const count = apiFetch(path)
+    .then(async (response) => {
+      if (!response.ok) return null;
+      // `{"count": 3}` or `{"data": {"count": 3}}`, as a customer screen's count may answer.
+      type Answer = { count?: unknown; urgent?: unknown };
+      const body = (await response.json()) as (Answer & { data?: Answer | null }) | null;
+      const data = body?.data ?? body;
+      const number = data?.count;
+      return typeof number === 'number' && Number.isInteger(number) && number >= 0 ? { count: number, urgent: data?.urgent === true } : null;
+    })
+    .catch(() => null);
+  lastPluginReads.set(key, { at: now, count });
+  return count;
+}
+
+/**
+ * What plugins say waits behind their own menu entries (`count`, SDK 1.296),
+ * by route, so entries that name the same route share one read. Asked again on
+ * every page change, as the Inbox's count is; a route that fails shows nothing.
+ */
+function usePluginCounts(items: readonly { countPath?: string }[], pathname: string | null): Record<string, PluginCount> {
+  const { user } = useAuth();
+  const reader = `${user?.id ?? ''}@${user?.tenant_id ?? ''}`;
+  const paths = [...new Set(items.flatMap((item) => (item.countPath ? [item.countPath] : [])))].sort().join('\n');
+  const [counts, setCounts] = useState<Record<string, PluginCount>>({});
+  const [nudge, setNudge] = useState(0);
+  useEffect(() => {
+    const onChanged = () => setNudge((n) => n + 1);
+    window.addEventListener(WAITING_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(WAITING_CHANGED_EVENT, onChanged);
+  }, []);
+  useEffect(() => {
+    if (paths === '') return;
+    let cancelled = false;
+    void Promise.all(
+      paths.split('\n').map(async (path) => [path, await sharedPluginCount(`${reader} ${path} ${pathname ?? ''}#${nudge}`, path)] as const),
+    ).then((read) => {
+      if (!cancelled) setCounts(Object.fromEntries(read.flatMap(([path, count]) => (count ? [[path, count]] : []))));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [paths, pathname, nudge, reader]);
+  return counts;
+}
 
 /**
  * A skin's menu (WHIT-1722): its entries first, in its order and words, then
@@ -305,7 +365,12 @@ export function useShellNav(): ShellNav {
   // catalogue by scanning the source for them, so a dynamic
   // `t('sidebar.group.' + id)` would never make it into the translations
   // table and every heading would render as a raw key.
+<<<<<<< HEAD
   const counts = useWaitingCounts(pathname, navItems.some((item) => item.id === 'problem-reports'));
+=======
+  const counts = useWaitingCounts(pathname);
+  const pluginCounts = usePluginCounts(navItems, pathname);
+>>>>>>> origin/develop
   const isSystemTenant = user?.tenant_id === SYSTEM_TENANT_ID;
 
   // The top group (Dashboard, Inbox) has no heading, as on the app map. The
@@ -392,11 +457,18 @@ export function useShellNav(): ShellNav {
       : navGroupsFromServerItems(navItems.filter(inSettingsArea), look).flatMap((group) => group.items);
     const countLabel = (count: number) =>
       t('sidebar.count.waiting', '{count} waiting').replace('{count}', String(count));
+    const urgentLabel = (count: number) =>
+      t('sidebar.count.urgent', '{count} waiting, some urgent').replace('{count}', String(count));
+    const countPaths = new Map(navItems.map((item) => [item.id, item.countPath]));
     const withCounts = built.map((group) => ({
       ...group,
-      items: group.items.map((item) =>
-        counts[item.id] ? { ...item, count: counts[item.id], countLabel: countLabel(counts[item.id]) } : item,
-      ),
+      items: group.items.map((item) => {
+        if (counts[item.id]) return { ...item, count: counts[item.id], countLabel: countLabel(counts[item.id]) };
+        const own = pluginCounts[countPaths.get(item.id) ?? ''];
+        return own?.count
+          ? { ...item, count: own.count, countUrgent: own.urgent, countLabel: (own.urgent ? urgentLabel : countLabel)(own.count) }
+          : item;
+      }),
     }));
     if (settingsHidden) return { built: withCounts, settingsPages };
     const groups = [
@@ -419,7 +491,7 @@ export function useShellNav(): ShellNav {
       },
     ];
     return { built: groups, settingsPages };
-  }, [navItems, pathname, groupLabels, itemLabels, counts, t, isSystemTenant, settingsHidden]);
+  }, [navItems, pathname, groupLabels, itemLabels, counts, pluginCounts, t, isSystemTenant, settingsHidden]);
 
   const menu = useMemo(() => {
     const roles = memberships?.find((membership) => membership.tenant_id === user?.tenant_id)?.roles ?? [];
