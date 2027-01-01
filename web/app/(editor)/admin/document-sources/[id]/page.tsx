@@ -9,7 +9,8 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { DOCUMENTS_COMMENT, DOCUMENTS_ISSUE, DOCUMENTS_PUBLISH, DOCUMENTS_SUGGEST, DOCUMENTS_WRITE } from '@/lib/capabilities';
 import { issueHref } from '@/lib/documents/issue';
-import { documentSourcesAdapter } from '@/lib/documents/sources';
+import { documentSourcesSaying } from '@/lib/documents/sources';
+import { usePaperRefusal } from '@/components/documents/use-paper-refusal';
 
 /**
  * A document in the block editor, full-screen in the `(editor)` route group:
@@ -34,6 +35,8 @@ export default function DocumentSourcePage({
   const query = use(searchParams);
   const router = useRouter();
   const t = useTranslation('documents');
+  const refused = usePaperRefusal();
+  const adapter = useMemo(() => documentSourcesSaying(refused), [refused]);
   const { hasPermission } = useCapabilities();
   const { user } = useAuth();
   // Where Back goes and what the path says depends on what the document is: a
@@ -67,7 +70,7 @@ export default function DocumentSourcePage({
       // A different mode is a different screen: remount rather than carry state over.
       key={issuing ? 'issue' : 'edit'}
       id={id}
-      adapter={documentSourcesAdapter}
+      adapter={adapter}
       canEdit={hasPermission(DOCUMENTS_WRITE)}
       canSuggest={hasPermission(DOCUMENTS_SUGGEST)}
       canComment={hasPermission(DOCUMENTS_COMMENT)}

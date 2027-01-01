@@ -490,7 +490,7 @@ final class TemplateIssuing
     {
         $record = self::parseRecord($input->record);
         if ($type !== null && ($record === null || $record[0] !== $type)) {
-            throw DocumentIssueRefused::invalid('record must be "' . $type . ':<id>"');
+            throw DocumentIssueRefused::invalid('record must be "' . $type . ':<id>"', words: ['code' => 'record_needed']);
         }
         $resolved = $this->fields->resolve($actor->tenantId, $actor->profileId, $actor->hasPermission, $type, $record[1] ?? null);
         if ($resolved === null) {
@@ -687,12 +687,12 @@ final class TemplateIssuing
                 continue;
             }
             if (!is_string($value) || mb_strlen($value) > 1000) {
-                throw DocumentIssueRefused::invalid("'values." . $path . "' must be text of at most 1000 characters");
+                throw DocumentIssueRefused::invalid("'values." . $path . "' must be text of at most 1000 characters", words: ['code' => 'value_long', 'max' => 1000]);
             }
             $out[$path] = $value;
         }
         if ($unknown !== []) {
-            throw DocumentIssueRefused::invalid('These are not fields of this template: ' . implode(', ', $unknown), ['unknown' => $unknown]);
+            throw DocumentIssueRefused::invalid('These are not fields of this template: ' . implode(', ', $unknown), ['unknown' => $unknown], ['code' => 'fields_changed']);
         }
         if ($conflicts !== []) {
             throw new DocumentIssueRefused(

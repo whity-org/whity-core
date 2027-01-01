@@ -14,6 +14,7 @@ import type {
 } from '@whity/features/document-editor';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import { api } from '@/lib/api/client';
+import { refusedText } from '@/lib/refused-text';
 import type { components } from '@whity/api-client';
 import { agentsAdapter } from './agents';
 import { savedBlocksAdapter } from './saved-blocks';
@@ -224,7 +225,62 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** How a refusal reads: the server's answer, our own sentence when it has none, and the status. */
+type SayRefused = (answer: unknown, fallback: string, status: number) => string;
+
+/** The two requests whose refusals a person reads in full: printing labels, and making a document. */
+function refusable(say: SayRefused): Required<Pick<DocumentEditorAdapter, 'printLabels' | 'issue'>> {
+  return {
+    async printLabels(id, source, filename) {
+      // The CSV goes as text with this print and is never stored (E.43).
+      const body =
+        source.kind === 'records'
+          ? { records: source.records.map((r) => `${r.type}:${r.id}`) }
+          : { csv: await source.file.text(), columns: source.columns };
+      const { data, error, response } = await api.POST('/api/v1/document-sources/{id}/print-labels', {
+        params: { path: { id: Number(id) } },
+        body,
+        parseAs: 'blob',
+      });
+      if (data === undefined) {
+        // Without a sentence the dialog has its own.
+        throw new Error(say(error, '', response.status));
+      }
+      download(data as Blob, filename);
+      return {
+        count: Number(response.headers.get('X-Labels-Count') ?? 0),
+        clipped: Number(response.headers.get('X-Labels-Clipped') ?? 0),
+      };
+    },
+
+    async issue(id, request): Promise<IssueResult> {
+      const values = Object.fromEntries(Object.entries(request.values).map(([key, value]) => [`template.${key}`, value]));
+      const { data, error, response } = await api.POST('/api/v1/documents', {
+        body: {
+          document_source_id: Number(id),
+          ...(request.record ? { record: request.record } : {}),
+          ...(Object.keys(values).length ? { values } : {}),
+        },
+      });
+      if (data !== undefined) return { ok: true, documentId: data.data.id };
+      // A refusal the person can act on comes back in the server's words (E.27).
+      const body = error as { details?: { missing?: unknown } } | undefined;
+      if (response.status === 422 || response.status === 409) {
+        const missing = Array.isArray(body?.details?.missing) ? body.details.missing.filter((m): m is string => typeof m === 'string') : [];
+        return {
+          ok: false,
+          message: say(error, `The document wasn't issued (${response.status})`, response.status),
+          missing,
+        };
+      }
+      throw new Error(say(error, `Failed to issue the document (${response.status})`, response.status));
+    },
+  };
+}
+
 export const documentSourcesAdapter: DocumentEditorAdapter = {
+  ...refusable((answer, fallback, status) => refusedText(answer, 'en', {}, fallback, status)),
+
   loadServices,
   // M5: comments and suggestions.
   ...collabAdapter,
@@ -290,28 +346,6 @@ export const documentSourcesAdapter: DocumentEditorAdapter = {
     download(data as Blob, filename);
   },
 
-  async printLabels(id, source, filename) {
-    // The CSV goes as text with this print and is never stored (E.43).
-    const body =
-      source.kind === 'records'
-        ? { records: source.records.map((r) => `${r.type}:${r.id}`) }
-        : { csv: await source.file.text(), columns: source.columns };
-    const { data, error, response } = await api.POST('/api/v1/document-sources/{id}/print-labels', {
-      params: { path: { id: Number(id) } },
-      body,
-      parseAs: 'blob',
-    });
-    if (data === undefined) {
-      const message = (error as { error?: unknown } | undefined)?.error;
-      throw new Error(typeof message === 'string' ? message : `Failed to print the labels (${response.status})`);
-    }
-    download(data as Blob, filename);
-    return {
-      count: Number(response.headers.get('X-Labels-Count') ?? 0),
-      clipped: Number(response.headers.get('X-Labels-Clipped') ?? 0),
-    };
-  },
-
   async loadVersion(id, version): Promise<VersionContent> {
     const { data, response } = await api.GET('/api/v1/document-sources/{id}/versions/{version}', {
       params: { path: { id: Number(id), version } },
@@ -334,29 +368,6 @@ export const documentSourcesAdapter: DocumentEditorAdapter = {
     const { data, response } = await post(`/api/v1/document-sources/${Number(id)}/drafts`, { body: {} });
     if (data === undefined) throw new Error(`Failed to make a draft to edit (${response.status})`);
     return String(data.data.id);
-  },
-
-  async issue(id, request): Promise<IssueResult> {
-    const values = Object.fromEntries(Object.entries(request.values).map(([key, value]) => [`template.${key}`, value]));
-    const { data, error, response } = await api.POST('/api/v1/documents', {
-      body: {
-        document_source_id: Number(id),
-        ...(request.record ? { record: request.record } : {}),
-        ...(Object.keys(values).length ? { values } : {}),
-      },
-    });
-    if (data !== undefined) return { ok: true, documentId: data.data.id };
-    // A refusal the person can act on comes back in the server's words (E.27).
-    const body = error as { error?: unknown; details?: { missing?: unknown } } | undefined;
-    if (response.status === 422 || response.status === 409) {
-      const missing = Array.isArray(body?.details?.missing) ? body.details.missing.filter((m): m is string => typeof m === 'string') : [];
-      return {
-        ok: false,
-        message: typeof body?.error === 'string' ? body.error : `The document wasn't issued (${response.status})`,
-        missing,
-      };
-    }
-    throw new Error(typeof body?.error === 'string' ? body.error : `Failed to issue the document (${response.status})`);
   },
 
   /** WHIT-785: the themes a document may pick, the workspace default first. */
@@ -401,3 +412,8 @@ export const documentSourcesAdapter: DocumentEditorAdapter = {
     };
   },
 };
+
+/** The same adapter, with refusals worded by `say`, in the reader's language (#3480). */
+export function documentSourcesSaying(say: SayRefused): DocumentEditorAdapter {
+  return { ...documentSourcesAdapter, ...refusable(say) };
+}

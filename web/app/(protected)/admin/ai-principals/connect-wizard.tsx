@@ -40,6 +40,8 @@ import {
   type McpClientId,
   type McpClientSpec,
 } from '@whity/features/mcp';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
+import { codedAnswer } from '@/lib/refused-text';
 import { ConnectSetup } from './connect-setup';
 import { ConnectSignIn, SignInConnected, useSignInConnection } from './connect-sign-in';
 import type { McpConnectInfo, McpPreviewTool, OwnMcpToken } from './types';
@@ -253,6 +255,7 @@ export function ConnectWizard({
     setStep('access');
   };
 
+  const refused = useAgentRefusal();
   const create = async (
     id: McpClientId | null = clientId,
     issueName: string = name,
@@ -267,8 +270,8 @@ export function ConnectWizard({
         body: JSON.stringify({ name: issueName.trim() || mcpClient(id).name, scope: issueScope, asksFirst: issueAsks }),
       });
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { message?: string };
-        throw new Error(body.message ?? t('aiPrincipals.connect.createError', 'Could not create the connection'));
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(refused(codedAnswer(body), t('aiPrincipals.connect.createError', 'Could not create the connection'), response.status));
       }
       const body = (await response.json()) as Omit<Issued, 'allTools'>;
       // A renewal skips the access step, so it gets the plain /mcp: search

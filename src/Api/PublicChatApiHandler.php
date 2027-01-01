@@ -158,7 +158,7 @@ final class PublicChatApiHandler
                 return Response::error('The bot check could not be reached. Please try again.', 503);
             }
             if ($verdict !== BotCheck::PASSED) {
-                return Response::error('Please complete the check and try again.', 422);
+                return Response::error('Please complete the check and try again.', 422, ['code' => 'bot_check']);
             }
         }
 
@@ -177,7 +177,7 @@ final class PublicChatApiHandler
             'email' => Field::email(lowercase: false),
         ]);
         if (!$checked->ok()) {
-            return $checked->refusal('The email address is not valid.');
+            return $checked->refusal('The email address is not valid.', ['code' => 'email_wrong']);
         }
         $name = $checked->value('name') !== '' ? $checked->value('name') : null;
         $email = $checked->value('email');
@@ -218,7 +218,7 @@ final class PublicChatApiHandler
         } catch (MessagingException $e) {
             $this->rollBack($own);
 
-            return Response::error($e->plain(), 422);
+            return Response::error($e->plain(), 422, $e->details());
         } catch (\Throwable $e) {
             $this->rollBack($own);
             error_log('[PublicChat] start failed: ' . $e->getMessage());
@@ -271,7 +271,7 @@ final class PublicChatApiHandler
                 (int) $visitor['conversation_id']
             );
         } catch (MessagingException $e) {
-            return Response::error($e->plain(), 422);
+            return Response::error($e->plain(), 422, $e->details());
         } catch (\Throwable $e) {
             error_log('[PublicChat] send failed: ' . $e->getMessage());
 

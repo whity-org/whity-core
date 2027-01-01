@@ -5,11 +5,11 @@ import { refusedText } from '@/lib/refused-text';
 import { refusalText } from './workspace-agents';
 
 /** Why an agent could not be saved, in the reader's language (#3480). English readers keep the server's list. */
-export function useAgentRefusal(): (answer: unknown, fallback: string) => string {
+export function useAgentRefusal(): (answer: unknown, fallback: string, status?: number) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
 
-  return (answer, fallback) => {
+  return (answer, fallback, status) => {
     if (language === 'en') return refusalText(answer, fallback);
     const details = (answer as { details?: { field?: unknown; max?: unknown } } | null | undefined)?.details;
     const fields: Record<string, string> = {
@@ -21,6 +21,9 @@ export function useAgentRefusal(): (answer: unknown, fallback: string) => string
       instructions_ar: t('agentRefused.field.instructionsAr', 'Arabic instructions'),
     };
     const words = {
+      not_allowed: t('agentRefused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
+      rate_limited: t('agentRefused.tooManyTries', 'Too many tries. Wait a few minutes, then try again.'),
+      ask_first_required: t('agentRefused.askFirstRequired', 'This workspace makes every AI app ask first, so this can’t be turned off.'),
       agent_too_long: t('agentRefused.tooLong', '{field} is too long. The most is {max} characters.', { field: fields[String(details?.field)] ?? '', max: Number(details?.max ?? 0) }),
       agent_no_name: t('agentRefused.noName', 'Give the agent a name.'),
       agent_document_gone: t('agentRefused.documentGone', 'A document you chose isn’t here any more, or you can’t read it. Take it off the list.'),
@@ -34,6 +37,6 @@ export function useAgentRefusal(): (answer: unknown, fallback: string) => string
       agent_invalid: t('agentRefused.invalid', 'Something in this agent can’t be saved. Check what you changed.'),
     };
     // With no words for it, the whole list of reasons beats the one sentence above it.
-    return refusedText({ ...(answer as object | null), error: refusalText(answer, fallback) }, language, words, fallback);
+    return refusedText({ ...(answer as object | null), error: refusalText(answer, fallback) }, language, words, fallback, status);
   };
 }

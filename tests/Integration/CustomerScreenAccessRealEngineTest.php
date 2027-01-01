@@ -156,7 +156,10 @@ final class CustomerScreenAccessRealEngineTest extends TestCase
         self::assertSame(409, $privileged['status']);
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM role_permissions WHERE permission_id = 7002 AND role_id <> 901'));
 
-        self::assertSame(404, $this->call('grant', ['confirm' => true], ['screen' => 'nothing'])['status']);
+        self::assertSame('not_customer_grade', $privileged['body']['details']['reason'] ?? null);
+
+        $gone = $this->call('grant', ['confirm' => true], ['screen' => 'nothing']);
+        self::assertSame([404, 'screen_gone'], [$gone['status'], $gone['body']['details']['reason'] ?? null]);
     }
 
     private function holders(): int

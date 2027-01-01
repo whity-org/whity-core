@@ -253,7 +253,7 @@ final class WorkspaceTemplatesApiHandler
             $key = (string) ($params['key'] ?? '');
             $template = $this->catalogue->find($key);
             if ($template === null || $this->runs->find($tenantId, $key) === null) {
-                return Response::error('This workspace did not start from that template.', 404);
+                return Response::error('This workspace did not start from that template.', 404, ['reason' => 'setup_gone']);
             }
 
             return $then(($this->setup)(), $template, $tenantId, $profileId);
@@ -376,7 +376,7 @@ final class WorkspaceTemplatesApiHandler
         return $this->withSetup($request, $params, function (TemplateSetup $setup, array $template, int $tenantId, int $profileId): Response {
             $offer = $this->rawOffer($template);
             if ($offer === null || $this->trialStarter === null) {
-                return Response::error('This template offers no plugin here.', 404);
+                return Response::error('This template offers no plugin here.', 404, ['reason' => 'offer_gone']);
             }
             $days = (int) $offer['trialDays'];
             if ($days <= 0) {

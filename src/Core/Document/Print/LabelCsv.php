@@ -23,21 +23,21 @@ final class LabelCsv
      * @param mixed $csv The CSV's text.
      * @param mixed $columns CSV column name => field path.
      * @param array<string, true> $paths The fields the template offers.
-     * @return list<array<string, string|null>>|string The rows as field values, or why not.
+     * @return list<array<string, string|null>>|LabelCsvProblem The rows as field values, or why not.
      */
-    public static function rows(mixed $csv, mixed $columns, array $paths, int $maxRows): array|string
+    public static function rows(mixed $csv, mixed $columns, array $paths, int $maxRows): array|LabelCsvProblem
     {
         if (!is_string($csv) || $csv === '') {
-            return 'csv must be the text of a CSV file';
+            return new LabelCsvProblem('csv must be the text of a CSV file', 'csv_empty');
         }
         if (strlen($csv) > self::MAX_BYTES) {
-            return 'The CSV is too large; the limit is 2 MB';
+            return new LabelCsvProblem('The CSV is too large; the limit is 2 MB', 'csv_large', ['max' => 2]);
         }
         if (!mb_check_encoding($csv, 'UTF-8')) {
-            return 'The CSV must be saved as UTF-8';
+            return new LabelCsvProblem('The CSV must be saved as UTF-8', 'csv_encoding');
         }
         if (!is_array($columns) || $columns === [] || array_is_list($columns)) {
-            return 'columns must map CSV column names to fields';
+            return new LabelCsvProblem('columns must map CSV column names to fields', 'csv_no_match');
         }
 
         $csv = str_starts_with($csv, "\u{FEFF}") ? substr($csv, 3) : $csv;
@@ -46,7 +46,7 @@ final class LabelCsv
 
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {
-            return 'The CSV could not be read';
+            return new LabelCsvProblem('The CSV could not be read', 'csv_unreadable');
         }
         fwrite($stream, $csv);
         rewind($stream);
@@ -55,7 +55,7 @@ final class LabelCsv
         if (!is_array($header) || $header === [null]) {
             fclose($stream);
 
-            return 'The CSV has no header row';
+            return new LabelCsvProblem('The CSV has no header row', 'csv_no_header');
         }
         $header = array_map(static fn (?string $h): string => trim((string) $h), $header);
 
@@ -65,12 +65,12 @@ final class LabelCsv
             if ($index === false) {
                 fclose($stream);
 
-                return 'The CSV has no column "' . $column . '"';
+                return new LabelCsvProblem('The CSV has no column "' . $column . '"', 'csv_column_gone', ['column' => (string) $column]);
             }
             if (!is_string($path) || !isset($paths[$path])) {
                 fclose($stream);
 
-                return 'Column "' . $column . '" is mapped to a field this template doesn\'t offer';
+                return new LabelCsvProblem('Column "' . $column . '" is mapped to a field this template doesn\'t offer', 'csv_field_gone', ['column' => (string) $column]);
             }
             $map[(int) $index] = $path;
         }
@@ -83,7 +83,7 @@ final class LabelCsv
             if (count($rows) === $maxRows) {
                 fclose($stream);
 
-                return 'The CSV has more than ' . $maxRows . ' rows; print it in parts';
+                return new LabelCsvProblem('The CSV has more than ' . $maxRows . ' rows; print it in parts', 'csv_rows_many', ['max' => $maxRows]);
             }
             $values = [];
             foreach ($map as $index => $path) {
@@ -95,7 +95,7 @@ final class LabelCsv
         fclose($stream);
 
         if ($rows === []) {
-            return 'The CSV has no rows under its header';
+            return new LabelCsvProblem('The CSV has no rows under its header', 'csv_no_rows');
         }
 
         return $rows;

@@ -20,6 +20,7 @@ import { Button } from '@whity/ui/button';
 import { Switch } from '@whity/ui/switch';
 import { Checkbox } from '@whity/ui/checkbox';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
+import { usePluginRefusal } from '@/components/plugins/use-plugin-refusal';
 import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { PaidLabel } from '@whity/ui/paid-label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
@@ -139,32 +140,10 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
     }
   };
 
-  const refusal = useStoreRefusal();
-
-  /** Why a plugin stayed as it was, in the reader's language and with the names the list shows (#3480). */
-  const whyNot = (plugin: WorkspaceCodePlugin, body: unknown, fallback: string, status: number): string => {
-    const details = (body as { details?: { reason?: unknown; plugin?: unknown; plugins?: unknown } } | null | undefined)?.details ?? {};
-    const shown = (name: unknown): string => (data ?? []).find((one) => one.name === name)?.displayName ?? String(name ?? '');
-    switch (details.reason) {
-      case 'trial_unavailable':
-        return t('plugins.refused.trial', 'There is no trial left for {name} in this workspace.', { name: plugin.displayName });
-      case 'always_on':
-        return t('plugins.refused.alwaysOn', '{name} is on for every workspace, so it can’t be switched here.', { name: plugin.displayName });
-      case 'needs_purchase':
-        return t('plugins.refused.needsPurchase', '{name} needs a plan that includes it, a purchase or a trial first.', { name: plugin.displayName });
-      case 'required_by':
-        return t('plugins.refused.requiredBy', 'Other plugins need {name}. Turn these off first: {others}.', {
-          name: plugin.displayName,
-          others: (Array.isArray(details.plugins) ? details.plugins : []).map(shown).join(' · '),
-        });
-      case 'dependency_unavailable':
-        return t('plugins.refused.dependencyUnavailable', '{name} needs {other}, which workspaces here can’t use.', { name: plugin.displayName, other: shown(details.plugin) });
-      case 'dependency_needs_purchase':
-        return t('plugins.refused.dependencyFirst', '{name} needs {other} first. Get {other}, then try again.', { name: plugin.displayName, other: shown(details.plugin) });
-      default:
-        return refusal(body, fallback, status);
-    }
-  };
+  const pluginRefusal = usePluginRefusal();
+  const shownName = (name: string): string => (data ?? []).find((one) => one.name === name)?.displayName ?? name;
+  const whyNot = (plugin: WorkspaceCodePlugin, body: unknown, fallback: string, status: number): string =>
+    pluginRefusal(plugin.displayName, body, fallback, status, shownName);
 
   const startTrial = async (plugin: WorkspaceCodePlugin) => {
     if (pendingPlugins.has(plugin.name)) return;

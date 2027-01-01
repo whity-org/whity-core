@@ -63,7 +63,7 @@ final class ContactInviteApiHandler
         $id = (int) ($params['id'] ?? 0);
         $contact = $this->contacts->find($tenantId, $id);
         if ($contact === null) {
-            return Response::error('Contact not found', 404);
+            return Response::error('Contact not found', 404, ['reason' => 'contact_gone']);
         }
         $email = strtolower(trim((string) ($contact['email'] ?? '')));
         // WHIT-1534: each refusal carries a `reason` so the screen can say it

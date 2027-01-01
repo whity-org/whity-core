@@ -19,6 +19,7 @@ import { Card } from '@whity/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
+import { usePluginRefusal } from '@/components/plugins/use-plugin-refusal';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import type { DashboardOffer } from './use-dashboard';
@@ -41,6 +42,7 @@ export function LockedCard({
   onStarted: () => void;
 }) {
   const t = useTranslation('common');
+  const refused = usePluginRefusal();
   const { addToast } = useToast();
   const [starting, setStarting] = useState(false);
   const name = offer.pluginName;
@@ -53,8 +55,7 @@ export function LockedCard({
       .catch(() => ({ error: undefined, response: null }));
     setStarting(false);
     if (response === null || !response.ok) {
-      const message = (error as { error?: string } | undefined)?.error;
-      addToast(message || t('dashboard.locked.trialError', 'The trial could not be started. Try again.'), 'error', 6000);
+      addToast(refused(name, error, t('dashboard.locked.trialError', 'The trial could not be started. Try again.'), response?.status ?? 0), 'error', 6000);
       return;
     }
     addToast(t('dashboard.locked.trialStarted', 'Your {days}-day trial of {name} has started.', { days: offer.trialDays, name }), 'success');

@@ -106,10 +106,12 @@ export function useSettingsRefusal(): (answer: unknown, fallback: string, status
 
   return useCallback(
     (answer, fallback, status) => {
-      const body = (answer ?? {}) as { details?: { code?: unknown; required?: unknown } | null };
+      const body = (answer ?? {}) as { details?: { code?: unknown; reason?: unknown; required?: unknown } | null };
       const errors = Object.entries(errorsOf(answer));
       const sentences = fieldDetails(body.details) ?? {};
-      if (errors.length > 0 && typeof body.details?.code !== 'string' && typeof body.details?.required !== 'string') {
+      // One reason for the whole answer, not a list of refused settings.
+      const one = [body.details?.code, body.details?.reason, body.details?.required].some((why) => typeof why === 'string');
+      if (errors.length > 0 && !one) {
         if (language === 'en') return errors.map(([, sentence]) => sentence).join(' ');
         // The English sentences name their setting, so our own words do too.
         const names: Record<string, { label: string } | undefined> = fieldMeta(t);
@@ -129,6 +131,10 @@ export function useSettingsRefusal(): (answer: unknown, fallback: string, status
         ...reasonWords(t, { max }),
         not_allowed: t('settings.refused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
         operator_only: t('settings.refused.operatorOnly', 'Only whoever runs this Whity installation can change this.'),
+
+        // The customer area.
+        not_customer_grade: t('settings.refused.notCustomerGrade', 'This page is only for people who work here, so customers can’t have it.'),
+        screen_gone: t('settings.refused.screenGone', 'This page isn’t here any more. Load the page again.'),
 
         // Two-step sign-in rules.
         grace_days: t('settings.refused.graceDays', 'Write the days as a whole number, 0 or more.'),

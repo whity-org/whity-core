@@ -287,6 +287,12 @@ final class DocumentsApiHandler
                 }
             }
 
+            // The code a screen words it by (#3480). `invalid_request` covers too much to have words.
+            $details += $e->words;
+            if ($e->reason !== 'invalid_request') {
+                $details += ['code' => $e->reason];
+            }
+
             return Response::error($e->clientMessage, $e->status, $details);
         } catch (\Throwable $e) {
             error_log('[DocumentsApiHandler] raising the document failed: ' . $e->getMessage());

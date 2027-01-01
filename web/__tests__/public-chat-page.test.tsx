@@ -16,6 +16,7 @@ jest.mock('@whity/features/i18n', () => ({
     (_key: string, fallback: string, values?: Record<string, string | number>) =>
       Object.entries(values ?? {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), fallback),
   useCurrentLanguage: () => ({ currentLanguage: 'en' }),
+  useLanguageCode: () => 'en',
 }));
 jest.mock('@whity/features/datetime', () => ({ useDateDisplay: () => ({ time: () => null }) }));
 jest.mock('@/lib/theme-mode-context', () => ({ useThemeMode: () => ({ resolved: 'light' }) }));
