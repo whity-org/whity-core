@@ -12,6 +12,7 @@ import { render, screen } from '@testing-library/react';
 import { EmbedScreen, EMBED_SANDBOX } from '@/components/plugin/embed-screen';
 import type { PluginFeature } from '@/lib/plugin-features';
 
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => false }) }));
 jest.mock('@/components/admin/admin-header', () => ({
   AdminHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));

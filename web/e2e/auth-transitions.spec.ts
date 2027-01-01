@@ -35,7 +35,7 @@ test.describe('Auth transitions', () => {
     await expect(
       page.getByRole('heading', { name: 'Feature unavailable' })
     ).toHaveCount(0);
-    await expect(page.getByText('provided by the HelloWorld plugin')).toBeVisible();
+    await expect(page.getByText('Provided by the HelloWorld plugin')).toBeVisible();
   });
 
   test('logout then user login in the same context swaps identity and data gating', async ({

@@ -23,6 +23,7 @@ import {
 import { recordHref } from '@/lib/plugin-record-route';
 import type { CapabilityDenial, PluginFeature } from '@/lib/plugin-features';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 import { fetchAllPages, hasUnfetchedPages } from '@/lib/api/fetch-all-pages';
 import { usePluginData } from '@/lib/use-plugin-data';
 import type { TranslateFn } from '@whity/features/i18n';
@@ -413,6 +414,7 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
   const dates = useDateDisplay();
   const router = useRouter();
   const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   const { hasPermission } = useCapabilities();
   const basePath = feature.resource?.basePath ?? null;
 
@@ -601,11 +603,7 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
     return true;
   };
 
-  const description = t(
-    'crud.header.description',
-    'Manage {resource} provided by the {plugin} plugin.',
-    { resource: feature.label.toLowerCase(), plugin: feature.plugin }
-  );
+  const description = providedBy(feature.plugin);
 
   if (isForbidden) {
     return (
@@ -844,9 +842,7 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
           // synchronous setState in an effect.
           key={isCreateOpen ? 'create-open' : 'create-closed'}
           title={t('crud.create.title', 'Create {resource}', { resource: feature.label })}
-          description={t('crud.create.description', 'Add a new record via the {plugin} plugin.', {
-            plugin: feature.plugin,
-          })}
+          description={t('crud.create.description', 'Fill in the details of the new record.')}
           fields={model.createFields}
           isOpen={isCreateOpen}
           onOpenChange={setIsCreateOpen}
