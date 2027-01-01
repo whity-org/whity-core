@@ -105,7 +105,7 @@ export function Check({
       />
       <span
         aria-hidden="true"
-        className="grid size-5 shrink-0 place-items-center rounded-[5px] border-2 text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+        className="grid size-5 shrink-0 place-items-center rounded-sm border-2 text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
         style={{ borderColor: colour, background: entry.shown ? colour : 'transparent' }}
       >
         {entry.shown && <Icon name="check" size={14} />}

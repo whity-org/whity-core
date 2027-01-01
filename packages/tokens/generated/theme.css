@@ -135,6 +135,7 @@
   --radius-dialog: var(--shape-radius-dialog);
   --radius-full: 999px;
   --spacing-inset-control: var(--shape-inset-control);
+  --radius: var(--shape-radius-sm);
   --radius-control-inner: var(--shape-radius-control-inner);
   --radius-control-pressed: var(--shape-radius-control-pressed);
   --radius-control-selected: var(--shape-radius-control-selected);
