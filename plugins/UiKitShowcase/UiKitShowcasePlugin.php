@@ -121,6 +121,7 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
      *                                    never granted so the gate refuses for real
      * GET  /api/uikit/demo/metric      — static fixture metric (SP2 data-bound stat demo)
      * GET  /api/uikit/demo/chart-rows  — static fixture series (SP4 chart demo)
+     * GET  /api/uikit/demo/stages      — static fixture stages (stages demo)
      * POST /api/uikit/demo/echo        — interactive echo for SP3 form + actionButton demos
      *
      * @inheritDoc
@@ -218,6 +219,22 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                     'tags' => ['uikit-showcase'],
                     'responses' => [
                         200 => 'UiKitDemoChartRowsResponse',
+                        403 => ['description' => 'Missing uikit:view permission'],
+                    ],
+                    'components' => self::demoComponents(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/uikit/demo/stages',
+                'handler' => [$this, 'demoStages'],
+                'requiredRole' => null,
+                'requiredPermission' => 'uikit:view',
+                'schema' => [
+                    'summary' => 'Demo stages for the stages block example',
+                    'tags' => ['uikit-showcase'],
+                    'responses' => [
+                        200 => 'UiKitDemoStagesResponse',
                         403 => ['description' => 'Missing uikit:view permission'],
                     ],
                     'components' => self::demoComponents(),
@@ -466,6 +483,28 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                 ['role' => 'Administrator', 'count' => 3, 'lastMonth' => 2],
                 ['role' => 'Editor', 'count' => 7, 'lastMonth' => 5],
                 ['role' => 'Viewer', 'count' => 12, 'lastMonth' => 9],
+            ],
+        ]);
+    }
+
+    /**
+     * Handle GET /api/uikit/demo/stages (requires uikit:view).
+     *
+     * The stages an order goes through and how many are in each, for the
+     * `stages` demo. No PDO, no side effects.
+     *
+     * @param Request               $request The incoming HTTP request.
+     * @param array<string, string> $params  Captured path parameters.
+     * @return Response Static demo stages, in order.
+     */
+    public function demoStages(Request $request, array $params = []): Response
+    {
+        return Response::json([
+            'data' => [
+                ['stage' => 'Ordered', 'orders' => 12, 'note' => '', 'tone' => ''],
+                ['stage' => 'Baking', 'orders' => 7, 'note' => '2 late', 'tone' => 'danger'],
+                ['stage' => 'Packed', 'orders' => 4, 'note' => '', 'tone' => ''],
+                ['stage' => 'Delivered', 'orders' => 31, 'note' => '', 'tone' => ''],
             ],
         ]);
     }
@@ -1849,6 +1888,31 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                             PHP,
                     ),
                     $this->dataBoundDemo(
+                        'stages',
+                        'The stages work goes through, in order, with arrows between them. '
+                            . 'Each row of the endpoint is one stage.',
+                        [
+                            'type' => 'stages',
+                            'source' => '/api/uikit/demo/stages',
+                            'labelField' => 'stage',
+                            'valueField' => 'orders',
+                            'statusField' => 'note',
+                            'toneField' => 'tone',
+                        ],
+                        <<<'PHP'
+                            ['type' => 'stages',
+                             'source' => '/api/uikit/demo/stages',
+                             'labelField' => 'stage',
+                             'valueField' => 'orders',
+                             'statusField' => 'note',
+                             'toneField' => 'tone']
+                            PHP,
+                        <<<'PHP'
+                            // GET /api/uikit/demo/stages — returns, in order:
+                            // { "data": [{"stage":"Baking","orders":7,"note":"2 late","tone":"danger"}, ...] }
+                            PHP,
+                    ),
+                    $this->dataBoundDemo(
                         'chart',
                         'A bar/line/area/pie chart whose rows are fetched from a plugin endpoint; '
                             . 'each series picks a --chart-1..5 design token, never a raw color.',
@@ -2861,6 +2925,26 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                     'data' => [
                         'type' => 'array',
                         'items' => ['$ref' => '#/components/schemas/UiKitDemoChartRow'],
+                    ],
+                ],
+            ],
+            'UiKitDemoStage' => [
+                'type' => 'object',
+                'required' => ['stage', 'orders', 'note', 'tone'],
+                'properties' => [
+                    'stage' => ['type' => 'string'],
+                    'orders' => ['type' => 'integer'],
+                    'note' => ['type' => 'string'],
+                    'tone' => ['type' => 'string'],
+                ],
+            ],
+            'UiKitDemoStagesResponse' => [
+                'type' => 'object',
+                'required' => ['data'],
+                'properties' => [
+                    'data' => [
+                        'type' => 'array',
+                        'items' => ['$ref' => '#/components/schemas/UiKitDemoStage'],
                     ],
                 ],
             ],
