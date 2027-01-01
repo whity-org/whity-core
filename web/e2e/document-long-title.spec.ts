@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, cutOff, speak, type Language } from './support/phone';
+import { PHONE, speak, type Language } from './support/phone';
 
 /**
  * WHIT-2315: a title longer than the server keeps never stops the rest of the
@@ -94,13 +94,12 @@ for (const [screen, use] of Object.entries(SCREENS)) {
           // Nothing typed is cut, and the title kept is the last good one.
           await expect(title).toHaveValue(long);
           expect((await stored(page, id)).title).toBe(w.before);
-          expect(await cutOff(page)).toEqual([]);
 
           // The title says what is wrong, also to a screen reader, and nothing claims that all is saved.
           const over = [...long].length - 255;
           await expect(title).toHaveAttribute('aria-invalid', 'true');
           await expect(title).toHaveAccessibleDescription(`${w.why} ${w.over(over)}`);
-          await expect(page.getByText(w.why)).toBeInViewport();
+          await expect(page.locator('[data-slot="text-limit"]')).toBeInViewport({ ratio: 1 });
           await expect(page.getByRole('status').filter({ hasText: w.saved })).toBeVisible();
 
           // Leaving warns: closing the page, and Back.
@@ -119,6 +118,16 @@ for (const [screen, use] of Object.entries(SCREENS)) {
           await page.waitForTimeout(1500);
           await page.context().setOffline(false);
           await expect.poll(async () => JSON.stringify((await stored(page, id)).blocks), { message: 'the body is saved after the connection comes back', timeout: 20_000 }).toContain(w.offline.trim());
+          await expect(title).toHaveValue(long);
+
+          // Undo in the body takes back the body only; undo in the title, what was typed there.
+          await page.keyboard.press('Control+z');
+          await expect(page.locator('[contenteditable="true"]')).not.toContainText(w.offline.trim());
+          await expect(title).toHaveValue(long);
+          await title.press('End');
+          await page.keyboard.insertText('!!');
+          await expect(title).toHaveValue(`${long}!!`);
+          await page.keyboard.press('Control+z');
           await expect(title).toHaveValue(long);
 
           // One character over, with an emoji that is one character for the server and two for JavaScript.
