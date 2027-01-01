@@ -6,6 +6,7 @@ import type { components } from '@whity/api-client';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { formatMoney } from '@whity/ui/money/currency';
 import { Button } from '@whity/ui/button';
@@ -22,6 +23,7 @@ type CashPayment = components['schemas']['CashPayment'];
  */
 export function CashPayments({ addonPlanKeys }: { addonPlanKeys: string[] }) {
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const plans = addonPlanKeys.filter((key) => key.startsWith('plugin.'));
@@ -65,7 +67,7 @@ export function CashPayments({ addonPlanKeys }: { addonPlanKeys: string[] }) {
     });
     setSaving(false);
     if (error) {
-      addToast(error.error || t('billing.cash.error', 'The payment could not be recorded.'), 'error');
+      addToast(refusal(error, t('billing.cash.error', 'The payment could not be recorded.')), 'error');
       return;
     }
     addToast(t('billing.cash.recorded', 'Cash payment recorded.'), 'success');
@@ -78,7 +80,7 @@ export function CashPayments({ addonPlanKeys }: { addonPlanKeys: string[] }) {
   const voidPayment = async (id: number) => {
     const { error } = await api.POST('/api/v1/billing/cash-payments/{id}/void', { params: { path: { id } }, body: { reason } });
     if (error) {
-      addToast(error.error || t('billing.cash.voidError', 'It could not be voided.'), 'error');
+      addToast(refusal(error, t('billing.cash.voidError', 'It could not be voided.')), 'error');
       return;
     }
     setVoiding(null);

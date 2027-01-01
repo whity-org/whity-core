@@ -48,7 +48,7 @@ final class ChatBlocks
         if ($type === 'poll') {
             $question = trim(mb_substr((string) ($block['question'] ?? ''), 0, 300));
             if ($question === '') {
-                throw new ChatException('Write the poll\'s question.');
+                throw new ChatException('Write the poll\'s question.', reason: 'poll_question');
             }
             $options = [];
             foreach (is_array($block['options'] ?? null) ? $block['options'] : [] as $o) {
@@ -58,7 +58,7 @@ final class ChatBlocks
                 }
             }
             if (count($options) < 2 || count($options) > self::MAX_OPTIONS) {
-                throw new ChatException('A poll has between 2 and ' . self::MAX_OPTIONS . ' different answers.');
+                throw new ChatException('A poll has between 2 and ' . self::MAX_OPTIONS . ' different answers.', reason: 'poll_answers', values: ['max' => self::MAX_OPTIONS]);
             }
             $closes = null;
             if (isset($block['closes_at']) && is_string($block['closes_at']) && ($ts = strtotime($block['closes_at'])) !== false) {
@@ -71,7 +71,7 @@ final class ChatBlocks
             $kind = $block['record'] ?? null;
             $id = is_numeric($block['id'] ?? null) ? (int) $block['id'] : 0;
             if (!in_array($kind, ['booking', 'document'], true) || $id <= 0 || !$this->maySee($tenantId, $posterProfileId, $kind, $id)) {
-                throw new ChatException('That record is not in this workspace.');
+                throw new ChatException('That record is not in this workspace.', reason: 'record_gone');
             }
 
             return ['type' => 'record', 'record' => $kind, 'id' => $id];
@@ -158,16 +158,16 @@ final class ChatBlocks
     public function vote(int $tenantId, int $messageId, int $profileId, array $block, array $choices): void
     {
         if (($block['type'] ?? null) !== 'poll') {
-            throw new ChatException('That message is not a poll.');
+            throw new ChatException('That message is not a poll.', reason: 'not_a_poll');
         }
         $closes = $block['closes_at'] ?? null;
         if (is_string($closes) && strtotime($closes) <= time()) {
-            throw new ChatException('This poll has closed.');
+            throw new ChatException('This poll has closed.', reason: 'poll_closed');
         }
         $count = count(is_array($block['options'] ?? null) ? $block['options'] : []);
         $choices = array_values(array_unique(array_filter($choices, static fn (int $i): bool => $i >= 0 && $i < $count)));
         if (($block['multiple'] ?? false) !== true && count($choices) > 1) {
-            throw new ChatException('This poll takes one answer.');
+            throw new ChatException('This poll takes one answer.', reason: 'poll_one');
         }
         $this->db->prepare('DELETE FROM chat_poll_votes WHERE tenant_id = :tid AND message_id = :mid AND profile_id = :pid')
             ->execute([':tid' => $tenantId, ':mid' => $messageId, ':pid' => $profileId]);

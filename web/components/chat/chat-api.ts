@@ -34,18 +34,25 @@ export class ChatError extends Error {
     message: string,
     readonly status: number,
     /** Why, as the server names it, and what the words for it need. */
-    readonly why: { code?: string; max?: number } = {}
+    readonly why: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
   }
 }
 
+/** A refusal another client already read: the server's sentence, and why. */
+export function chatRefused(status: number, answer: unknown): ChatError {
+  const body = (answer ?? {}) as { error?: unknown; details?: Record<string, unknown> };
+
+  return new ChatError(status < 500 && typeof body.error === 'string' ? body.error : '', status, body.details);
+}
+
 async function whole<T>(api: ApiClient, path: string, init?: RequestInit): Promise<T> {
   const response = await api(path, init);
-  const body = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  const body = (await response.json().catch(() => null)) as (T & { error?: string; details?: Record<string, unknown> }) | null;
   if (!response.ok) {
     const plain = response.status >= 400 && response.status < 500 && body?.error ? body.error : '';
-    throw new ChatError(plain, response.status);
+    throw new ChatError(plain, response.status, body?.details);
   }
   return body as T;
 }
@@ -105,7 +112,7 @@ export function chatApi(api: ApiClient) {
     followThread: (messageId: number, following: boolean) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/follow`, json('PUT', { following })),
     readThread: (messageId: number, upTo: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/thread-read`, json('POST', { message_id: upTo })),
     markUnread: (messageId: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/unread`, { method: 'POST' }),
-    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[]; following?: boolean }>(api, `/api/v1/chat/messages/${messageId}/thread`),
+    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[]; following?: boolean; read_to?: number | null }>(api, `/api/v1/chat/messages/${messageId}/thread`),
     search: (id: number, q: string, from: number | null) =>
       call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/search?q=${encodeURIComponent(q)}${from ? `&from=${from}` : ''}`),
     // Start a customer chat by email (UC.1); the reply comes back to Chat.
@@ -262,23 +269,18 @@ export function uploadToChat(
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };
     xhr.onload = () => {
-      let body: { data?: ChatAttachment; error?: string } | null = null;
+      let body: { data?: ChatAttachment; error?: string; details?: Record<string, unknown> } | null = null;
       try {
-        body = JSON.parse(xhr.responseText) as { data?: ChatAttachment; error?: string };
+        body = JSON.parse(xhr.responseText) as { data?: ChatAttachment; error?: string; details?: Record<string, unknown> };
       } catch {
         body = null;
       }
       if (xhr.status >= 200 && xhr.status < 300 && body?.data) resolve(body.data);
-      else reject(new ChatError(xhr.status >= 400 && xhr.status < 500 && body?.error ? body.error : '', xhr.status));
+      else reject(new ChatError(xhr.status >= 400 && xhr.status < 500 && body?.error ? body.error : '', xhr.status, body?.details));
     };
     xhr.onerror = () => reject(new ChatError('', 0));
     const form = new FormData();
     form.append('file', file, name);
     xhr.send(form);
   });
-}
-
-/** The words to show for a failed call: the server's own sentence, or the generic one. */
-export function chatErrorText(e: unknown, generic: string): string {
-  return e instanceof Error && e.message !== '' ? e.message : generic;
 }

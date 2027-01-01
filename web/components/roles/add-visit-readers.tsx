@@ -24,6 +24,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -52,6 +53,7 @@ interface PersonRow {
 
 export function AddVisitReaders({ roleId, onAdded }: { roleId: number; onAdded: () => void }) {
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const { addToast } = useToast();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<number[]>([]);
@@ -85,6 +87,8 @@ export function AddVisitReaders({ roleId, onAdded }: { roleId: number; onAdded: 
   }, [open]);
 
   const why = (error: unknown): string => {
+    const check = checkProblem(error);
+    if (check !== null) return check;
     const details = (error as { details?: { code?: string; reason?: string } } | null)?.details;
     switch (details?.code ?? details?.reason) {
       case 'not_staff':

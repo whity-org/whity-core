@@ -123,8 +123,10 @@ export function BrandingProvider({
     for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
     return () => Object.keys(attributes).forEach((name) => root.removeAttribute(name));
   }, [setOuterSkin, shown]);
-  // This provider's own skin gives way to the page's, with its colours and fonts.
-  const covered = Boolean(skin) && pageSkin !== undefined;
+  // The app's own look gives way to the page's whole: a theme leaves out what
+  // it doesn't change, so an outer one would fill those gaps with its own
+  // fonts, corners and colours (WHIT-2312).
+  const covered = pageSkin !== undefined;
   // Only the latest refresh may land: a slow answer for the previous tenant
   // must not overwrite the current one's.
   const latest = useRef(0);
@@ -168,6 +170,8 @@ export interface WorkspaceBrand {
   logo_square_url: string | null;
   /** The token sets derived from the main colour (TenantTheme), or null for the default. */
   theme?: unknown;
+  /** WHIT-2312: what the reader's Higher contrast changes (TH.12). Absent: nothing. */
+  theme_high?: unknown;
   /** False when the workspace's plan removes "Built on Whity" (WHIT-932). Absent: the host's. */
   built_on_whity?: boolean;
   /** WHIT-1837: which Arabic month names the workspace's country uses. Absent: the host's. */
@@ -179,8 +183,8 @@ export interface WorkspaceBrand {
 /**
  * Shows `children` in a workspace's own brand (WHIT-1014): the same branding
  * context and theme `<style>` as the app-wide BrandingProvider, nested, so
- * TenantLogo and every `primary` token below read the workspace's. Its style
- * comes after the app's in the document, so it wins in both modes; the label
+ * TenantLogo and every `primary` token below read the workspace's. The app's
+ * own style is taken out while it shows, so the two never mix; the label
  * colours on the brand colour are the server's (TenantTheme, 4.5:1). Without
  * a brand, the app's branding stays as it is.
  */
@@ -202,7 +206,7 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
     // The workspace's own plan decides the credit, not the host it is seen on.
     builtOnWhity: typeof brand.built_on_whity === 'boolean' ? brand.built_on_whity : outer.builtOnWhity,
   };
-  const themeCss = skinStyleCss(skin) + brandThemeCss(brand.theme);
+  const themeCss = skinStyleCss(skin) + brandThemeCss(brand.theme, brand.theme_high);
   // Keyed: BrandingProvider takes `initial` once, so a different brand starts afresh.
   return (
     <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${branding.builtOnWhity}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>

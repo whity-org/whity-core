@@ -90,7 +90,9 @@ final class PlansApiHandlerRealEngineTest extends TestCase
     public function testCreateRejectsDuplicateAndMalformedKey(): void
     {
         $this->op('create', [], ['plan_key' => 'pro', 'name' => 'Pro']);
-        self::assertSame(422, $this->op('create', [], ['plan_key' => 'pro', 'name' => 'Dup'])->getStatusCode());
+        $twice = $this->op('create', [], ['plan_key' => 'pro', 'name' => 'Dup']);
+        self::assertSame(422, $twice->getStatusCode());
+        self::assertSame(['plan_key' => "A plan with key 'pro' already exists", 'reason' => 'key_taken'], json_decode($twice->getBody(), true)['details'], 'The sentence first, then the code');
         self::assertSame(422, $this->op('create', [], ['plan_key' => 'Bad Key!', 'name' => 'X'])->getStatusCode());
     }
 

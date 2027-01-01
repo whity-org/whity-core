@@ -85,7 +85,7 @@ final class CoreImportKinds
                 'title' => ['en' => 'Import contacts', 'ar' => 'استيراد جهات الاتصال'],
                 'create' => ['en' => 'New contacts', 'ar' => 'جهات اتصال جديدة'],
                 'update' => ['en' => 'Updated', 'ar' => 'محدّثة'],
-                'run' => ['en' => 'Import {count} contacts', 'ar' => 'استيراد {count} جهة اتصال'],
+                'run' => ['en' => 'Import {count} contacts', 'ar' => 'استيراد جهات الاتصال ({count})'],
             ],
         );
     }
@@ -122,7 +122,7 @@ final class CoreImportKinds
                 'title' => ['en' => 'Import items', 'ar' => 'استيراد الأصناف'],
                 'create' => ['en' => 'New items', 'ar' => 'أصناف جديدة'],
                 'update' => ['en' => 'Updated', 'ar' => 'محدّثة'],
-                'run' => ['en' => 'Import {count} items', 'ar' => 'استيراد {count} صنف'],
+                'run' => ['en' => 'Import {count} items', 'ar' => 'استيراد الأصناف ({count})'],
             ],
             targetHints: [
                 'group' => ['en' => 'Rows with the same group are variants of one item.', 'ar' => 'الصفوف ذات المجموعة نفسها أنواع لصنف واحد.'],
@@ -174,7 +174,7 @@ final class CoreImportKinds
                 'title' => ['en' => 'Import opening stock', 'ar' => 'استيراد الرصيد الافتتاحي'],
                 'create' => ['en' => 'Stock to add', 'ar' => 'رصيد سيُضاف'],
                 'update' => ['en' => 'Updated', 'ar' => 'محدّثة'],
-                'run' => ['en' => 'Import {count} rows of stock', 'ar' => 'استيراد {count} صف من الرصيد'],
+                'run' => ['en' => 'Import {count} rows of stock', 'ar' => 'استيراد صفوف الرصيد ({count})'],
             ],
         );
     }
@@ -223,7 +223,7 @@ final class CoreImportKinds
                 'title' => ['en' => 'Import supplier prices', 'ar' => 'استيراد أسعار الموردين'],
                 'create' => ['en' => 'New prices', 'ar' => 'أسعار جديدة'],
                 'update' => ['en' => 'Updated', 'ar' => 'محدّثة'],
-                'run' => ['en' => 'Import {count} prices', 'ar' => 'استيراد {count} سعر'],
+                'run' => ['en' => 'Import {count} prices', 'ar' => 'استيراد الأسعار ({count})'],
             ],
         );
     }
@@ -294,7 +294,7 @@ final class CoreImportKinds
                 'title' => ['en' => 'Import proposal options', 'ar' => 'استيراد بنود عروض المشاريع'],
                 'create' => ['en' => 'New options', 'ar' => 'بنود جديدة'],
                 'update' => ['en' => 'Changed drafts', 'ar' => 'مسودات معدّلة'],
-                'run' => ['en' => 'Import {count} options', 'ar' => 'استيراد {count} بند'],
+                'run' => ['en' => 'Import {count} options', 'ar' => 'استيراد البنود ({count})'],
             ],
             targetHints: [
                 'key' => ['en' => 'A short name that never changes, such as android. A row with a key you have changes that option’s draft.', 'ar' => 'اسم قصير لا يتغير، مثل android. الصف الذي رمزه موجود يعدّل مسودة ذلك البند.'],

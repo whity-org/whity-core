@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { Button } from '@whity/ui/button';
 import { ConfirmAction } from '@whity/ui/confirm-action';
@@ -33,6 +34,7 @@ interface StoreConnectionCardProps {
  */
 export function StoreConnectionCard({ storeUrl, connection, canManage, onChanged }: StoreConnectionCardProps) {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const { addToast } = useToast();
   const { date } = useDateDisplay();
   const [busy, setBusy] = useState(false);
@@ -45,7 +47,7 @@ export function StoreConnectionCard({ storeUrl, connection, canManage, onChanged
     try {
       const { data, error } = await api.POST('/api/v1/plugins/store/connect', { body: { store_url: storeUrl } });
       if (error || !data) {
-        addToast(error?.error || t('pluginStore.connect.error', 'Could not start connecting to the store.'), 'error');
+        addToast(refusal(error, t('pluginStore.connect.error', 'Could not start connecting to the store.')), 'error');
         return;
       }
       window.location.assign(data.data.authorize_url);
@@ -57,7 +59,7 @@ export function StoreConnectionCard({ storeUrl, connection, canManage, onChanged
   const disconnect = async () => {
     const { error } = await api.DELETE('/api/v1/plugins/store/connection');
     if (error) {
-      addToast(error.error || t('pluginStore.connect.disconnectError', 'Could not disconnect from the store.'), 'error');
+      addToast(refusal(error, t('pluginStore.connect.disconnectError', 'Could not disconnect from the store.')), 'error');
       return;
     }
     addToast(t('pluginStore.connect.disconnected', 'Disconnected from {host}.', { host }), 'success');

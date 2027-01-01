@@ -49,11 +49,11 @@ final class ContactService
     {
         $fields = $this->validate($tenantId, $input, null);
         if (!array_key_exists('name', $fields) || $fields['name'] === '') {
-            throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
+            throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name', 'code' => 'contact_no_name']);
         }
         $fields += ['is_customer' => true, 'is_supplier' => false];
         if (!$fields['is_customer'] && !$fields['is_supplier']) {
-            throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
+            throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer', 'code' => 'contact_no_kind']);
         }
         if (($fields['profile_id'] ?? null) !== null && $fields['profile_id'] === $actor && !ContactLinks::mayReadAll($hasPermission)) {
             throw ContactLinks::refusal('You can’t link a contact to yourself.', $hasPermission, 'profile_id');
@@ -94,7 +94,7 @@ final class ContactService
         $row = $this->contacts->find($tenantId, $id) ?? throw ContactRejectedException::notFound('Contact');
         $fields = $this->validate($tenantId, $input, $row);
         if (array_key_exists('name', $fields) && $fields['name'] === '') {
-            throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name']);
+            throw new ContactRejectedException('A contact needs a name', 422, ['field' => 'name', 'code' => 'contact_no_name']);
         }
         $was = $row['profile_id'] === null ? null : (int) $row['profile_id'];
         $mayReadAll = ContactLinks::mayReadAll($hasPermission);
@@ -111,7 +111,7 @@ final class ContactService
         // A waiting address is confirmed by somebody else, whoever typed it.
         if ($row['link_waits_since'] !== null && $actor !== null && ($confirms || ($asked === $actor && $asked !== $was))
             && ($asked === $actor || $this->contacts->profileHasEmail($actor, (string) ($fields['email'] ?? $row['email'])))) {
-            throw new ContactRejectedException('This address is your own, so a colleague has to confirm it.', 422, ['field' => $confirms ? 'link_confirmed' : 'profile_id']);
+            throw new ContactRejectedException('This address is your own, so a colleague has to confirm it.', 422, ['field' => $confirms ? 'link_confirmed' : 'profile_id', 'code' => 'contact_own_address']);
         }
         if ($confirms) {
             if (!$mayReadAll) {
@@ -122,7 +122,7 @@ final class ContactService
         $customer = DbBool::of($fields['is_customer'] ?? $row['is_customer']);
         $supplier = DbBool::of($fields['is_supplier'] ?? $row['is_supplier']);
         if (!$customer && !$supplier) {
-            throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer']);
+            throw new ContactRejectedException('A contact is a customer, a supplier, or both', 422, ['field' => 'is_customer', 'code' => 'contact_no_kind']);
         }
         $this->contacts->transaction(function () use ($tenantId, $id, $fields, $input, $hasPermission, $mayReadAll): int {
             $this->contacts->update($tenantId, $id, $fields, $mayReadAll);
@@ -238,12 +238,12 @@ final class ContactService
             }
             $value = trim((string) $value);
             if (mb_strlen($value) > $max) {
-                throw new ContactRejectedException($field . ' is too long; the limit is ' . $max . ' characters', 422, ['field' => $field]);
+                throw new ContactRejectedException($field . ' is too long; the limit is ' . $max . ' characters', 422, ['field' => $field, 'code' => 'contact_long', 'max' => $max]);
             }
             $fields[$field] = $value;
         }
         if (isset($fields['email']) && $fields['email'] !== '' && filter_var($fields['email'], FILTER_VALIDATE_EMAIL) === false) {
-            throw new ContactRejectedException('That email address doesn\'t look right', 422, ['field' => 'email']);
+            throw new ContactRejectedException('That email address doesn\'t look right', 422, ['field' => 'email', 'code' => 'contact_email_wrong']);
         }
         foreach (['mobile', 'phone'] as $field) {
             if (!isset($fields[$field])) {
@@ -251,7 +251,7 @@ final class ContactService
             }
             $tidy = PhoneNumber::tidy($fields[$field], $countryCode);
             if ($tidy === null) {
-                throw new ContactRejectedException('That ' . $field . ' number doesn\'t look right', 422, ['field' => $field]);
+                throw new ContactRejectedException('That ' . $field . ' number doesn\'t look right', 422, ['field' => $field, 'code' => 'contact_number_wrong']);
             }
             $fields[$field] = $tidy['value'];
         }
@@ -268,7 +268,7 @@ final class ContactService
             if ($profileId === null) {
                 $fields['profile_id'] = null;
             } elseif (!is_int($profileId) || $profileId <= 0 || !$this->contacts->isMemberProfile($tenantId, $profileId)) {
-                throw new ContactRejectedException('That person is not in this workspace', 422, ['field' => 'profile_id']);
+                throw new ContactRejectedException('That person is not in this workspace', 422, ['field' => 'profile_id', 'code' => 'contact_person_gone']);
             } else {
                 $fields['profile_id'] = $profileId;
             }
@@ -285,7 +285,7 @@ final class ContactService
             if ($current !== null && $current['kind'] === 'company' && $input['kind'] === 'person') {
                 $people = $this->contacts->countPeopleAt($tenantId, (int) $current['id']);
                 if ($people > 0) {
-                    throw new ContactRejectedException("{$people} people work at this company. Move them first.", 409, ['field' => 'kind']);
+                    throw new ContactRejectedException("{$people} people work at this company. Move them first.", 409, ['field' => 'kind', 'code' => 'contact_has_people', 'people' => $people]);
                 }
             }
         }
@@ -296,7 +296,7 @@ final class ContactService
             } else {
                 $company = is_int($companyId) && $companyId > 0 ? $this->contacts->find($tenantId, $companyId) : null;
                 if ($company === null || $company['kind'] !== 'company' || ($current !== null && (int) $current['id'] === $companyId)) {
-                    throw new ContactRejectedException('Choose a company in this workspace', 422, ['field' => 'company_id']);
+                    throw new ContactRejectedException('Choose a company in this workspace', 422, ['field' => 'company_id', 'code' => 'contact_company_gone']);
                 }
                 $fields['company_id'] = $companyId;
             }
@@ -306,7 +306,7 @@ final class ContactService
             if ($owner === null) {
                 $fields['owner_profile_id'] = null;
             } elseif (!is_int($owner) || $owner <= 0 || !$this->contacts->isMemberProfile($tenantId, $owner)) {
-                throw new ContactRejectedException('That person is not in this workspace', 422, ['field' => 'owner_profile_id']);
+                throw new ContactRejectedException('That person is not in this workspace', 422, ['field' => 'owner_profile_id', 'code' => 'contact_person_gone']);
             } else {
                 $fields['owner_profile_id'] = $owner;
             }
@@ -324,7 +324,7 @@ final class ContactService
             throw new ContactRejectedException('tags must be a list of names', 422, ['field' => 'tags']);
         }
         if (count($tags) > self::MAX_TAGS) {
-            throw new ContactRejectedException('A contact can have at most ' . self::MAX_TAGS . ' tags', 422, ['field' => 'tags']);
+            throw new ContactRejectedException('A contact can have at most ' . self::MAX_TAGS . ' tags', 422, ['field' => 'tags', 'code' => 'contact_tags_many', 'max' => self::MAX_TAGS]);
         }
         $names = [];
         foreach ($tags as $tag) {

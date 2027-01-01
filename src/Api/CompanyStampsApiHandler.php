@@ -60,7 +60,7 @@ final class CompanyStampsApiHandler
         }
         $stamp = $this->stamps->find($tenantId, (int) ($params['id'] ?? 0));
 
-        return $stamp === null ? Response::error('Stamp not found', 404) : Response::json(['data' => $stamp]);
+        return $stamp === null ? Response::error('Stamp not found', 404, ['code' => 'stamp_gone']) : Response::json(['data' => $stamp]);
     }
 
     public function create(Request $request): Response
@@ -74,15 +74,15 @@ final class CompanyStampsApiHandler
         $name = self::text($body['name'] ?? null, 200);
         $legalName = self::text($body['legal_name'] ?? null, 300);
         if ($name === null) {
-            return Response::error('Give the stamp a name of 200 characters or fewer.', 422, ['field' => 'name']);
+            return Response::error('Give the stamp a name of 200 characters or fewer.', 422, ['field' => 'name', 'code' => 'stamp_name']);
         }
         if ($legalName === null) {
-            return Response::error('Give the legal name the stamp stands for, in 300 characters or fewer.', 422, ['field' => 'legal_name']);
+            return Response::error('Give the legal name the stamp stands for, in 300 characters or fewer.', 422, ['field' => 'legal_name', 'code' => 'stamp_legal_name']);
         }
         try {
             $image = StampImage::normalise($body['image'] ?? null);
         } catch (StampImageRejectedException $e) {
-            return Response::error($e->clientMessage, 422, ['field' => 'image']);
+            return Response::error($e->clientMessage, 422, ['field' => 'image', 'code' => $e->why]);
         }
         $holders = $this->holders($tenantId, $body['holders'] ?? ['people' => [], 'roles' => []]);
         if ($holders instanceof Response) {
@@ -104,7 +104,7 @@ final class CompanyStampsApiHandler
         }
         $id = (int) ($params['id'] ?? 0);
         if ($this->stamps->find($tenantId, $id) === null) {
-            return Response::error('Stamp not found', 404);
+            return Response::error('Stamp not found', 404, ['code' => 'stamp_gone']);
         }
         $body = JsonBody::parsed($request);
 
@@ -112,14 +112,14 @@ final class CompanyStampsApiHandler
         if (array_key_exists('name', $body)) {
             $name = self::text($body['name'], 200);
             if ($name === null) {
-                return Response::error('Give the stamp a name of 200 characters or fewer.', 422, ['field' => 'name']);
+                return Response::error('Give the stamp a name of 200 characters or fewer.', 422, ['field' => 'name', 'code' => 'stamp_name']);
             }
             $changes['name'] = $name;
         }
         if (array_key_exists('legal_name', $body)) {
             $legalName = self::text($body['legal_name'], 300);
             if ($legalName === null) {
-                return Response::error('Give the legal name the stamp stands for, in 300 characters or fewer.', 422, ['field' => 'legal_name']);
+                return Response::error('Give the legal name the stamp stands for, in 300 characters or fewer.', 422, ['field' => 'legal_name', 'code' => 'stamp_legal_name']);
             }
             $changes['legal_name'] = $legalName;
         }
@@ -127,7 +127,7 @@ final class CompanyStampsApiHandler
             try {
                 $changes['image'] = StampImage::normalise($body['image']);
             } catch (StampImageRejectedException $e) {
-                return Response::error($e->clientMessage, 422, ['field' => 'image']);
+                return Response::error($e->clientMessage, 422, ['field' => 'image', 'code' => $e->why]);
             }
         }
         $this->stamps->update($tenantId, $id, $changes);
@@ -144,7 +144,7 @@ final class CompanyStampsApiHandler
         }
         $id = (int) ($params['id'] ?? 0);
         if ($this->stamps->find($tenantId, $id) === null) {
-            return Response::error('Stamp not found', 404);
+            return Response::error('Stamp not found', 404, ['code' => 'stamp_gone']);
         }
         $holders = $this->holders($tenantId, JsonBody::parsed($request));
         if ($holders instanceof Response) {
@@ -176,7 +176,7 @@ final class CompanyStampsApiHandler
         }
         $id = (int) ($params['id'] ?? 0);
         if ($this->stamps->find($tenantId, $id) === null) {
-            return Response::error('Stamp not found', 404);
+            return Response::error('Stamp not found', 404, ['code' => 'stamp_gone']);
         }
         $this->stamps->setArchived($tenantId, $id, $archived);
 
@@ -206,13 +206,13 @@ final class CompanyStampsApiHandler
         /** @var list<int> $people */
         /** @var list<int> $roles */
         if (count($people) + count($roles) > self::MAX_HOLDERS) {
-            return Response::error('A stamp can have at most 200 holders. Use a role instead.', 422, ['field' => 'holders']);
+            return Response::error('A stamp can have at most 200 holders. Use a role instead.', 422, ['field' => 'holders', 'code' => 'holders_many', 'max' => self::MAX_HOLDERS]);
         }
         if (!$this->stamps->allMembers($tenantId, $people)) {
-            return Response::error('Choose holders who are in this workspace.', 422, ['field' => 'holders']);
+            return Response::error('Choose holders who are in this workspace.', 422, ['field' => 'holders', 'code' => 'holder_gone']);
         }
         if (!$this->stamps->allRoles($tenantId, $roles)) {
-            return Response::error('Choose roles this workspace has.', 422, ['field' => 'holders']);
+            return Response::error('Choose roles this workspace has.', 422, ['field' => 'holders', 'code' => 'role_gone']);
         }
 
         return [array_values(array_unique($people)), array_values(array_unique($roles))];

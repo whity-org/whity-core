@@ -187,6 +187,7 @@ final class StoppedJobWords
         'core.plugins.purge_removed' => ['Deletion of a removed app’s data', 'حذف بيانات تطبيق أُزيل', self::DELETED],
         'core.plugins.refresh_store_marks' => ['Refresh of the app store', 'تحديث متجر التطبيقات', self::NOTHING],
         'core.printing.sweep' => ['Clean-up of prints that ran out of time', 'تنظيف ما انتهى وقته من الطباعة', self::NOTHING],
+        'core.problem_reports.clean_up' => ['Deletion of old problem reports', 'حذف بلاغات المشاكل القديمة', self::DELETED],
         'core.proposals.monthly' => ['Monthly look at proposal prices', 'المراجعة الشهرية لأسعار العروض', self::WHOLE],
         'core.proposals.projects' => ['Projects from accepted proposals', 'مشاريع العروض المقبولة', self::MADE],
         'core.routes.finalise' => ['Final document of an approval', 'المستند النهائي لموافقة', self::WHOLE],

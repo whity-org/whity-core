@@ -12,7 +12,8 @@ namespace Whity\Core\Billing\Cash;
  */
 final class CashPaymentRejected extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $clientMessage)
+    /** @param array{code?: string, max?: int, currency?: string} $details the fixed code a screen words it by, and what its words need (#3480) */
+    public function __construct(public readonly string $clientMessage, public readonly array $details = [])
     {
         parent::__construct($clientMessage);
     }

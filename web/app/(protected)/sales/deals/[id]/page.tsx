@@ -32,7 +32,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { DEALS_READ, DEALS_WRITE, crmApi, crmErrorText, type CrmDeal, type CrmPipeline } from '@/lib/crm/api';
+import { DEALS_READ, DEALS_WRITE, crmApi, type CrmDeal, type CrmPipeline } from '@/lib/crm/api';
 import { PROPOSALS_READ } from '@/lib/proposals/api';
 import { SALES_ORDERS_READ } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -43,6 +43,7 @@ import { Money } from '@whity/ui/money/money';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useCrmErrorText } from '@/components/crm/use-crm-refusal';
 
 type Tab = 'activity' | 'details' | 'proposals' | 'quotes' | 'orders' | 'invoices';
 type Open = 'edit' | 'win' | 'lose' | null;
@@ -77,6 +78,7 @@ export default function DealPage({ params }: { params: Promise<{ id: string }> }
 
 function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; pipelines: CrmPipeline[]; canWrite: boolean; onChanged: () => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const router = useRouter();
   const toast = useToast();
   const dates = useDateDisplay();

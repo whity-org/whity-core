@@ -141,10 +141,11 @@ final class RenderReadiness
         ?RenderContract $contract = null,
         int $needed = RenderContract::CURRENT,
     ): self {
+        $atLeast = min($needed, RenderContract::ORDINARY);
         $reported = $renderVersion ?? 'an unknown version';
         $why = match (true) {
             $contract?->current === null => 'It does not say which render contracts it serves, so only the same version is accepted.',
-            $contract->current < $needed => 'It is too old: it serves render contract ' . $contract->describe() . ' and this app needs ' . $needed . '.',
+            $contract->current < $atLeast => 'It is too old: it serves render contract ' . $contract->describe() . ' and this app needs ' . $atLeast . '.',
             default => 'It is too new: it serves render contract ' . $contract->describe() . ' and this app still prints by ' . $needed . '.',
         };
 

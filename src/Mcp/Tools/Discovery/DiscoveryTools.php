@@ -249,6 +249,18 @@ final class DiscoveryTools
     }
 
     /**
+     * The tool a call of that name reaches, as it is listed, or null when there is none.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function toolNamed(string $name): ?array
+    {
+        $name = in_array($name, [self::LEGACY_SEARCH, self::LEGACY_DESCRIBE], true) ? self::SEARCH : $name;
+
+        return $this->ownTools()[$name] ?? $this->toolsCall->toolNamed($name);
+    }
+
+    /**
      * The own tools a search is about: every word is in the name or the title, and
      * not only an action word ("list" is no search for call_operation_for_list).
      * Searching and calling themselves are left out: whoever searches has them.
@@ -887,7 +899,7 @@ final class DiscoveryTools
         $this->proposals->expireDue($principal->tenantId);
         $proposal = $this->proposals->find($id, $principal->tenantId);
         if ($proposal === null || !self::isTheirs($proposal, $principal)) {
-            return self::error('No proposal of yours has that id.');
+            return self::error('No proposal of yours has that id' . ($principal->allWorkspaces ? ' in this workspace. If you asked in another, name it with "workspace".' : '.'));
         }
 
         [$diff, $kept] = ProposalList::forAgent(SecretFields::coverRows($proposal['diff'], $proposal['secret_fields']));
@@ -895,6 +907,7 @@ final class DiscoveryTools
 
         return self::result(['proposal' => [
             'id'          => $proposal['id'],
+            'workspace'   => $proposal['workspace'],
             'status'      => $proposal['status'],
             'tool'        => $proposal['tool'],
             'summary'     => $proposal['summary'],
@@ -951,6 +964,7 @@ final class DiscoveryTools
         return [
             'waiting' => array_map(static fn (array $proposal): array => [
                 'id'        => $proposal['id'],
+                'workspace' => $proposal['workspace'],
                 'status'    => $proposal['status'],
                 'tool'      => $proposal['tool'],
                 'summary'   => $proposal['summary'],

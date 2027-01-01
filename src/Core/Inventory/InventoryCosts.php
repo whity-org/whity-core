@@ -20,6 +20,9 @@ namespace Whity\Core\Inventory;
  *   the last of it takes all the value, so nothing is left over.
  * - A REVERSAL is worth exactly what the move it undoes was worth.
  * - Between real places: worth the average, and the variant doesn't change.
+ * - A TRANSFER IN TWO STEPS takes its value along: what arrives, or is lost on
+ *   the way, is worth what was sent, whatever the average is by then. While it
+ *   is on its way it is not in `inv_costs`, but {@see self::stockValue()} counts it.
  *
  * A variant's cost starts the first time a batch touches it (or when stock is
  * valued for the books): its stock then, times its purchase price when that
@@ -45,7 +48,9 @@ final class InventoryCosts
      * Runs inside the ledger's transaction, before the moves are written.
      *
      * @param list<array<string, mixed>> $lines each `variant_id`, `from_location_id`, `to_location_id`, `steps`,
-     *     `unit_cost_minor`, `currency`, optional `value_minor` (a reversal's)
+     *     `unit_cost_minor`, `currency`, optional `value_minor` (a reversal's, or what a transfer took along),
+     *     or `value_of_line_before` true when the same stock comes back in, so its cost stays what it was,
+     *     or `cost_minor` (the whole line's, when the cost of one is rounded)
      * @param array<int, true> $virtual the workspace's virtual places
      * @return list<?int> per line
      */
@@ -67,6 +72,9 @@ final class InventoryCosts
             $toReal = !isset($virtual[(int) $line['to_location_id']]);
             $row = &$rows[$variantId];
             $given = array_key_exists('value_minor', $line) ? $line['value_minor'] : false;
+            if (($line['value_of_line_before'] ?? false) === true) {
+                $given = $out[count($out) - 1] ?? null;
+            }
             if (!$fromReal && $toReal) {
                 $value = $given !== false ? (is_int($given) ? $given : null) : $this->incoming($tenantId, $line, $steps, $row, $base);
                 // Empty (or short) stock takes the new value as it is; known
@@ -88,7 +96,8 @@ final class InventoryCosts
             } elseif ($fromReal) {
                 $value = $given !== false ? (is_int($given) ? $given : null) : self::average($row, $steps);
             } else {
-                $value = null;
+                // Lost on the way (or that undone): worth what was sent.
+                $value = is_int($given) ? $given : null;
             }
             unset($row);
             $out[] = $value;
@@ -105,7 +114,8 @@ final class InventoryCosts
     }
 
     /**
-     * The stock's value now: every variant with stock, its quantity and value.
+     * The stock's value now: every variant with stock, its quantity and value,
+     * and what is on its way between two places.
      * Variants not yet costed are costed first.
      *
      * @return array{currency: string, value_minor: int, unknown: list<int>}
@@ -135,7 +145,18 @@ final class InventoryCosts
             }
         }
 
-        return ['currency' => $base, 'value_minor' => $value, 'unknown' => $unknown];
+        return ['currency' => $base, 'value_minor' => $value + $this->onTheWay($tenantId), 'unknown' => $unknown];
+    }
+
+    /** What transfers sent and not yet received are worth. */
+    private function onTheWay(int $tenantId): int
+    {
+        return (int) ($this->db->one(
+            "SELECT COALESCE(SUM(m.value_minor), 0) AS value
+               FROM inv_operations o JOIN inv_moves m ON m.tenant_id = o.tenant_id AND m.batch_key = o.sent_batch_key
+              WHERE o.tenant_id = :tenant_id AND o.kind = 'transfer' AND o.status IN ('in_transit', 'waiting_approval')",
+            [':tenant_id' => $tenantId]
+        )['value'] ?? 0);
     }
 
     /**
@@ -204,6 +225,9 @@ final class InventoryCosts
     {
         $unit = $line['unit_cost_minor'] ?? null;
         $currency = is_string($line['currency'] ?? null) && $line['currency'] !== '' ? strtoupper($line['currency']) : $base;
+        if (is_int($line['cost_minor'] ?? null) && $currency === $base) {
+            return $line['cost_minor'];
+        }
         if (is_int($unit) && $currency === $base) {
             // The cost is of one base unit (a kilogram); the quantity is in its steps (grams).
             return self::divRound($unit * $steps, $this->scale($tenantId, (int) $line['variant_id']));

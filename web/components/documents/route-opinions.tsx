@@ -31,6 +31,7 @@ import { useToast } from '@/lib/toast-context';
 import type { OpinionsBeforeSending } from './route-where';
 import { RouteNewsFor, useChangedSince } from './route-where';
 import type { DocumentRoute, RouteRecipient } from './routing-wire';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 type RouteOpinion = components['schemas']['RouteOpinion'];
 type RouteOpinions = components['schemas']['RouteOpinionsResponse']['data'];
@@ -60,12 +61,6 @@ export function useOverallWords(): Record<NonNullable<RouteOpinion['overall']>, 
     changes: t('opinions.overall.changes', 'It needs changes'),
     against: t('opinions.overall.against', 'It should not go ahead'),
   };
-}
-
-/** The server's own sentence for a refusal, or ours when it sent none. */
-function refusalText(error: unknown, fallback: string): string {
-  const said = (error as { error?: unknown } | null | undefined)?.error;
-  return typeof said === 'string' && said !== '' ? said : fallback;
 }
 
 /**
@@ -244,6 +239,7 @@ function historyWord(t: Translate, kind: RouteOpinion['history'][number]['kind']
 
 function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: () => Promise<void> }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const language = useLanguageCode();
   const { addToast } = useToast();
   const { date, dateTime } = useDateDisplay();
@@ -260,7 +256,7 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
     try {
       const { response, error } = await call();
       if (!response.ok) {
-        addToast(refusalText(error, t('opinions.failed', 'That could not be saved. Try again.')), 'error');
+        addToast(whyRefused(error, t('opinions.failed', 'That could not be saved. Try again.')), 'error');
         return;
       }
       setDraft(null);
@@ -408,6 +404,7 @@ function AskDialog({
   onAsked: () => Promise<void>;
 }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
   const [chosen, setChosen] = useState<number[]>([]);
   const [days, setDays] = useState(String(defaultDays));
@@ -436,7 +433,7 @@ function AskDialog({
         return;
       }
       if (!response.ok) {
-        setRefusal(refusalText(error, t('opinions.ask.failed', 'They could not be asked. Try again.')));
+        setRefusal(whyRefused(error, t('opinions.ask.failed', 'They could not be asked. Try again.')));
         return;
       }
       addToast(t('opinions.ask.done', 'Asked. You are told when an answer comes in.'), 'success');
@@ -534,6 +531,7 @@ export function MyOpinions({ opinions, onSent }: { opinions: MyOpinion[]; onSent
 
 function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => void }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
   const { date, dateTime } = useDateDisplay();
   const [text, setText] = useState('');
@@ -552,7 +550,7 @@ function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => 
         body: { text: text.trim() },
       });
       if (!response.ok) {
-        setRefusal(refusalText(error, t('opinions.mine.failed', 'Your opinion could not be sent. Try again.')));
+        setRefusal(whyRefused(error, t('opinions.mine.failed', 'Your opinion could not be sent. Try again.')));
         return;
       }
       addToast(t('opinions.mine.done', 'Your opinion was sent. Thank you.'), 'success');

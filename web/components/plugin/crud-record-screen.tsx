@@ -76,6 +76,7 @@ import {
 } from '@whity/features/record';
 import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
+import { useProvidedBy } from '@/hooks/use-provided-by';
 
 /**
  * i18n (domain `plugin`): only the CHROME this file authors is keyed. The
@@ -100,7 +101,8 @@ interface CrudRecordFields {
   /** The plugin's own display column, or null to fall back to the id. */
   titleField: string | null;
   /** The plugin that provides the feature — used for the subtitle. */
-  plugin: string;
+  /** Which plugin it comes from; absent for people who don't look after plugins. */
+  providedBy?: string;
 }
 
 /** The record's display name: its title column's value, else `#id`. */
@@ -121,13 +123,10 @@ function rowTitle(row: CrudRow, titleField: string | null): string {
  * A pure projection of the record and the dictionary, at module scope — no
  * capability check is in reach here, which is the point (#895).
  */
-const crudRecordFacts: RecordFactsFn<CrudRecordFields> = (fields, t) => ({
+const crudRecordFacts: RecordFactsFn<CrudRecordFields> = (fields) => ({
   title: rowTitle(fields.row, fields.titleField),
-  // The same sentence the feature's own header carries, so a record page and
-  // the screen it came from attribute the data to the same plugin in the same
-  // words.
-  subtitle:
-    fields.plugin === 'core' ? undefined : t('feature.providedBy', 'Provided by the {plugin} plugin.', { plugin: fields.plugin }),
+  // The same sentence the feature's own header carries, from the same hook.
+  subtitle: fields.providedBy,
 });
 
 /** How the record fetch ended. */
@@ -348,6 +347,7 @@ function CrudRecordBody({
   const { dir } = useDirection();
   const { addToast } = useToast();
   const form = useCrudForm(model.editFields, row);
+  const providedBy = useProvidedBy()(feature.plugin);
   const [conflict, setConflict] = useState<{ refused: RecordConflict; fields: ConflictField[] } | null>(null);
 
   const capabilities = effectiveCapabilities(model.capabilities, feature.capabilities);
@@ -427,7 +427,7 @@ function CrudRecordBody({
   return (
     <RecordPageShell
       testId="crud-record"
-      fields={{ row, titleField: feature.resource?.titleField ?? null, plugin: feature.plugin }}
+      fields={{ row, titleField: feature.resource?.titleField ?? null, providedBy }}
       facts={crudRecordFacts}
       t={t}
       access={access}

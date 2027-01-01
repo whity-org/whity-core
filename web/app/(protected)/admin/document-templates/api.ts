@@ -14,11 +14,8 @@ export class ForbiddenError extends Error {
   }
 }
 
-/** The server's own message from an error body, or the fallback. */
-function errorOf(error: unknown, fallback: string): string {
-  const parsed = (error ?? null) as { error?: unknown } | null;
-  return typeof parsed?.error === 'string' && parsed.error !== '' ? parsed.error : fallback;
-}
+/** What to show for a refused answer: the page words it in the reader's language. */
+export type Worded = (answer: unknown, status?: number) => string;
 
 function toNumberingRule(raw: unknown): DocumentNumberingRule | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -57,14 +54,14 @@ export function toTemplateRow(raw: Record<string, unknown>): TemplateRow {
 }
 
 /** Every editor template and label sheet the caller may see (server-filtered). */
-export async function listTemplates(fallback: string): Promise<TemplateRow[]> {
+export async function listTemplates(worded: Worded): Promise<TemplateRow[]> {
   const lists = await Promise.all(
     TEMPLATE_KINDS.map(async (kind) => {
       const { data, error, response } = await api.GET('/api/v1/document-sources', {
         params: { query: { kind } },
       });
       if (response.status === 403) throw new ForbiddenError();
-      if (!response.ok) throw new Error(errorOf(error, fallback));
+      if (!response.ok) throw new Error(worded(error, response.status));
       const body = data as unknown as { data?: Record<string, unknown>[] };
       return (body.data ?? []).map(toTemplateRow);
     })
@@ -73,9 +70,7 @@ export async function listTemplates(fallback: string): Promise<TemplateRow[]> {
 }
 
 /**
- * Change who can see a row. Returns null on success or the message to show:
- * a 403 carries the server's own sentence ("Sharing a document requires
- * documents:publish"), which says it better than any rewording here.
+ * Change who can see a row. Returns null on success or the message to show.
  */
 export async function patchTemplate(
   id: number,
@@ -86,22 +81,22 @@ export async function patchTemplate(
     numbering?: DocumentNumberingRule | null;
     public_name?: string | null;
   },
-  fallback: string
+  worded: Worded
 ): Promise<string | null> {
   const { error, response } = await api.PATCH('/api/v1/document-sources/{id}', {
     params: { path: { id } },
     // The spec has no null for `numbering`, which the server reads as "clear it".
     body: body as never,
   });
-  return response.ok ? null : errorOf(error, fallback);
+  return response.ok ? null : worded(error, response.status);
 }
 
 /** Delete a row. Returns null on success or the message to show. */
-export async function deleteTemplate(id: number, fallback: string): Promise<string | null> {
+export async function deleteTemplate(id: number, worded: Worded): Promise<string | null> {
   const { error, response } = await api.DELETE('/api/v1/document-sources/{id}', {
     params: { path: { id } },
   });
-  return response.ok ? null : errorOf(error, fallback);
+  return response.ok ? null : worded(error, response.status);
 }
 
 /**
@@ -109,15 +104,15 @@ export async function deleteTemplate(id: number, fallback: string): Promise<stri
  * original's audience was. Resolves to the new row's id, or rejects with the
  * message to show.
  */
-export async function copyTemplate(id: number, title: string, fallback: string): Promise<number> {
+export async function copyTemplate(id: number, title: string, worded: Worded): Promise<number> {
   const { data, error, response } = await api.POST('/api/v1/document-sources/{id}/copy', {
     params: { path: { id } },
     body: title.trim() === '' ? {} : { title: title.trim() },
   });
-  if (!response.ok) throw new Error(errorOf(error, fallback));
+  if (!response.ok) throw new Error(worded(error, response.status));
   const body = (data ?? null) as { data?: { id?: unknown } } | null;
   const newId = body?.data?.id;
-  if (typeof newId !== 'number') throw new Error(fallback);
+  if (typeof newId !== 'number') throw new Error(worded(null));
   return newId;
 }
 

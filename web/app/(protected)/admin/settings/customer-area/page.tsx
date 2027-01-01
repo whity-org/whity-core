@@ -33,6 +33,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { localizedText } from '@whity/ui/localized-text';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
+import { useSettingsRefusal } from '../use-settings-refusal';
 
 type Settings = components['schemas']['CustomerAreaSettings'];
 const TABS = ['bookings', 'bills', 'loyalty', 'messages'] as const;
@@ -43,6 +44,7 @@ type Draft = Pick<Settings, 'enabled' | 'welcome_en' | 'welcome_ar' | 'how_to_pa
 export default function CustomerAreaSettingsPage() {
   const t = useTranslation('admin');
   const language = useLanguageCode();
+  const refused = useSettingsRefusal();
   const { addToast } = useToast();
   const { data, loading, forbidden, refetch } = useFetch(async () => {
     const { data: body, response } = await api.GET('/api/v1/settings/customer-area');
@@ -84,13 +86,10 @@ export default function CustomerAreaSettingsPage() {
       addToast(t('settings.customerArea.screens.given', 'Your customers can now open {name}', { name: screenName(screen) }), 'success');
       return;
     }
-    const text = (error as { error?: unknown } | undefined)?.error;
     addToast(
       response.status === 403
         ? t('settings.customerArea.screens.notYours', 'You can only give customers what you can open yourself. Ask a workspace owner.')
-        : typeof text === 'string'
-          ? text
-          : t('settings.customerArea.screens.giveFailed', 'That didn’t work. Try again.'),
+        : refused(error, t('settings.customerArea.screens.giveFailed', 'That didn’t work. Try again.'), response.status),
       'error'
     );
   };
@@ -132,8 +131,7 @@ export default function CustomerAreaSettingsPage() {
       refetch();
       addToast(t('settings.customerArea.saved', 'Customer area saved'), 'success');
     } else {
-      const text = (error as { error?: unknown } | undefined)?.error;
-      setProblem(typeof text === 'string' ? text : t('settings.customerArea.saveFailed', 'The settings weren’t saved. Try again.'));
+      setProblem(refused(error, t('settings.customerArea.saveFailed', 'The settings weren’t saved. Try again.'), response.status));
     }
   };
 

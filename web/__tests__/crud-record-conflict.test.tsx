@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { OpenApiSpec, SchemaObject } from '@/lib/plugin-crud-schema';
 import type { FormBlock, PluginFeature } from '@/lib/plugin-features';
 
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => false }) }));
 jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 const mockApiClient = jest.fn();
 jest.mock('@/lib/api/client', () => ({

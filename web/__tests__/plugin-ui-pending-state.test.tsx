@@ -52,7 +52,8 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
-  useTranslation: () => (_key: string, fallback: string) => fallback,
+  useTranslation: () => (_key: string, fallback: string, values: Record<string, unknown> = {}) =>
+    fallback.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole)),
   useLanguageCode: () => 'en',
 }));
 
@@ -153,6 +154,34 @@ describe('Plugin UI pending state and feature refresh (#2523, #2524, #2525)', ()
     await waitFor(() => expect(screen.getByTestId('val').textContent).toBe('v2'));
 
     expect(seenLoadingStates).not.toContain(true);
+  });
+
+  it('names the plugins as the list does when one can’t be turned off (#3480)', async () => {
+    mockFetchFeatures.mockResolvedValue({ features: [], dropped: [] });
+    const plugin = { version: '1.0.0', canSwitch: true, paid: false, mayTurnOn: true, state: 'on' };
+    mockApiGet.mockImplementation(async (path: string) =>
+      ({
+        data: {
+          data:
+            path === '/api/v1/workspace/code-plugins'
+              ? [
+                  { ...plugin, name: 'StockBase', displayName: 'Stock', enabled: false },
+                  { ...plugin, name: 'TillPlus', displayName: 'Till', enabled: false },
+                ]
+              : [],
+        },
+        response: { ok: true },
+      }) as never
+    );
+    mockApiPost.mockResolvedValue({ error: { error: 'English only', details: { reason: 'required_by', plugins: ['TillPlus'] } }, response: { status: 409 } } as never);
+    render(
+      <PluginFeaturesProvider>
+        <WorkspaceCodePlugins canEnable canDisable />
+      </PluginFeaturesProvider>
+    );
+    fireEvent.click((await screen.findAllByRole('switch'))[0]);
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith('Other plugins need Stock. Turn these off first: Till.', 'error'));
   });
 
   it('WorkspaceCodePlugins tracks per-plugin pending Set, recovers on error, and refreshes features (#2524, #2525)', async () => {

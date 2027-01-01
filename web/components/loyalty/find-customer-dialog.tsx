@@ -10,12 +10,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { CONTACTS_READ, CONTACTS_WRITE, contactErrorText, contactsApi } from '@/lib/contacts/api';
+import { CONTACTS_READ, CONTACTS_WRITE, contactsApi } from '@/lib/contacts/api';
 import { loyaltyApi } from '@/lib/loyalty/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
+import { useContactRefusal } from '@/components/contacts/use-contact-refusal';
 
 interface Found {
   id: number;
@@ -41,6 +42,7 @@ async function find(q: string, contacts: boolean): Promise<Found[]> {
 
 export function FindCustomerDialog({ onOpenChange, onFound }: { onOpenChange: (open: boolean) => void; onFound: (contactId: number) => void }) {
   const t = useTranslation('admin');
+  const refused = useContactRefusal();
   const { has } = useCapabilities();
   const canList = has(CONTACTS_READ);
   const [q, setQ] = useState('');
@@ -77,7 +79,7 @@ export function FindCustomerDialog({ onOpenChange, onFound }: { onOpenChange: (o
       const contact = await contactsApi.create({ kind: 'person', name: name.trim(), mobile: mobile.trim(), is_customer: true, is_supplier: false });
       onFound(contact.id);
     } catch (e) {
-      setProblem(contactErrorText(e));
+      setProblem(refused(e));
       setBusy(false);
     }
   };

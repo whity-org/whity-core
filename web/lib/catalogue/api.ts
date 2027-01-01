@@ -39,7 +39,13 @@ export class CatalogueRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly field: string | null
+    public readonly field: string | null,
+    /** Which refusal it is, so a screen can say it in the reader's language (#3480). */
+    public readonly code: string | null = null,
+    /** What the words need, such as the most that is allowed. */
+    public readonly details: Record<string, unknown> = {},
+    /** Whether the message is the server's own sentence. */
+    public readonly said: boolean = false
   ) {
     super(message);
     this.name = 'CatalogueRequestError';
@@ -53,10 +59,11 @@ interface Result {
 }
 
 function failed(result: Result, fallback: string): CatalogueRequestError {
-  const body = (result.error ?? {}) as { error?: unknown; field?: unknown; details?: { field?: unknown } };
+  const body = (result.error ?? {}) as { error?: unknown; field?: unknown; details?: Record<string, unknown> };
   const said = (result.response.status === 422 || result.response.status === 409) && typeof body.error === 'string' && body.error !== '';
   const field = body.details?.field ?? body.field;
-  return new CatalogueRequestError(said ? (body.error as string) : fallback, result.response.status, typeof field === 'string' ? field : null);
+  const code = body.details?.code;
+  return new CatalogueRequestError(said ? (body.error as string) : fallback, result.response.status, typeof field === 'string' ? field : null, typeof code === 'string' ? code : null, body.details ?? {}, said);
 }
 
 function readAll<T>(result: Result, fallback: string): T {
@@ -150,11 +157,6 @@ export const catalogueApi = {
     send<Promotion>(await api.PATCH('/api/v1/catalogue/promotions/{id}', { ...at(id), body }), 'The coupon could not be saved. Try again.'),
   deletePromotion: async (id: number) => send<{ deleted: boolean }>(await api.DELETE('/api/v1/catalogue/promotions/{id}', at(id)), 'The coupon could not be removed. Try again.'),
 };
-
-/** The sentence to show for a refused request. */
-export function catalogueErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** "0.750" as "0.75": quantities read best without trailing zeros. */
 export { quantityText } from '@/lib/inventory/api';

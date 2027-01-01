@@ -18,11 +18,12 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { PROPOSALS_CATALOG, PROPOSALS_READ, proposalsApi, proposalsErrorText, type ProposalCatalog, type ProposalTemplate } from '@/lib/proposals/api';
+import { PROPOSALS_CATALOG, PROPOSALS_READ, proposalsApi, type ProposalCatalog, type ProposalTemplate } from '@/lib/proposals/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 const MAX_QUESTIONS = 20;
 
@@ -46,6 +47,7 @@ export default function TemplateQuestionsPage({ params }: { params: Promise<{ id
 
 function Questions({ catalog, template, canWrite }: { catalog: ProposalCatalog; template: ProposalTemplate; canWrite: boolean }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const optionName = useOptionName(catalog);
   const [questions, setQuestions] = useState(template.questions);

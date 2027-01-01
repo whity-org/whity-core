@@ -22,6 +22,8 @@ export interface ChatPersonMember {
   profile_id: number;
   name: string;
   added_by: ChatPerson | null;
+  /** They started this chat. Only in an opened chat. */
+  started?: boolean;
   joined_at: string | null;
 }
 

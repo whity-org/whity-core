@@ -25,9 +25,13 @@ final class GoalsRejectedException extends \RuntimeException
         return new self($what . ' not found', 404);
     }
 
-    public static function field(string $field, string $message, int $status = 422): self
+    /**
+     * @param string|null $code what a screen words the refusal by (#3480)
+     * @param array<string, int|string> $values what those words need
+     */
+    public static function field(string $field, string $message, int $status = 422, ?string $code = null, array $values = []): self
     {
-        return new self($message, $status, ['field' => $field]);
+        return new self($message, $status, ['field' => $field] + ($code === null ? [] : ['code' => $code]) + $values);
     }
 
     public static function forbidden(string $message): self

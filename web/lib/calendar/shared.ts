@@ -39,19 +39,27 @@ interface Result {
   response: Response;
 }
 
-function serverText(error: unknown): string | null {
-  const text = (error as { error?: unknown } | null | undefined)?.error;
-  return typeof text === 'string' && text !== '' ? text : null;
+function refused(result: Result, fallback: string): CalendarRequestError {
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> | null } | null | undefined;
+  const details = error?.details ?? {};
+  return new CalendarRequestError(
+    fallback,
+    result.response.status,
+    typeof error?.error === 'string' && error.error !== '' ? error.error : null,
+    null,
+    typeof details.code === 'string' ? details.code : null,
+    details
+  );
 }
 
 function read<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
-  if (!result.response.ok) throw new CalendarRequestError(fallback, result.response.status, serverText(result.error));
+  if (!result.response.ok) throw refused(result, fallback);
   return (result.data as { data: T }).data;
 }
 
 function send<T>(result: Result, fallback: string): T {
-  if (!result.response.ok) throw new CalendarRequestError(fallback, result.response.status, serverText(result.error));
+  if (!result.response.ok) throw refused(result, fallback);
   return (result.data as { data: T }).data;
 }
 
@@ -69,7 +77,7 @@ export const sharedApi = {
     send<SharedEvent>(await api.PATCH('/api/v1/calendar/shared/events/{id}', { params: { path: { id } }, body }), 'The shared event could not be saved'),
   deleteEvent: async (id: number) => {
     const result = await api.DELETE('/api/v1/calendar/shared/events/{id}', { params: { path: { id } } });
-    if (!result.response.ok) throw new CalendarRequestError('The shared event could not be deleted', result.response.status, serverText(result.error));
+    if (!result.response.ok) throw refused(result, 'The shared event could not be deleted');
   },
   categories: async () => read<SharedCategory[]>(await api.GET('/api/v1/calendar/shared/categories'), 'The categories could not be loaded'),
   createCategory: async (body: SharedCategoryRequest) =>

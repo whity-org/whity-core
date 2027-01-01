@@ -262,9 +262,18 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
             </div>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64">
+        {/* Never taller than the room beside the field: the weeks get lower first, then it
+            scrolls. A month of six weeks on a short screen hid the month buttons. The wheel
+            stays here because an open dialog stops it for everything outside itself. */}
+        <PopoverContent
+          align="start"
+          collisionPadding={8}
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          className="flex max-h-(--radix-popover-content-available-height) w-64 flex-col overflow-y-auto"
+        >
           {/* Header Month / Year Nav */}
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
+          <div className="flex shrink-0 items-center justify-between pb-2 mb-2 border-b border-border/50">
             <button
               type="button"
               onClick={() => setViewDate(new Date(year, month - 1, 1))}
@@ -287,7 +296,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           </div>
 
           {/* Day Names Row */}
-          <div className="grid grid-cols-7 gap-1 text-center mb-1">
+          <div className="grid shrink-0 grid-cols-7 gap-1 text-center mb-1">
             {dayNames(locale).map((dayName, index) => (
               <span key={index} className="text-xs font-semibold text-muted-foreground uppercase">
                 {dayName}
@@ -296,7 +305,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           </div>
 
           {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-1 text-center">
+          <div className="grid min-h-41 auto-rows-[minmax(1.5rem,2.25rem)] grid-cols-7 gap-1 text-center">
             {prevDays.map((d, idx) => (
               <button
                 key={`prev-${idx}`}
@@ -305,7 +314,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
                   setViewDate(new Date(d.getFullYear(), d.getMonth(), 1))
                   handleSelectDay(d)
                 }}
-                className="flex h-9 w-full items-center justify-center rounded-md text-xs text-muted-foreground/35 hover:bg-muted/40 transition-colors"
+                className="flex h-full w-full items-center justify-center rounded-md text-xs text-muted-foreground/35 hover:bg-muted/40 transition-colors"
               >
                 {d.getDate()}
               </button>
@@ -320,7 +329,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
                   type="button"
                   onClick={() => handleSelectDay(d)}
                   className={cn(
-                    "flex h-9 w-full items-center justify-center rounded-md text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
+                    "flex h-full w-full items-center justify-center rounded-md text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
                     isTodayDay && !isSelected && "border border-primary/40 font-semibold text-primary",
                     isSelected && "bg-primary text-primary-foreground font-semibold shadow-2xs hover:bg-primary/90"
                   )}
@@ -338,7 +347,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
                   setViewDate(new Date(d.getFullYear(), d.getMonth(), 1))
                   handleSelectDay(d)
                 }}
-                className="flex h-9 w-full items-center justify-center rounded-md text-xs text-muted-foreground/35 hover:bg-muted/40 transition-colors"
+                className="flex h-full w-full items-center justify-center rounded-md text-xs text-muted-foreground/35 hover:bg-muted/40 transition-colors"
               >
                 {d.getDate()}
               </button>
@@ -346,7 +355,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           </div>
 
           {/* Footer Today Button */}
-          <div className="flex items-center justify-between pt-2 mt-2 border-t border-border/50">
+          <div className="flex shrink-0 items-center justify-between pt-2 mt-2 border-t border-border/50">
             <button
               type="button"
               onClick={() => {

@@ -19,7 +19,8 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { UserText } from '@/components/ui/user-text';
-import { LoadState, PageTitle, serverText, useAreaLoad } from '@/components/customer-area/area-parts';
+import { LoadState, PageTitle, useAreaLoad } from '@/components/customer-area/area-parts';
+import { useAreaRefusal } from '@/components/customer-area/use-area-refusal';
 import { useBillWords } from '@/components/customer-area/area-rows';
 import { DocumentLines } from '@/components/customer-area/document-parts';
 
@@ -57,6 +58,7 @@ export default function CustomerQuote({ params }: { params: Promise<{ id: string
 
 function QuoteView({ handle, quote, onAnswered }: { handle: string; quote: Quote; onAnswered: () => void }) {
   const t = useTranslation('customer');
+  const refused = useAreaRefusal();
   const dates = useDateDisplay();
   const words = useBillWords();
   const [answer, setAnswer] = useState<'decline' | null>(null);
@@ -77,7 +79,7 @@ function QuoteView({ handle, quote, onAnswered }: { handle: string; quote: Quote
     if (result.response.ok) {
       onAnswered();
     } else {
-      setProblem(serverText(result.error) ?? t('quote.failed', 'Your answer didn’t reach the business. Try again.'));
+      setProblem(refused(result.error, t('quote.failed', 'Your answer didn’t reach the business. Try again.')));
     }
   };
 

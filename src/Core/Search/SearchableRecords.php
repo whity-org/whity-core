@@ -20,19 +20,23 @@ final class SearchableRecords
     public const TITLE    = 1.5;
     public const SUBTITLE = 1.1;
     public const DETAIL   = 1.0;
-    /** Text a person sees only after opening the record. */
+    /** Longer text, seen only after opening the record. Its words must be there as typed: in a long text a slip fits something everywhere. */
     public const INSIDE   = 0.9;
 
     /**
-     * @param array<string, array{0: string, 1: float, 2?: bool}> $fields by column name: its SQL, how much a match in it counts, and whether it holds JSON of texts
+     * @param array<string, array{0: string, 1: float, 2?: bool|\Closure(mixed, array<string, mixed>): string}> $fields by column name: its SQL, how much a match in it counts,
+     *     and whether it holds JSON of texts. Where it holds more than everybody who may open the record can read there: what they can read, from the value and its row.
+     *     Then a match in the database is only a guess, and nothing is found, counted or left out by it before that is looked at.
      * @param array<string, int|string>                           $params
      * @param \Closure(array<string, mixed>): SearchHit            $hit    from a row holding `id`, `at`, $fields and $also
      * @param array<string, string>                               $also   more columns for the hit, not searched
      * @param string|null                                         $at     the record's own date, for "last month" and for equal matches
      * @param array<string, string>                               $states by a name of {@see SearchWords}: the SQL that is true for a record in it
      * @param array<string, SearchLink>                           $links  the $fields that stand on another table's record, by the same name
-     * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns
+     * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns. The fields that count as {@see self::INSIDE} are its {@see SearchIndex::TEXTS}
+     * @param array<string, SearchNotes>                          $notes  the $fields that are notes in a table of their own, by the same name
      * @param array<string, string>                               $amounts the $fields that are an amount, by the same name: the column with its minor units
+     * @param string                                              $newest the order that puts the newest first, when an index has one
      */
     public function __construct(
         public readonly string $type,
@@ -48,6 +52,21 @@ final class SearchableRecords
         public readonly array $links = [],
         public readonly ?array $table = null,
         public readonly array $amounts = [],
+        public readonly array $notes = [],
+        public readonly string $newest = 'at DESC, id DESC',
     ) {
+    }
+
+    /**
+     * Only those of a time. A record without a date is of none.
+     *
+     * @param array{string, string} $time from and until
+     */
+    public function within(array $time): self
+    {
+        return new self(...array_merge(get_object_vars($this), [
+            'where'  => "({$this->where}) AND " . ($this->at === null ? 'FALSE' : "{$this->at} >= :within_from AND {$this->at} < :within_until"),
+            'params' => $this->params + ($this->at === null ? [] : [':within_from' => $time[0], ':within_until' => $time[1]]),
+        ]));
     }
 }

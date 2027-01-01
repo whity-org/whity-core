@@ -331,7 +331,10 @@ final class PasswordResetHandlerRealEngineTest extends TestCase
         $profileId = $this->seedProfile('weak@acme.test', 'x');
         $token = $this->service->issue($profileId);
 
-        self::assertSame(422, $this->reset($token, 'short')->getStatusCode());
+        $short = $this->reset($token, 'short');
+        self::assertSame(422, $short->getStatusCode());
+        $details = json_decode($short->getBody(), true)['details'];
+        self::assertSame(['password_short', PasswordPolicy::MIN_LENGTH], [$details['code'], $details['limit']]);
     }
 
     public function testResetEmptyTokenIs422(): void

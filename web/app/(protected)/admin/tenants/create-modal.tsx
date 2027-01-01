@@ -25,6 +25,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 // Slug validation: lowercase, hyphens, no spaces or special chars
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -71,6 +72,7 @@ export function CreateTenantModal({
 }: CreateTenantModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const schema = useMemo(() => buildCreateTenantSchema(t), [t]);
@@ -103,7 +105,7 @@ export function CreateTenantModal({
 
       if (!response.ok) {
         throw new Error(
-          (error as { message?: string } | undefined)?.message || t('tenants.create.error', 'Failed to create tenant')
+          refused(error, t('tenants.create.error', 'Failed to create tenant'))
         );
       }
 

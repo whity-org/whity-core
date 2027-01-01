@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { Button } from '@whity/ui/button';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
@@ -36,6 +37,7 @@ export interface PluginUpdateDialogProps {
  */
 export function PluginUpdateDialog({ target, onClose, onChanged }: PluginUpdateDialogProps) {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const { addToast } = useToast();
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,7 @@ export function PluginUpdateDialog({ target, onClose, onChanged }: PluginUpdateD
         body: { token: token || undefined },
       });
       if (error || !data) {
-        addToast(error?.error || t('pluginUpdate.error', 'The update could not be installed.'), 'error');
+        addToast(refusal(error, t('pluginUpdate.error', 'The update could not be installed.')), 'error');
         return;
       }
       if (data.data.status === 'waiting_approval') {
@@ -102,7 +104,7 @@ export function PluginUpdateDialog({ target, onClose, onChanged }: PluginUpdateD
           onChanged();
           return;
         }
-        addToast(error.error || t('pluginUpdate.error', 'The update could not be installed.'), 'error');
+        addToast(refusal(error, t('pluginUpdate.error', 'The update could not be installed.')), 'error');
         if ((error as { details?: { reason?: string } }).details?.reason === 'update_gone') {
           // The page then offers to fetch it again.
           onChanged();

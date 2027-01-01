@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -67,6 +68,7 @@ export default function DocumentTemplatesPage() {
   const router = useRouter();
   const { hasPermission, permissions } = useCapabilities();
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
   const dates = useDateDisplay();
 
   const canWrite = hasPermission(DOCUMENTS_WRITE);
@@ -77,7 +79,7 @@ export default function DocumentTemplatesPage() {
   // ── data ────────────────────────────────────────────────────────────────────
 
   const templates = useFetch<TemplateRow[]>(
-    () => listTemplates(t('documentTemplates.error.templates', 'Failed to load templates')),
+    () => listTemplates((answer, status) => refused(answer, t('documentTemplates.error.templates', 'Failed to load templates'), status)),
     []
   );
 

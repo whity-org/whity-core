@@ -7,6 +7,7 @@ import { useToast } from '@/lib/toast-context';
 import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -83,6 +84,7 @@ const MAX_COMMISSION_BP = 5000;
 export function Affiliates() {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const [creating, setCreating] = useState(false);
   // WHOSE PAYOUTS ARE OPEN. Loaded on demand rather than with the list: most
@@ -126,14 +128,9 @@ export function Affiliates() {
       });
 
       if (!res.ok) {
-        // THE SERVER'S OWN WORDS. It names which field and why — "codes are
-        // matched without regard to case", "a rate is basis points" — and no
-        // rewording here would be more accurate than that.
-        const body = (failure ?? null) as { error?: string; details?: Record<string, string> } | null;
+        // Which field and why.
         addToast(
-          Object.values(body?.details ?? {})[0] ??
-            body?.error ??
-            t('affiliate.create.failed', 'Could not create this affiliate.'),
+          refusal(failure, t('affiliate.create.failed', 'Could not create this affiliate.')),
           'error'
         );
         return;

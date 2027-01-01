@@ -9,6 +9,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { navigateExternal } from '@/lib/external-navigate';
+import { useWhityIdRefusal } from '@/components/admin/use-whity-id-refusal';
 
 /** What GET /api/v1/whity-id/connection answers (never a secret). */
 export interface WhityIdConnection {
@@ -30,14 +31,6 @@ export interface WhityIdConnection {
 
 type Toast = (m: string, t: 'success' | 'error' | 'info' | 'warning') => void;
 
-function errorText(error: unknown, fallback: string): string {
-  if (error && typeof error === 'object' && 'error' in error) {
-    const value = (error as { error?: unknown }).error;
-    if (typeof value === 'string' && value !== '') return value;
-  }
-  return fallback;
-}
-
 /**
  * Connect to Whity ID (WHIT-1623), on the operator's single sign-on page.
  *
@@ -53,15 +46,16 @@ export function WhityIdConnectCard({
   onChanged?: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useWhityIdRefusal();
   const { dateTime } = useDateDisplay();
   const [busy, setBusy] = useState<null | 'connect' | 'check' | 'disconnect'>(null);
   const [confirming, setConfirming] = useState(false);
 
   const { data, error, refetch } = useFetch<WhityIdConnection>(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/whity-id/connection');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/whity-id/connection');
     if (!body) {
       throw new Error(
-        errorText(getError, t('settings.whityId.error.load', 'Could not load the Whity ID connection.'))
+        refused(getError, t('settings.whityId.error.load', 'Could not load the Whity ID connection.'), answered.status)
       );
     }
     return body.data as WhityIdConnection;
@@ -72,9 +66,9 @@ export function WhityIdConnectCard({
   const connect = async () => {
     setBusy('connect');
     try {
-      const { data: body, error: postError } = await api.POST('/api/v1/whity-id/connect');
+      const { data: body, error: postError, response: answered } = await api.POST('/api/v1/whity-id/connect');
       if (!body) {
-        addToast(errorText(postError, t('settings.whityId.error.connect', 'Could not start connecting.')), 'error');
+        addToast(refused(postError, t('settings.whityId.error.connect', 'Could not start connecting.'), answered.status), 'error');
         return;
       }
       navigateExternal(body.data.url);
@@ -86,9 +80,9 @@ export function WhityIdConnectCard({
   const check = async () => {
     setBusy('check');
     try {
-      const { data: body, error: postError } = await api.POST('/api/v1/whity-id/check');
+      const { data: body, error: postError, response: answered } = await api.POST('/api/v1/whity-id/check');
       if (!body) {
-        addToast(errorText(postError, t('settings.whityId.error.check', 'Could not check the connection.')), 'error');
+        addToast(refused(postError, t('settings.whityId.error.check', 'Could not check the connection.'), answered.status), 'error');
         return;
       }
       addToast(t('settings.whityId.toast.checked', 'Checked with Whity ID.'), 'success');
@@ -101,9 +95,9 @@ export function WhityIdConnectCard({
   const disconnect = async () => {
     setBusy('disconnect');
     try {
-      const { data: body, error: deleteError } = await api.DELETE('/api/v1/whity-id/connection');
+      const { data: body, error: deleteError, response: answered } = await api.DELETE('/api/v1/whity-id/connection');
       if (!body) {
-        addToast(errorText(deleteError, t('settings.whityId.error.disconnect', 'Could not disconnect.')), 'error');
+        addToast(refused(deleteError, t('settings.whityId.error.disconnect', 'Could not disconnect.'), answered.status), 'error');
         return;
       }
       addToast(

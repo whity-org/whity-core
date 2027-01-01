@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.296
+
+WHAT IS WAITING, AND LISTS THAT SAY MORE (WHIT-2323): a frontend feature takes `count: ['apiPath' => '/api/…']`, as a customer screen already does: one of the plugin's own GET routes, under the screen's own permission, answering `{"data": {"count": 3, "urgent": true}}` for the person asking. The menus show the number beside the entry, red when `urgent`. `dataList` takes `codeField`, `statusField`, `toneField`, `detailFields` and `rowActions`: any of them turns each item into a row with a code, a name, a status, a line of detail and small buttons.
+
+Additive: one optional key on a screen and five on a block. An older host leaves the count out and refuses a page with the new list keys, so require `^1.296` to use those.
+
+## 1.295
+
+THE CARD THAT MATTERS MOST, AND JOINED TABS (WHIT-2322): `card`, `stat` and `dataStat` take `featured: true` for the one card or number a person should see first. The page only says which; the brand says how it looks with `components.featured`: `brand` (on the main colour, Whity's own), `ink` (on the brand's dark) or `tint` (on the soft main colour). Everything inside it, buttons and links too, takes colours that read there. Mark one per page. A skin's `components.tab` also takes `segmented`: all tabs on one soft ground, the open one raised on it.
+
+Additive: one optional key on three blocks, one skin choice and one more value of another. An older host refuses a page with `featured` and a skin with either choice, so require `^1.295`.
+
 ## 1.293
 
 YOUR OWN ORDER REFERENCES (WHIT-2243): `$ctx->sales()` gives `Sales\SalesOrders` as your plugin. A web shop and a till that both take order `1001` with `create()` each get their own order, and `sourcePlugin` says which plugin took it. Through the container (`\Whity\app(SalesOrders::class)`) the host can't tell who asks, so there the second plugin still gets the first one's order: move to `$ctx->sales()`, or put your plugin's name in the reference. An order you took through the container isn't known to `$ctx->sales()`, because nobody noted whose it was; retry it the way you took it. If you declare your services, add `sales`.

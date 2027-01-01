@@ -26,7 +26,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { ACCOUNTING_READ } from '@/lib/accounting/api';
-import { hoursText, parsePercent, percentText, proposalsApi, proposalsErrorText, westernDigits, type ProposalCatalog } from '@/lib/proposals/api';
+import { hoursText, parsePercent, percentText, proposalsApi, westernDigits, type ProposalCatalog } from '@/lib/proposals/api';
 import { PROPOSALS_RATES, proposalDocumentsApi, type ProposalRate, type ProposalRateWorking, type TypedEstimate, type WorkingQuery } from '@/lib/proposals/documents';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -39,6 +39,7 @@ import { MoneyInput } from '@whity/ui/money/money-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 /** The server takes at most this many months together. */
 const MAX_MONTHS = 24;
@@ -147,6 +148,7 @@ function HourlyRate({ id }: { id: number }) {
 /** What the monthly look found: dashed until a person decides. */
 function SuggestedRate({ rate, current, onApproved, onDismissed }: { rate: ProposalRate; current: ProposalRate | null; onApproved: () => void; onDismissed: () => Promise<unknown> }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const toast = useToast();
   const period = usePeriodText();
   const [busy, setBusy] = useState<'approve' | 'dismiss' | null>(null);
@@ -256,6 +258,7 @@ function Working({
   onApproved: () => void;
 }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const month = useMonthText();
   const { currency } = catalog;

@@ -27,7 +27,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
-import { errorMessage } from './shared';
+import { useLanguageRefusal } from './use-language-refusal';
 
 // Built from `t` rather than declared at module scope: a validation message is
 // user-facing text like any other, and a schema frozen at import time would
@@ -62,6 +62,7 @@ interface CreateLanguageModalProps {
 export function CreateLanguageModal({ isOpen, onOpenChange, onSuccess }: CreateLanguageModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useLanguageRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const schema = useMemo(() => buildCreateLanguageSchema(t), [t]);
@@ -73,7 +74,7 @@ export function CreateLanguageModal({ isOpen, onOpenChange, onSuccess }: CreateL
   const onSubmit = async (values: CreateLanguageFormData) => {
     setIsSubmitting(true);
     try {
-      const { error } = await api.POST('/api/v1/languages', {
+      const { error, response: answered } = await api.POST('/api/v1/languages', {
         body: {
           code: values.code,
           name: values.name,
@@ -82,7 +83,7 @@ export function CreateLanguageModal({ isOpen, onOpenChange, onSuccess }: CreateL
         },
       });
       if (error) {
-        throw new Error(errorMessage(error, t('languages.create.error', 'Failed to create language')));
+        throw new Error(refusal(error, t('languages.create.error', 'Failed to create language'), answered.status));
       }
 
       addToast(t('languages.create.success', 'Language created successfully'), 'success');

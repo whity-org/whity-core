@@ -101,7 +101,7 @@ final class MeConversationsApiHandler
         try {
             return $fn($profileId);
         } catch (ChatException $e) {
-            return Response::error($e->plain(), $e->status());
+            return Response::error($e->plain(), $e->status(), $e->details());
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[MeConversationsApiHandler] request failed', $e);
 

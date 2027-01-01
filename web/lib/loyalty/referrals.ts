@@ -31,11 +31,11 @@ interface Result {
 }
 
 function refused(result: Result, fallback: string): LoyaltyRequestError {
-  const error = result.error as { error?: unknown; details?: { code?: unknown; field?: unknown } } | null | undefined;
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const code = typeof error?.details?.code === 'string' ? error.details.code : null;
   const field = typeof error?.details?.field === 'string' ? error.details.field : null;
-  return new LoyaltyRequestError(fallback, result.response.status, text, code, field);
+  return new LoyaltyRequestError(fallback, result.response.status, text, code, field, error?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {

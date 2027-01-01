@@ -353,7 +353,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v): Response {
             if (!$this->repliesToCustomers($t, $v) || $this->customerBlocks === null) {
-                return Response::error('Replying to customers needs the "Reply to customers" permission.', 403);
+                return Response::error('Replying to customers needs the "Reply to customers" permission.', 403, ['code' => 'needs_reply']);
             }
 
             return Response::json(['data' => $this->customerBlocks->options($t)]);
@@ -366,11 +366,11 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             if (!$this->repliesToCustomers($t, $v) || $this->customerBlocks === null || $this->messaging === null) {
-                return Response::error('Replying to customers needs the "Reply to customers" permission.', 403);
+                return Response::error('Replying to customers needs the "Reply to customers" permission.', 403, ['code' => 'needs_reply']);
             }
             $conversation = (int) ($params['id'] ?? 0);
             if ($this->messaging->conversations()->find($t, $conversation) === null) {
-                return Response::error('Chat not found', 404);
+                return Response::error('Chat not found', 404, ['code' => 'chat_gone']);
             }
             $body = JsonBody::parsed($request);
             $built = $this->customerBlocks->build($t, $body);
@@ -382,7 +382,7 @@ final class ChatApiHandler
                 // Its plain sentence, written for people; the detail stays in the log.
                 error_log('[ChatApiHandler] customer block not sent: ' . $e->getMessage());
 
-                return Response::error($e->plain(), 422);
+                return Response::error($e->plain(), 422, $e->details());
             }
 
             return Response::json(['data' => MessagesPresenter::message($message)], 201);
@@ -483,7 +483,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
             if (!$this->readsCustomers($t, $v) || $this->blocking === null) {
-                return Response::error('Chat not found', 404);
+                return Response::error('Chat not found', 404, ['code' => 'chat_gone']);
             }
 
             return Response::json(['data' => $this->blocking->forConversation($t, (int) ($params['id'] ?? 0))]);
@@ -496,7 +496,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             if (!$this->manages($t, $v) || $this->blocking === null) {
-                return Response::error('Only people who manage customer messages can block someone.', 403);
+                return Response::error('Only people who manage customer messages can block someone.', 403, ['code' => 'needs_messages']);
             }
             $spam = (JsonBody::parsed($request)['report_spam'] ?? false) === true;
 
@@ -509,7 +509,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v): Response {
             if (!$this->manages($t, $v) || $this->blocking === null) {
-                return Response::error('Only people who manage customer messages see who is blocked.', 403);
+                return Response::error('Only people who manage customer messages see who is blocked.', 403, ['code' => 'needs_messages']);
             }
 
             return Response::json(['data' => $this->blocking->list($t)]);
@@ -521,7 +521,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
             if (!$this->manages($t, $v) || $this->blocking === null) {
-                return Response::error('Only people who manage customer messages can unblock someone.', 403);
+                return Response::error('Only people who manage customer messages can unblock someone.', 403, ['code' => 'needs_messages']);
             }
             if (!$this->blocking->unblock($t, (int) ($params['id'] ?? 0))) {
                 return Response::error('Not found', 404);
@@ -537,7 +537,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             if (!$this->manages($t, $v) || $this->bots === null) {
-                return Response::error('Only people who manage customer messages set up bots.', 403);
+                return Response::error('Only people who manage customer messages set up bots.', 403, ['code' => 'needs_messages']);
             }
             if ($request->getMethod() === 'PUT') {
                 $body = JsonBody::parsed($request);
@@ -608,7 +608,7 @@ final class ChatApiHandler
     {
         return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             if ($v->isAgent()) {
-                return Response::error('Chat not found', 404);
+                return Response::error('Chat not found', 404, ['code' => 'chat_gone']);
             }
             $messageId = (int) (JsonBody::parsed($request)['message_id'] ?? 0);
             $this->theInbox()->readCustomer($t, $v, (int) ($params['id'] ?? 0), $messageId, $this->readsCustomers($t, $v));
@@ -1124,7 +1124,7 @@ final class ChatApiHandler
             // An agent answers for its person, so this comes first.
             $people = $this->chat->repository();
             if (!($forEveryMember ? $people->isMember($tenantId, $profileId) : $people->isStaff($tenantId, $profileId))) {
-                return Response::error('Team chat is for the people who work here.', 403);
+                return Response::error('Team chat is for the people who work here.', 403, ['code' => 'staff_only']);
             }
             $viewer = ChatViewer::person($profileId);
             if (($user->principal_kind ?? null) === McpPrincipal::KIND_AGENT) {
@@ -1136,7 +1136,7 @@ final class ChatApiHandler
 
             return $fn($tenantId, $viewer);
         } catch (ChatException $e) {
-            return Response::error($e->plain(), $e->status());
+            return Response::error($e->plain(), $e->status(), $e->details());
         } catch (\Throwable $e) {
             error_log('[ChatApiHandler] request failed: ' . $e->getMessage());
 

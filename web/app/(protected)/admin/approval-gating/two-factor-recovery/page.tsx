@@ -22,9 +22,11 @@ import {
   isIdentityCheckFailure,
   isMoreAccessRefusal,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
+import { useRecoveryRefusal } from '@/components/security/use-recovery-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { cn } from '@whity/ui/utils';
@@ -74,6 +76,8 @@ export default function TwoFactorRecoveryApprovalsPage() {
   const { user } = useAuth();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
+  const refused = useRecoveryRefusal();
   const dates = useDateDisplay();
 
   const canApprove = hasPermission(TWO_FACTOR_RECOVERY_APPROVE);
@@ -147,7 +151,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
           addToast(moreAccess, 'error', 10000);
           return;
         }
-        addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
+        addToast(checkProblem(started.body) ?? refused(started.body, t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.')), 'error');
         return;
       }
       setCodeError(null);
@@ -173,7 +177,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
           return;
         }
         setConfirming(null);
-        addToast(isMoreAccessRefusal(body) ? moreAccess : body?.error ?? t('twoStep.approve.failed', 'The approval could not be saved.'), 'error', 8000);
+        addToast(isMoreAccessRefusal(body) ? moreAccess : checkProblem(body) ?? refused(body, t('twoStep.approve.failed', 'The approval could not be saved.'), res.status), 'error', 8000);
         void load();
         return;
       }

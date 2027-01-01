@@ -15,6 +15,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/plugin-features-context', () => ({
   usePluginFeatures: () => ({ features: [], isLoading: false }),
 }));
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => false }) }));
 const mockGet = jest.fn();
 jest.mock('@/lib/api/client', () => ({ api: { GET: (...args: unknown[]) => mockGet(...args) } }));
 

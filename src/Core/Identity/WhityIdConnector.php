@@ -100,19 +100,21 @@ final class WhityIdConnector
     {
         $whityId = self::trimmed($this->whityIdUrl);
         if (!str_starts_with($whityId, 'https://')) {
-            throw new WhityIdConnectException('Whity ID\'s address must start with https://.', 422);
+            throw new WhityIdConnectException('Whity ID\'s address must start with https://.', 422, 'whity_id_address');
         }
         $appUrl = self::trimmed($this->appUrl);
         if (!self::isInstanceAddress($appUrl)) {
             throw new WhityIdConnectException(
                 'Connecting needs this installation\'s address (APP_URL) to be an https address with no path.',
                 422,
+                'app_address',
             );
         }
         if (self::origin($this->frontendBase) !== '' && self::origin($this->frontendBase) !== self::origin($appUrl)) {
             throw new WhityIdConnectException(
                 'Connecting needs the web app and the API on one address (FRONTEND_URL and APP_URL).',
                 422,
+                'two_addresses',
             );
         }
         $environment = $this->issuer->fromEnvironment();
@@ -120,6 +122,7 @@ final class WhityIdConnector
             throw new WhityIdConnectException(
                 'Your server\'s configuration names another sign-in service (MCP_OAUTH_ISSUER). Change it there.',
                 422,
+                'set_by_server',
             );
         }
 
@@ -158,14 +161,14 @@ final class WhityIdConnector
         // cancel someone else's.
         $pending = $this->pending();
         if ($pending === null || !hash_equals((string) $pending['state'], hash('sha256', $state))) {
-            throw new WhityIdConnectException('This connection has expired or was not started here. Connect again.', 422);
+            throw new WhityIdConnectException('This connection has expired or was not started here. Connect again.', 422, 'connection_expired');
         }
         if ((int) $pending['expires_at'] < ($this->clock)()) {
             $this->globals->delete(self::PENDING_KEY);
-            throw new WhityIdConnectException('This connection has expired or was not started here. Connect again.', 422);
+            throw new WhityIdConnectException('This connection has expired or was not started here. Connect again.', 422, 'connection_expired');
         }
         if ($pending['actor'] !== null && ($actor === null || (int) $pending['actor'] !== $actor)) {
-            throw new WhityIdConnectException('Finish connecting as the person who started it.', 403);
+            throw new WhityIdConnectException('Finish connecting as the person who started it.', 403, 'another_person');
         }
         $this->globals->delete(self::PENDING_KEY);
 
@@ -221,7 +224,7 @@ final class WhityIdConnector
     {
         $connection = $this->connection();
         if ($connection === null) {
-            throw new WhityIdConnectException('This installation is not connected to Whity ID.', 409);
+            throw new WhityIdConnectException('This installation is not connected to Whity ID.', 409, 'not_connected');
         }
         $secret = $this->providerSecret((string) $connection['client_id']);
         $now = ($this->clock)();
@@ -421,7 +424,7 @@ final class WhityIdConnector
             $response = null;
         }
         if (!is_array($response)) {
-            throw new WhityIdConnectException('Could not reach Whity ID. Try again in a minute.', 502);
+            throw new WhityIdConnectException('Could not reach Whity ID. Try again in a minute.', 502, 'whity_id_unreachable');
         }
         if (is_string($response['error'] ?? null)) {
             ScrubbedErrorLog::write('[WhityId] Whity ID refused: ' . $response['error']);

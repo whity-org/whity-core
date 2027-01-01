@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useState, type ReactNode } from 'react';
@@ -21,7 +22,6 @@ import { ago } from '../../connections-shared';
 import { ConnectProductSheet } from '../../connect-product-sheet';
 import {
   ConnectionBadge,
-  productRefusal,
   recordTypeText,
   stateText,
   words,
@@ -40,6 +40,7 @@ import {
 export default function ConnectionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const t = useTranslation('admin');
+  const productRefusal = useAdminResponseRefusal();
   const language = useLanguageCode();
   const dates = useDateDisplay();
   const router = useRouter();

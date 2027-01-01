@@ -31,7 +31,6 @@ import {
   PROPOSALS_READ,
   percentText,
   proposalsApi,
-  proposalsErrorText,
   shownVersion,
   type ProposalGroup,
   type ProposalOption,
@@ -46,6 +45,7 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 type Open =
   | { kind: 'catalog' }
@@ -59,6 +59,7 @@ export default function ProposalCatalogPage({ params }: { params: Promise<{ id: 
   const { id: rawId } = use(params);
   const id = Number(rawId);
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const toast = useToast();
   const name = useLocalName();
   const { has, loading: accessLoading } = useCapabilities();

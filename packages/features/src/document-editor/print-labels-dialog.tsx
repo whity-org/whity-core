@@ -90,13 +90,19 @@ export function PrintLabelsDialog({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<LabelPrintResult | null>(null);
+  /** Made, but some labels are too full: the person decides before the file is theirs. */
+  const [held, setHeld] = React.useState<LabelPrintResult | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     if (!open) return;
     setError(null);
     setDone(null);
+    setHeld(null);
   }, [open]);
+
+  // Other labels were chosen: the print that waits is not about them.
+  React.useEffect(() => setHeld(null), [from, picked, file, map]);
 
   React.useEffect(() => {
     if (!open || from !== 'records') return;
@@ -141,7 +147,9 @@ export function PrintLabelsDialog({
               }),
             }
           : { kind: 'csv', file: file!, columns: mapped };
-      setDone(await onPrint(source));
+      const made = await onPrint(source);
+      if (made.deliver) setHeld(made);
+      else setDone(made);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t('blockEditor.labelPrint.failed', 'The labels didn’t print. Try again.'));
     } finally {
@@ -205,7 +213,7 @@ export function PrintLabelsDialog({
             <span className="text-xs text-muted-foreground">
               {picked.size === 1
                 ? t('blockEditor.labelPrint.oneRecord', '1 record selected')
-                : t('blockEditor.labelPrint.nRecords', '{n} records selected').replace('{n}', String(picked.size))}
+                : t('blockEditor.labelPrint.nRecords', '{n} records selected', { n: picked.size })}
             </span>
           </div>
         ) : (
@@ -271,13 +279,21 @@ export function PrintLabelsDialog({
             {error}
           </p>
         )}
+        {held && (
+          <p role="alert" className="m-0 flex items-start gap-1.5 text-sm text-warning-text">
+            <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
+            {held.clipped === 1
+              ? t('blockEditor.labelPrint.fullOne', '1 label is too full, even with the smallest text. It would print with lines left out, or with a code too narrow to scan. Put less on it, or use a larger label.')
+              : t('blockEditor.labelPrint.full', '{n} labels are too full, even with the smallest text. They would print with lines left out, or with a code too narrow to scan. Put less on them, or use a larger label.', { n: held.clipped })}
+          </p>
+        )}
         {done && (
           <p role="status" className="m-0 text-sm text-muted-foreground">
             {(done.count === 1
               ? t('blockEditor.labelPrint.printedOne', '1 label printed.')
-              : t('blockEditor.labelPrint.printed', '{n} labels printed.').replace('{n}', String(done.count))) +
+              : t('blockEditor.labelPrint.printed', '{n} labels printed.', { n: done.count })) +
               (done.clipped > 0
-                ? ' ' + t('blockEditor.labelPrint.clipped', '{n} didn’t fit their label and were cut off.').replace('{n}', String(done.clipped))
+                ? ' ' + t('blockEditor.labelPrint.clipped', '{n} couldn’t hold everything.', { n: done.clipped })
                 : '')}
           </p>
         )}
@@ -286,9 +302,22 @@ export function PrintLabelsDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('blockEditor.labelPrint.cancel', 'Cancel')}
           </Button>
-          <Button icon="print" disabled={!ready || busy} onClick={() => void print()}>
-            {busy ? t('blockEditor.labelPrint.printing', 'Printing…') : t('blockEditor.labelPrint.print', 'Print')}
-          </Button>
+          {held ? (
+            <Button
+              icon="print"
+              onClick={() => {
+                held.deliver?.();
+                setDone(held);
+                setHeld(null);
+              }}
+            >
+              {t('blockEditor.labelPrint.anyway', 'Print anyway')}
+            </Button>
+          ) : (
+            <Button icon="print" disabled={!ready || busy} onClick={() => void print()}>
+              {busy ? t('blockEditor.labelPrint.printing', 'Printing…') : t('blockEditor.labelPrint.print', 'Print')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

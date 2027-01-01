@@ -15767,6 +15767,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a problem
+         * @description Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: `words_too_long`, `words_not_text`, `picture_too_large`, `picture_wrong_type`, `picture_too_many_pixels`, `picture_unreadable`, `picture_unavailable`.
+         */
+        post: operations["post_api_v1_me_problem_reports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/problem-reports/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a problem you reported */
+        get: operations["get_api_v1_me_problem_reports_number"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a problem you reported
+         * @description For everybody, with its picture and answers. It can't be undone.
+         */
+        delete: operations["delete_api_v1_me_problem_reports_number"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/problem-reports/{number}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write back
+         * @description Writing on a closed report opens it again. Codes: `words_empty`, `words_too_long`, `words_not_text`.
+         */
+        post: operations["post_api_v1_me_problem_reports_number_answers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/problem-reports/{number}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that it works now
+         * @description Closes the report.
+         */
+        post: operations["post_api_v1_me_problem_reports_number_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/problem-reports/{number}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture you sent */
+        get: operations["get_api_v1_me_problem_reports_number_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/push-devices": {
         parameters: {
             query?: never;
@@ -17299,6 +17397,60 @@ export interface paths {
         post?: never;
         /** Remove a role assignment from an organizational unit */
         delete: operations["delete_api_v1_ous_ouid_roles_roleid"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passed-on-problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the problem reports passed on to you
+         * @description For the platform administrators, in the system workspace. Newest first.
+         */
+        get: operations["get_api_v1_passed_on_problem_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passed-on-problem-reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a problem report passed on to you */
+        get: operations["get_api_v1_passed_on_problem_reports_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passed-on-problem-reports/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a report passed on to you */
+        get: operations["get_api_v1_passed_on_problem_reports_id_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -19343,6 +19495,128 @@ export interface paths {
         patch: operations["patch_api_v1_private_chats_settings"];
         trace?: never;
     };
+    "/api/v1/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the problems people reported
+         * @description Of this workspace, newest first.
+         */
+        get: operations["get_api_v1_problem_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-reports/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many reports there are
+         * @description `new` is the number beside the menu: reports nobody looked at yet.
+         */
+        get: operations["get_api_v1_problem_reports_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-reports/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one report */
+        get: operations["get_api_v1_problem_reports_number"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the status of a report
+         * @description Code: `status_unknown`.
+         */
+        patch: operations["patch_api_v1_problem_reports_number"];
+        trace?: never;
+    };
+    "/api/v1/problem-reports/{number}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a report
+         * @description Somebody signed in hears of it in their Inbox and by email. A visitor gets the answer by email, if they gave an address. Codes: `words_empty`, `words_too_long`, `words_not_text`, `no_way_to_answer`.
+         */
+        post: operations["post_api_v1_problem_reports_number_answers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-reports/{number}/passing-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * See what the platform administrators would read
+         * @description Exactly what they read once it is passed on. Nothing is passed on by reading this.
+         */
+        get: operations["get_api_v1_problem_reports_number_passing_on"];
+        put?: never;
+        /**
+         * Pass a report on to the platform administrators
+         * @description They can read it from then on, and nothing else: not who reported it, nor the answers. A second time changes nothing. Code: `picture_choice_missing`.
+         */
+        post: operations["post_api_v1_problem_reports_number_passing_on"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/problem-reports/{number}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The picture of a report */
+        get: operations["get_api_v1_problem_reports_number_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles/{id}/relations": {
         parameters: {
             query?: never;
@@ -21121,6 +21395,46 @@ export interface paths {
         get: operations["get_api_v1_public_plugin_forms_key"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/problem-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a problem on a workspace's own site
+         * @description For a page that only the site's address names, such as its sign-in. No sign-in. Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: those of a signed-in report, and `no_workspace`, `email_invalid`, `bot_check_needed` (with `provider` and `site_key`), `bot_check_failed`, `bot_check_unavailable`.
+         */
+        post: operations["post_api_v1_public_problem_reports"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/problem-reports/{page}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a problem on a public page
+         * @description `page` and the `key` in that page's address: `form`, `verify`, `manage-booking`, `waitlist-offer`, `quote`, `proposal`, `proposal-scope` and `proposal-questions` with the code of the link; `booking`, `menu`, `chat`, `join` and `customer-area` with the workspace's handle. No sign-in. Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: those of a signed-in report, and `no_workspace`, `email_invalid`, `bot_check_needed` (with `provider` and `site_key`), `bot_check_failed`, `bot_check_unavailable`.
+         */
+        post: operations["post_api_v1_public_problem_reports_page_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -27849,6 +28163,11 @@ export interface components {
         };
         AgentProposal: {
             id: number;
+            /** @description The workspace it was asked for, and the only one it can be decided in */
+            workspace?: {
+                id: number;
+                name: string;
+            };
             agent: {
                 name: string | null;
                 nameAr: string | null;
@@ -31145,6 +31464,8 @@ export interface components {
                 [key: string]: "off" | "ask" | "allowed";
             };
             added_by?: components["schemas"]["ChatPerson"] | null;
+            /** @description This person started the chat (people only, in an opened chat). */
+            started?: boolean;
             joined_at?: string | null;
         };
         ChatMessage: {
@@ -31498,6 +31819,8 @@ export interface components {
                 replies: components["schemas"]["ChatMessage"][];
                 /** @description Whether it is in your Threads. */
                 following: boolean;
+                /** @description The last message you read in it. Null when you do not follow it. */
+                read_to?: number | null;
             };
         };
         ChatTranscriptRequest: {
@@ -31797,6 +32120,10 @@ export interface components {
                     name: string;
                     contact_id?: number;
                     reason?: string;
+                    /** @description The reason as a fixed `code`, with its values, for a screen to word in the reader's language. Left out when there is no code for it. */
+                    why?: {
+                        [key: string]: unknown;
+                    };
                     changes?: string[];
                 }[];
                 fixes?: {
@@ -40651,6 +40978,41 @@ export interface components {
             marketing: boolean;
             share: boolean;
         };
+        MyProblemReport: {
+            number: number;
+            /** @description As people say it: P-1041. */
+            label: string;
+            /** @enum {string} */
+            status: "new" | "looking" | "closed";
+            words: string;
+            picture: boolean;
+            answers: {
+                /** @description Null when the name of the team's person is not for you. */
+                by: {
+                    profile_id: number | null;
+                    name: string;
+                } | null;
+                id: number;
+                from_team: boolean;
+                body: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            /**
+             * Format: date-time
+             * @description When an admin passed it on to the platform administrators.
+             */
+            passed_on_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it is deleted by itself, as things stand.
+             */
+            goes_at: string;
+        };
         MyRouteOpinion: {
             id: number;
             route_id: number;
@@ -40791,6 +41153,8 @@ export interface components {
             order: number;
             requiredRole?: string | null;
             requiredPermission?: string | null;
+            /** @description On a plugin's entry that counts what waits: the plugin's GET route, which answers `{"data": {"count": 3, "urgent": true}}` for the caller. */
+            countPath?: string;
         };
         NavigationListResponse: {
             data: components["schemas"]["NavigationItem"][];
@@ -41247,6 +41611,61 @@ export interface components {
             perPage: number;
             total: number;
             totalPages: number;
+        };
+        PassedOnProblemReport: {
+            number: number;
+            words: string;
+            picture: boolean;
+            passed_on: {
+                workspace: string;
+                by: string;
+                /** Format: date-time */
+                at: string;
+            };
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page: string | null;
+            /** @description What the person was doing, as `domain:key` of a text. */
+            doing: string | null;
+            steps: components["schemas"]["ProblemReportStep"][];
+            /** @enum {string} */
+            language: "en" | "ar";
+            browser: string | null;
+            device: string | null;
+            screen: {
+                width: number;
+                height: number;
+            } | null;
+            version: string | null;
+            /** Format: date-time */
+            sent_at: string;
+        };
+        PassedOnProblemReportWithId: {
+            id: number;
+            number: number;
+            words: string;
+            picture: boolean;
+            passed_on: {
+                workspace: string;
+                by: string;
+                /** Format: date-time */
+                at: string;
+            };
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page: string | null;
+            /** @description What the person was doing, as `domain:key` of a text. */
+            doing: string | null;
+            steps: components["schemas"]["ProblemReportStep"][];
+            /** @enum {string} */
+            language: "en" | "ar";
+            browser: string | null;
+            device: string | null;
+            screen: {
+                width: number;
+                height: number;
+            } | null;
+            version: string | null;
+            /** Format: date-time */
+            sent_at: string;
         };
         PasswordResetApproverCoverageResponse: {
             data: {
@@ -43223,6 +43642,152 @@ export interface components {
         };
         PrivateDirectResponse: {
             data: components["schemas"]["PrivateDirectDetail"];
+        };
+        ProblemReport: {
+            number: number;
+            /** @description As people say it: P-1041. */
+            label: string;
+            /** @enum {string} */
+            status: "new" | "looking" | "closed";
+            words: string;
+            picture: boolean;
+            reporter: {
+                /**
+                 * @description A visitor was not signed in.
+                 * @enum {string}
+                 */
+                kind: "member" | "customer" | "visitor";
+                profile_id: number | null;
+                name: string | null;
+                email: string | null;
+            };
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page: string | null;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** @description What the person was doing, as `domain:key` of a text. */
+            doing: string | null;
+            steps: components["schemas"]["ProblemReportStep"][];
+            /** @enum {string} */
+            language: "en" | "ar";
+            browser: string | null;
+            device: string | null;
+            screen: {
+                width: number;
+                height: number;
+            } | null;
+            version: string | null;
+            answers: {
+                id: number;
+                from_team: boolean;
+                by: {
+                    profile_id: number | null;
+                    name: string;
+                };
+                body: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            /** @description False for a visitor who gave no address. */
+            can_answer: boolean;
+            passed_on: {
+                by: {
+                    profile_id: number | null;
+                    name: string;
+                };
+                /** Format: date-time */
+                at: string;
+                picture: boolean;
+            } | null;
+            /**
+             * Format: date-time
+             * @description When it is deleted by itself, as things stand.
+             */
+            goes_at: string;
+        };
+        ProblemReportAnswerRequest: {
+            body: string;
+        };
+        ProblemReportCounts: {
+            new: number;
+            open: number;
+            closed: number;
+        };
+        ProblemReportPassOnRequest: {
+            /** @description Whether the picture goes along. */
+            picture: boolean;
+        };
+        ProblemReportRequest: {
+            words?: string;
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page?: string | null;
+            /** @description What the person was doing, as `domain:key` of a text. */
+            doing?: string | null;
+            /** @description The newest 30 are kept. */
+            steps?: {
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                kind: "opened" | "pressed" | "failed";
+                /** @description A key of Whity's own texts, as `domain:key`. */
+                label?: string | null;
+                count?: number;
+                /** @description For a failure: the HTTP status. */
+                status?: number | null;
+                /** @description For a failure: the error reference, such as 7f3a-91c2. */
+                reference?: string | null;
+            }[];
+            /** @enum {string} */
+            language?: "en" | "ar";
+            screen?: {
+                width: number;
+                height: number;
+            };
+            version?: string;
+        };
+        ProblemReportStatusRequest: {
+            /** @enum {string} */
+            status: "new" | "looking" | "closed";
+        };
+        ProblemReportStep: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "opened" | "pressed" | "failed";
+            /** @description A key of Whity's own texts, as `domain:key`. */
+            label: string | null;
+            count: number;
+            /** @description For a failure: the HTTP status. */
+            status: number | null;
+            /** @description For a failure: the error reference, such as 7f3a-91c2. */
+            reference: string | null;
+        };
+        ProblemReportSummary: {
+            number: number;
+            /** @description As people say it: P-1041. */
+            label: string;
+            /** @enum {string} */
+            status: "new" | "looking" | "closed";
+            words: string;
+            picture: boolean;
+            reporter: {
+                /**
+                 * @description A visitor was not signed in.
+                 * @enum {string}
+                 */
+                kind: "member" | "customer" | "visitor";
+                profile_id: number | null;
+                name: string | null;
+                email: string | null;
+            };
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page: string | null;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
         };
         ProductConnection: {
             id: number;
@@ -45502,6 +46067,39 @@ export interface components {
             }[];
             brand: components["schemas"]["PublicWorkspaceBrand"] | null;
         };
+        PublicProblemReportRequest: {
+            words?: string;
+            /** @description A route such as /documents/[id], or `domain:key` of a text. */
+            page?: string | null;
+            /** @description What the person was doing, as `domain:key` of a text. */
+            doing?: string | null;
+            /** @description The newest 30 are kept. */
+            steps?: {
+                /** Format: date-time */
+                at: string;
+                /** @enum {string} */
+                kind: "opened" | "pressed" | "failed";
+                /** @description A key of Whity's own texts, as `domain:key`. */
+                label?: string | null;
+                count?: number;
+                /** @description For a failure: the HTTP status. */
+                status?: number | null;
+                /** @description For a failure: the error reference, such as 7f3a-91c2. */
+                reference?: string | null;
+            }[];
+            /** @enum {string} */
+            language?: "en" | "ar";
+            screen?: {
+                width: number;
+                height: number;
+            };
+            version?: string;
+            /** @description Only to get an answer. */
+            email?: string;
+            /** @description Hidden from people. Send it empty. */
+            website?: string;
+            bot_token?: string;
+        };
         PublicProposal: {
             number: string;
             title: string;
@@ -45902,6 +46500,15 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description The tokens a person's Higher contrast changes (TH.12), per mode. Absent when it changes none. */
+            theme_high?: {
+                light?: {
+                    [key: string]: string;
+                };
+                dark?: {
+                    [key: string]: string;
+                };
+            };
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
             /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
@@ -48046,6 +48653,10 @@ export interface components {
         };
         SearchResponse: {
             data: components["schemas"]["SearchGroup"][];
+            /** @description What to pass as `time` to be left with some of these results, not all */
+            times?: ("this_week" | "this_month" | "last_month" | "this_year")[];
+            /** @description Sent as true when there was no time to look everywhere: there may be more, and no result doesn't mean there is none */
+            incomplete?: boolean;
         };
         SearchType: {
             type: string;
@@ -135661,6 +136272,490 @@ export interface operations {
             };
         };
     };
+    post_api_v1_me_problem_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportRequest"];
+                "multipart/form-data": {
+                    /** @description The same JSON, as text. */
+                    report: string;
+                    /** Format: binary */
+                    picture?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyProblemReport"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many in an hour */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Pictures can't be taken right now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_problem_reports_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report and its answers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyProblemReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_problem_reports_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_problem_reports_number_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyProblemReport"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many in an hour */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_problem_reports_number_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MyProblemReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_problem_reports_number_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture, drawn again without what a camera adds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_push_devices: {
         parameters: {
             query?: never;
@@ -144330,6 +145425,218 @@ export interface operations {
                 };
             };
             /** @description Assignment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_passed_on_problem_reports: {
+        parameters: {
+            query?: {
+                /** @description From 1 */
+                page?: number;
+                /** @description Up to 100; 25 if left out */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PassedOnProblemReportWithId"][];
+                        page: number;
+                        per_page: number;
+                        total: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_passed_on_problem_reports_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PassedOnProblemReportWithId"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_passed_on_problem_reports_id_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture, drawn again without what a camera adds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -154964,6 +156271,653 @@ export interface operations {
             };
         };
     };
+    get_api_v1_problem_reports: {
+        parameters: {
+            query?: {
+                /** @description Open is new and being looked at */
+                status?: "open" | "closed";
+                /** @description From 1 */
+                page?: number;
+                /** @description Up to 100; 25 if left out */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReportSummary"][];
+                        counts: components["schemas"]["ProblemReportCounts"];
+                        page: number;
+                        per_page: number;
+                        total: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_problem_reports_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReportCounts"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_problem_reports_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_problem_reports_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReport"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_problem_reports_number_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReport"];
+                        /** @description For a visitor: whether the email went. Null for somebody signed in. */
+                        emailed: boolean | null;
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A visitor who gave no address can't be answered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_problem_reports_number_passing_on: {
+        parameters: {
+            query?: {
+                /** @description False to leave the picture out */
+                picture?: boolean;
+            };
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What they would read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PassedOnProblemReport"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_problem_reports_number_passing_on: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemReportPassOnRequest"];
+            };
+        };
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProblemReport"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_problem_reports_number_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture, drawn again without what a camera adds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed, or not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such report here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_profiles_id_relations: {
         parameters: {
             query?: never;
@@ -163751,6 +165705,207 @@ export interface operations {
                 };
             };
             /** @description Temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_problem_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicProblemReportRequest"];
+                "multipart/form-data": {
+                    /** @description The same JSON, as text. */
+                    report: string;
+                    /** Format: binary */
+                    picture?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Received */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            number: number;
+                            label: string;
+                            answer_by_email: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many from one address in an hour, or to one workspace in a day */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Reports, or pictures, can't be taken right now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_problem_reports_page_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicProblemReportRequest"];
+                "multipart/form-data": {
+                    /** @description The same JSON, as text. */
+                    report: string;
+                    /** Format: binary */
+                    picture?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Received */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            number: number;
+                            label: string;
+                            answer_by_email: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something to put right: `details.code` says what */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many from one address in an hour, or to one workspace in a day */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Reports, or pictures, can't be taken right now */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -174525,6 +176680,8 @@ export interface operations {
                 q: string;
                 /** @description Comma-separated types to search (document, form, person, ou, or a plugin data-type key). Default: all you may list */
                 types?: string;
+                /** @description Only records of this time: this_week, this_month, last_month, this_year. Types whose records have no date give none */
+                time?: string;
                 /** @description Most results per type (default 5, max 20) */
                 limit?: number;
             };

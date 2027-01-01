@@ -90,19 +90,19 @@ final class AgentActionsApiHandler
 
         $action = $this->actions->find($id, $tenantId);
         if ($action === null || $action['on_behalf_of_profile_id'] !== $profileId) {
-            return Response::error('Action not found', 404);
+            return Response::error('Action not found', 404, ['code' => 'undo_gone']);
         }
         if ($action['status'] !== AgentActionRepository::DONE) {
-            return Response::error('This was already undone', 409);
+            return Response::error('This was already undone', 409, ['code' => 'undone_already']);
         }
         if ($action['emptied']) {
-            return Response::error('This can no longer be undone: the hidden values it needs were removed when its undo time ended', 409);
+            return Response::error('This can no longer be undone: the hidden values it needs were removed when its undo time ended', 409, ['code' => 'undo_late']);
         }
         if ($action['undoable_until'] === null || $action['inverse'] === null) {
-            return Response::error('This can\'t be undone', 409);
+            return Response::error('This can\'t be undone', 409, ['code' => 'undo_none']);
         }
         if (strtotime($action['undoable_until'] . ' UTC') <= time()) {
-            return Response::error('This can no longer be undone: its undo window has closed', 409);
+            return Response::error('This can no longer be undone: its undo window has closed', 409, ['code' => 'undo_late']);
         }
 
         // As the person, not the agent: their own RBAC, no grant, no proposal.
@@ -110,19 +110,19 @@ final class AgentActionsApiHandler
         try {
             $result = $this->toolsCall->undo($person, $action);
         } catch (UndoConflictException $e) {
-            return Response::error($e->clientMessage, 409);
+            return Response::error($e->clientMessage, 409, ['code' => 'undo_changed']);
         } catch (McpException) {
             // A check refused it: the person may no longer make this change.
-            return Response::error('Undo failed: you can no longer make this change.', 422);
+            return Response::error('Undo failed: you can no longer make this change.', 422, ['code' => 'undo_not_allowed']);
         }
         if (!is_array($result) || ($result['isError'] ?? false) === true) {
             $text = is_array($result) ? ($result['content'][0]['text'] ?? '') : '';
-            return Response::error('Undo failed: ' . (is_string($text) && $text !== '' ? $text : 'the inverse operation refused'), 422);
+            return Response::error('Undo failed: ' . (is_string($text) && $text !== '' ? $text : 'the inverse operation refused'), 422, ['code' => 'undo_refused']);
         }
 
         // Atomic: only the caller that moves it from done records the undo.
         if (!$this->actions->markUndone($id, $tenantId, $profileId, $result)) {
-            return Response::error('This was already undone', 409);
+            return Response::error('This was already undone', 409, ['code' => 'undone_already']);
         }
         if ($action['proposal_id'] !== null) {
             $this->proposals?->markUndone((int) $action['proposal_id'], $tenantId);

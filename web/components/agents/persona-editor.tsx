@@ -31,13 +31,13 @@ import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
-  refusalText,
   templateGroups,
   toolsetsFromSplits,
   type AgentLanguage,
   type AgentTone,
   type WorkspaceAgent,
 } from './workspace-agents';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 
 const NAME_MAX = 60;
 const ROLE_MAX = 200;
@@ -46,6 +46,7 @@ const INSTRUCTIONS_MAX = 4000;
 
 export function PersonaEditor({ agent }: { agent: WorkspaceAgent | null }) {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const router = useRouter();
   const { addToast } = useToast();
 
@@ -89,7 +90,7 @@ export function PersonaEditor({ agent }: { agent: WorkspaceAgent | null }) {
           : await api.PATCH('/api/v1/agents/{id}', { params: { path: { id: agent.id } }, body: persona });
       const fallback = t('agents.error.save', 'This agent could not be saved. Try again.');
       if (!response.ok) {
-        setError(refusalText(error, fallback));
+        setError(refusal(error, fallback));
         return;
       }
       addToast(t('agents.saved', 'Saved'), 'success');
@@ -119,9 +120,10 @@ export function PersonaEditor({ agent }: { agent: WorkspaceAgent | null }) {
   const counter = (text: string, id: string) =>
     tooLong(text) ? (
       <p id={id} className="text-sm text-error-text">
-        {t('agents.instructions.tooLong', '{count} of {max} characters. Shorten it a little.')
-          .replace('{count}', text.length.toLocaleString('en'))
-          .replace('{max}', INSTRUCTIONS_MAX.toLocaleString('en'))}
+        {t('agents.instructions.tooLong', '{count} of {max} characters. Shorten it a little.', {
+          count: text.length.toLocaleString('en'),
+          max: INSTRUCTIONS_MAX.toLocaleString('en'),
+        })}
       </p>
     ) : (
       <p id={id} className="text-end text-sm text-muted-foreground tabular-nums">

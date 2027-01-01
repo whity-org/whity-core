@@ -573,11 +573,15 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
         $payload = $this->render->labelCalls[0];
         self::assertSame(['preset' => 'a4'], $payload['sheet']);
         self::assertSame(['columns' => 3, 'rows' => 7, 'widthMm' => 63.5, 'heightMm' => 38.1, 'gapXMm' => 2.5, 'gapYMm' => 0.0], $payload['grid']);
+        self::assertArrayNotHasKey('layout', $payload, 'a plain sheet is sent as it always was');
         self::assertSame('For Example Bakery', $payload['labels'][0][0]['text']);
         self::assertSame('For Example Clinic', $payload['labels'][1][0]['text']);
         self::assertSame([], $this->render->flowCalls, 'a label sheet is not a flowing document');
 
-        self::assertSame(404, $this->printLabels(self::OWNER, $id, ['records' => ['document:99999']])->getStatusCode());
+        $gone = $this->printLabels(self::OWNER, $id, ['records' => ['document:99999']]);
+        self::assertSame([404, 'record_gone'], [$gone->getStatusCode(), json_decode($gone->getBody(), true)['details']['code'] ?? null]);
+        $many = $this->printLabels(self::OWNER, $id, ['records' => array_fill(0, 501, 'document:1')]);
+        self::assertSame(['code' => 'records_many', 'max' => 500], json_decode($many->getBody(), true)['details']);
         self::assertSame(422, $this->printLabels(self::OWNER, $id, ['records' => ['invoice:1']])->getStatusCode(), 'records of another type');
     }
 
@@ -604,6 +608,17 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
         self::assertSame(422, $this->printLabels(self::OWNER, $id, ['csv' => "Name\n", 'columns' => ['Name' => 'document.title']])->getStatusCode(), 'no rows');
         self::assertSame(422, $this->printLabels(self::OWNER, $id, ['csv' => "Name\n\xff\n", 'columns' => ['Name' => 'document.title']])->getStatusCode(), 'not UTF-8');
         self::assertSame(422, $this->printLabels(self::OWNER, $id, [])->getStatusCode(), 'records or a csv');
+
+        // #3480: each reason has a code, with what its words need.
+        $why = fn (string $file, array $columns): array => json_decode($this->printLabels(self::OWNER, $id, ['csv' => $file, 'columns' => $columns])->getBody(), true)['details'] ?? [];
+        $name = ['Name' => 'document.title'];
+        self::assertSame(['code' => 'csv_column_gone', 'column' => 'Phone'], $why($csv, ['Phone' => 'document.title']));
+        self::assertSame(['code' => 'csv_field_gone', 'column' => 'Name'], $why($csv, ['Name' => 'invoice.total']));
+        self::assertSame(['code' => 'csv_no_rows'], $why("Name\n", $name));
+        self::assertSame(['code' => 'csv_empty'], $why('', $name));
+        self::assertSame(['code' => 'csv_no_match'], $why($csv, []));
+        self::assertSame(['code' => 'csv_rows_many', 'max' => 5000], $why("Name\n" . str_repeat("A\n", 5001), $name));
+        self::assertSame(['code' => 'csv_large', 'max' => 2], $why("Name\n" . str_repeat('A', 2 * 1024 * 1024), $name));
     }
 
     public function testALabelWithARequiredFieldMissingRefusesThePrintAndNamesIt(): void
@@ -617,6 +632,7 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
             [['label' => 1, 'fields' => ['company.tax_number']], ['label' => 2, 'fields' => ['company.tax_number']]],
             json_decode($res->getBody(), true)['details']['missing'],
         );
+        self::assertSame('labels_missing', json_decode($res->getBody(), true)['details']['code'] ?? null);
         self::assertSame([], $this->render->labelCalls, 'nothing was sent to Whity Render');
     }
 
@@ -629,6 +645,7 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
         self::assertSame(409, $this->printLabels(self::OWNER, $id, ['csv' => "a\nb\n", 'columns' => ['a' => 'document.title']])->getStatusCode(), 'nothing published');
         $res = $this->printLabels(self::OWNER, $id, ['csv' => "a\nb\n", 'columns' => ['a' => 'document.title'], 'draft' => true]);
         self::assertSame(422, $res->getStatusCode(), 'no grid yet');
+        self::assertSame('sheet_no_grid', json_decode($res->getBody(), true)['details']['code'] ?? null);
     }
 
     public function testATemplatesOwnFieldsPublishAndPrintFromACsv(): void
@@ -701,6 +718,23 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
+
+    public function testALabelSheetPrintsInTheArrangementItChose(): void
+    {
+        $grid = ['columns' => 1, 'rows' => 1, 'size' => ['widthMm' => 80, 'heightMm' => 50], 'gapMm' => 0, 'layout' => 'band'];
+        $id = $this->labelSheet([$this->para('For ', $this->field('document.title'))], $grid);
+        $this->publish(self::OWNER, $id, '"1"');
+        $record = $this->issue(self::OWNER, 'Example Bakery');
+
+        self::assertSame(200, $this->printLabels(self::OWNER, $id, ['records' => ['document:' . $record]])->getStatusCode());
+        self::assertSame('band', $this->render->labelCalls[0]['layout'] ?? null);
+
+        $unknown = $this->sources->create($this->request('POST', '/api/document-sources', self::OWNER, (string) json_encode([
+            'kind' => 'label', 'title' => 'Parcel labels',
+            'page' => ['size' => 'A4', 'marginMm' => 16, 'letterhead' => false, 'labels' => ['layout' => 'fancy'] + $grid], 'blocks' => [],
+        ])));
+        self::assertSame(422, $unknown->getStatusCode());
+    }
 
     /**
      * A label sheet of Avery L7160 labels for issued documents.

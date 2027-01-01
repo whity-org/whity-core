@@ -154,6 +154,13 @@ function readReturnTo(search: string): ReturnTo {
   };
 }
 
+/** The fixed reason in a refusal's `details`; its sentence is English only. */
+function refusalReason(body: unknown): string | null {
+  const details = (body as { details?: { reason?: unknown; code?: unknown } | null } | null | undefined)?.details;
+  const reason = details?.reason ?? details?.code;
+  return typeof reason === 'string' ? reason : null;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const homePath = useHomePath();
@@ -358,6 +365,30 @@ export default function LoginPage() {
     return Object.keys(errors).length === 0;
   };
 
+  /** Why the server refused, when it is more than a wrong password or code (#3480). */
+  const refusedWords = (status: number, body: unknown): string | null => {
+    switch (refusalReason(body)) {
+      case 'access_paused':
+        return t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.');
+      case 'workspace_closing':
+        return t('login.error.closing', 'This workspace is closing. Ask an owner if you still need it.');
+      case 'sign_in_expired':
+        return t('login.error.expired', 'That took too long. Sign in again.');
+      default:
+        return status === 429 ? t('emailCode.tooMany', 'Too many tries. Wait a while, then try again.') : null;
+    }
+  };
+
+  /** Back to the email and password, when the half-finished sign-in is over. */
+  const startAgain = () => {
+    setPendingMemberships(null);
+    setRequires2fa(false);
+    setBackupCodeMode(false);
+    setTwoFactorError(null);
+    setNoMatch(false);
+    setRefused(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -408,9 +439,8 @@ export default function LoginPage() {
           await enter();
         }
       } else {
-        const errorData = ((loginError_ ?? {}) as unknown) as { message?: string; details?: { reason?: string } };
         // Said only after the right password: another password, a code or a new workspace would not help them.
-        const paused = errorData.details?.reason === 'access_paused';
+        const paused = refusalReason(loginError_) === 'access_paused';
         // WHIT-1686: the same words for a wrong password and an address with
         // no account, as the server's 401 is the same for both, so nothing is
         // given away. The inline box (WC-98) says it in plain words and offers
@@ -419,11 +449,10 @@ export default function LoginPage() {
         setRefused(!paused);
         if (!paused) setRefusals((count) => count + 1);
         setLoginError(
-          paused
-            ? t('login.error.paused', 'Your access is paused. Ask your workspace’s administrator.')
-            : response.status === 401
-            ? t('login.error.noMatch', 'That email and password don’t match an account here.')
-            : errorData.message || t('login.error.retry', 'We couldn’t sign you in. Try again.')
+          refusedWords(response.status, loginError_) ??
+            (response.status === 401
+              ? t('login.error.noMatch', 'That email and password don’t match an account here.')
+              : t('login.error.retry', 'We couldn’t sign you in. Try again.'))
         );
       }
     } catch {
@@ -468,30 +497,16 @@ export default function LoginPage() {
         await refreshAuth();
         await enter();
       } else {
-        const errorData = ((selectError ?? {}) as unknown) as { message?: string };
-        const message =
-          response.status === 403
-            ? t('workspace.error.notMember', 'You are not a member of that workspace.')
-            : errorData.message || t('workspace.error.generic', 'Could not select workspace');
-        setLoginError(message);
-        addToast(
-          t('workspace.error.withStatus', 'Workspace selection failed ({status}): {message}', {
-            status: response.status,
-            message,
-          }),
-          'error'
+        if (refusalReason(selectError) === 'sign_in_expired') startAgain();
+        setLoginError(
+          refusedWords(response.status, selectError) ??
+            (response.status === 403
+              ? t('workspace.error.notMember', 'You are not a member of that workspace.')
+              : t('workspace.error.failed', 'We couldn’t open that workspace. Try again.'))
         );
       }
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : t('workspace.error.generic', 'Could not select workspace');
-      setLoginError(message);
-      addToast(
-        t('workspace.error.transport', 'Workspace selection failed: {message}', { message }),
-        'error'
-      );
+    } catch {
+      setLoginError(t('login.error.offline', 'We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setSelectingTenant(false);
     }
@@ -537,38 +552,27 @@ export default function LoginPage() {
         // 2FA successful - refresh auth state and redirect
         await refreshAuth();
         await enter();
-      } else if (response.status === 401) {
-        const errorMsg = backupCodeMode
-          ? t('recovery.error.invalid', 'Invalid recovery code. Please try again.')
-          : t('twoFactor.error.invalid', 'Invalid authenticator code. Please try again.');
-        setTwoFactorError(errorMsg);
-        addToast(
-          t('twoFactor.error.withStatus', 'Verification failed ({status}): {message}', {
-            status: 401,
-            message: errorMsg,
-          }),
-          'error'
-        );
-        setTwoFactorCode('');
       } else {
-        const errorData = ((twoFactorFailure ?? {}) as unknown) as { message?: string };
-        const errorMsg =
-          errorData.message || t('twoFactor.error.generic', 'Verification failed. Please try again.');
-        setTwoFactorError(errorMsg);
-        addToast(
-          t('twoFactor.error.withStatus', 'Verification failed ({status}): {message}', {
-            status: response.status,
-            message: errorMsg,
-          }),
-          'error'
-        );
+        const words = refusedWords(response.status, twoFactorFailure);
         setTwoFactorCode('');
+        if (refusalReason(twoFactorFailure) === 'sign_in_expired') {
+          // No code can help any more: back to the first step, which says why.
+          startAgain();
+          setLoginError(words);
+          return;
+        }
+        setTwoFactorError(
+          words ??
+            (response.status !== 401
+              ? t('twoFactor.error.generic', 'Verification failed. Please try again.')
+              : backupCodeMode
+              ? t('recovery.error.invalid', 'Invalid recovery code. Please try again.')
+              : t('twoFactor.error.invalid', 'Invalid authenticator code. Please try again.'))
+        );
       }
     } catch {
       // Network/transport error — no HTTP status is available.
-      const errorMsg = t('twoFactor.error.transport', 'An error occurred. Please try again.');
-      setTwoFactorError(errorMsg);
-      addToast(errorMsg, 'error');
+      setTwoFactorError(t('login.error.offline', 'We couldn’t reach the server. Check your connection and try again.'));
       setTwoFactorCode('');
     } finally {
       setTwoFactorLoading(false);

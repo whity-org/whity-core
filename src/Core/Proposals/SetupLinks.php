@@ -91,16 +91,16 @@ final class SetupLinks
     public function create(int $tenantId, ?int $actor, array $data, ?DealViewer $viewer = null): array
     {
         if (!is_int($data['template_id'] ?? null)) {
-            throw ProposalsRejectedException::field('template_id', 'Choose a template');
+            throw ProposalsRejectedException::field('template_id', 'Choose a template', code: 'choose_template');
         }
         $template = $this->catalog->template($tenantId, $data['template_id']);
         if (!$this->askable($tenantId, $template)) {
-            throw ProposalsRejectedException::field('template_id', 'This template has no questions to send');
+            throw ProposalsRejectedException::field('template_id', 'This template has no questions to send', code: 'no_questions');
         }
         $who = $this->proposals->customer($tenantId, $data, $viewer);
         $title = $data['title'] ?? '';
         if (!is_string($title) || mb_strlen(trim($title)) > 200) {
-            throw ProposalsRejectedException::field('title', 'The title is at most 200 characters');
+            throw ProposalsRejectedException::field('title', 'The title is at most 200 characters', code: 'text_long', more: ['max' => 200]);
         }
         $token = PublicToken::make(32);
         $id = $this->db->insert(

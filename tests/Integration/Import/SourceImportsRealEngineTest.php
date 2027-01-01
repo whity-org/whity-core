@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Support\SkippedRowsInAnyLanguage;
 use Whity\Api\SourceImportApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Accounting\AccountingDb;
@@ -21,6 +22,7 @@ use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Import\ImportKinds;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceFiles;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
@@ -50,6 +52,8 @@ use Whity\Sdk\Contribute\WorkspaceEInvoicing;
  */
 final class SourceImportsRealEngineTest extends TestCase
 {
+    use SkippedRowsInAnyLanguage;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -144,7 +148,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $people = $this->checked('hubspot', 'contacts', 'hubspot-contacts.csv');
         self::assertSame([2, 0, 1], $this->counts($people), 'nothing is written by a check');
-        self::assertSame(['The email address doesn’t look right'], $this->reasons($people));
+        self::assertSame(['The email address doesn\'t look right'], $this->reasons($people));
         self::assertNull($this->contacts->findBy(1, 'email', 'ahmad@examplecafe.com'));
         $this->imports->run(1, SourceImports::file('hubspot', 'contacts'), $people['id'], self::AMRO);
 
@@ -156,7 +160,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $again = $this->checked('hubspot', 'contacts', 'hubspot-contacts.csv');
         self::assertSame([0, 0, 3], $this->counts($again));
-        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn’t look right'], $this->reasons($again));
+        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn\'t look right'], $this->reasons($again));
         self::assertSame(4, (int) $this->value('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'));
     }
 
@@ -279,6 +283,12 @@ final class SourceImportsRealEngineTest extends TestCase
 
         self::assertSame([2, 0, 1], $this->counts($import));
         self::assertSame(['Won already; only open deals come in'], $this->reasons($import));
+        // #3480: after the import has run, its file still says why in the reader's language.
+        $kinds = new ImportKinds();
+        SourceFiles::register($kinds);
+        $file = $this->imports->skippedCsv(1, SourceImports::file('hubspot', 'deals'), $import['id'], true, self::skippedRowWords('ar', $kinds));
+        self::assertStringContainsString('السبب', $file);
+        self::assertStringNotContainsString('Won already', $file);
         $cakes = $this->row("SELECT d.value_minor, d.currency, d.expected_close_on, d.company_id, d.source, s.name AS stage FROM crm_deals d JOIN crm_stages s ON s.id = d.stage_id WHERE d.title = 'Example Cafe wedding cakes'");
         self::assertSame(1200000, (int) $cakes['value_minor']);
         self::assertSame('JOD', $cakes['currency']);

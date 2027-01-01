@@ -105,7 +105,7 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertSame([7, ['en' => 'Food from near you'], 'open'], [$changed['signup_form_id'], $changed['about'], $changed['join_mode']]);
         self::assertSame('The Market', $this->platforms->live(self::MARKET)['name']['en'] ?? null);
 
-        self::assertSame('signup_form_id', $this->refused(fn () => $this->platforms->update($this->market(), ['signup_form_id' => 8]))->extra['field'], 'not one of its published forms');
+        self::assertSame(['signup_form_id', 'form_gone'], self::why($this->refused(fn () => $this->platforms->update($this->market(), ['signup_form_id' => 8]))), 'not one of its published forms');
         $this->platforms->update($this->market(), ['status' => 'paused', 'about' => '']);
         self::assertNull($this->platforms->live(self::MARKET));
         self::assertSame([], $this->platforms->get(self::MARKET)['about'] ?? null);
@@ -145,8 +145,8 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertSame([1200, 1000], array_column($history, 'value'));
         self::assertSame(['id' => self::AMRO, 'name' => 'Amro Saleh'], $history[0]['set_by']);
 
-        self::assertSame('from', $this->refused(fn () => $this->rules->set($market, $key, 1, self::AMRO, '2027-01-01T00:00:00Z'))->extra['field'], 'never before now');
-        self::assertSame('value', $this->refused(fn () => $this->rules->set($market, $key, 10001, self::AMRO))->extra['field']);
+        self::assertSame(['from', 'from_past'], self::why($this->refused(fn () => $this->rules->set($market, $key, 1, self::AMRO, '2027-01-01T00:00:00Z'))), 'never before now');
+        self::assertSame(['value', 'value_high'], self::why($this->refused(fn () => $this->rules->set($market, $key, 10001, self::AMRO))));
         self::assertSame(404, $this->refused(fn () => $this->rules->set($market, 'no.such.rule', 1, self::AMRO))->status);
     }
 
@@ -221,8 +221,8 @@ final class PlatformsRealEngineTest extends TestCase
         $plan = $this->plans->create($market, ['key' => 'starter', 'name' => ['en' => 'Starter', 'ar' => 'البداية'], 'price_minor' => 9000, 'limits' => ['listings.max' => 20, 'orders.per_month' => null]], self::AMRO);
         self::assertSame(['JOD', 'month', ['listings.max' => 20]], [$plan['currency'], $plan['interval'], $plan['limits']]);
         self::assertSame(10000, $this->plans->update($market, $plan['id'], ['price_minor' => 10000], self::AMRO)['price_minor'], 'nobody is on it');
-        self::assertSame('key', $this->refused(fn () => $this->plans->create($market, ['key' => 'starter', 'name' => 'Again'], self::AMRO))->extra['field']);
-        self::assertSame('limits', $this->refused(fn () => $this->plans->create($market, ['key' => 'odd', 'name' => 'Odd', 'limits' => ['listings' => 3]], self::AMRO))->extra['field']);
+        self::assertSame(['key', 'key_taken'], self::why($this->refused(fn () => $this->plans->create($market, ['key' => 'starter', 'name' => 'Again'], self::AMRO))));
+        self::assertSame(['limits', 'limit_wrong'], self::why($this->refused(fn () => $this->plans->create($market, ['key' => 'odd', 'name' => 'Odd', 'limits' => ['listings' => 3]], self::AMRO))));
 
         $vendor = $this->vendor(self::BAKERY, ['plan_id' => $plan['id']]);
         self::assertSame([$plan['id'] => 1], $this->plans->vendorCounts($market));
@@ -233,7 +233,7 @@ final class PlatformsRealEngineTest extends TestCase
 
         self::assertSame($plan['id'], $this->vendors->update($market, $vendor['id'], ['plan_id' => $plan['id']], self::AMRO)['plan']['id'] ?? null, 'one on it stays');
         $other = $this->vendor(self::CAFE);
-        self::assertSame('plan_id', $this->refused(fn () => $this->vendors->update($market, $other['id'], ['plan_id' => $plan['id']], self::AMRO))->extra['field'], 'nobody new');
+        self::assertSame(['plan_id', 'plan_gone'], self::why($this->refused(fn () => $this->vendors->update($market, $other['id'], ['plan_id' => $plan['id']], self::AMRO))), 'nobody new');
     }
 
     public function testAVendorsLimitIsItsPlansWhileItIsOnThePlatform(): void
@@ -262,11 +262,11 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertSame(['food', 'sweets', 'cakes', 'home'], array_column($this->categories->list($market->id), 'key'));
         self::assertSame([1, 2, 3, 1], array_column($this->categories->list($market->id), 'level'));
 
-        self::assertSame('parent_id', $this->refused(fn () => $this->categories->create($market, ['key' => 'deep', 'name' => 'Deep', 'parent_id' => $cakes['id']]))->extra['field']);
-        self::assertSame('parent_id', $this->refused(fn () => $this->categories->update($market, $food['id'], ['parent_id' => $cakes['id']]))->extra['field'], 'not under itself');
-        self::assertSame('parent_id', $this->refused(fn () => $this->categories->update($market, $food['id'], ['parent_id' => $home['id']]))->extra['field'], 'four deep');
+        self::assertSame(['parent_id', 'too_deep'], self::why($this->refused(fn () => $this->categories->create($market, ['key' => 'deep', 'name' => 'Deep', 'parent_id' => $cakes['id']]))));
+        self::assertSame(['parent_id', 'parent_inside'], self::why($this->refused(fn () => $this->categories->update($market, $food['id'], ['parent_id' => $cakes['id']]))), 'not under itself');
+        self::assertSame(['parent_id', 'too_deep'], self::why($this->refused(fn () => $this->categories->update($market, $food['id'], ['parent_id' => $home['id']]))), 'four deep');
         self::assertSame(2, $this->categories->update($market, $sweets['id'], ['parent_id' => $home['id'], 'name' => 'Sweet things'])['level']);
-        self::assertSame('key', $this->refused(fn () => $this->categories->create($market, ['key' => 'food', 'name' => 'Food']))->extra['field']);
+        self::assertSame(['key', 'key_taken'], self::why($this->refused(fn () => $this->categories->create($market, ['key' => 'food', 'name' => 'Food']))));
 
         $vendor = $this->vendor(self::BAKERY, ['category_ids' => [$cakes['id']]]);
         self::assertSame([$vendor['id']], array_column($this->vendors->list($market, ['category_id' => $cakes['id']])['data'], 'id'));
@@ -310,7 +310,7 @@ final class PlatformsRealEngineTest extends TestCase
     {
         $market = $this->open(self::MARKET);
         ['vendor_id' => $id, 'application_id' => $application] = $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS);
-        self::assertSame('reason', $this->refused(fn () => $this->vendors->refuse($market, $id, $application, ' ', self::AMRO))->extra['field']);
+        self::assertSame(['reason', 'reason_needed'], self::why($this->refused(fn () => $this->vendors->refuse($market, $id, $application, ' ', self::AMRO))));
         $this->vendors->refuse($market, $id, $application, 'We are full this month.', self::AMRO);
         $seen = $this->membership->of(self::BAKERY);
         self::assertNull($seen['current']);
@@ -444,7 +444,7 @@ final class PlatformsRealEngineTest extends TestCase
             'another person\'s answers' => $answer(self::MARKET, $ours, self::AMRO),
         ];
         foreach ($wrong as $what => $id) {
-            self::assertSame('form_submission_id', $this->refused(fn () => $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, [], $id))->extra['field'], $what);
+            self::assertSame(['form_submission_id', 'form_needed'], self::why($this->refused(fn () => $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS, [], $id))), $what);
         }
         self::assertSame('form_submission_id', $this->refused(fn () => $this->membership->apply(self::MARKET, self::BAKERY, self::AWSS))->extra['field'], 'the form can\'t be skipped');
         self::assertSame([], $this->vendors->list($market)['data']);
@@ -650,5 +650,15 @@ final class PlatformsRealEngineTest extends TestCase
         self::assertNotFalse($found);
 
         return $found->fetchColumn();
+    }
+
+    /**
+     * Which field was refused, and the code a screen words it by (#3480).
+     *
+     * @return array{?string, ?string}
+     */
+    private static function why(PlatformRejectedException $refused): array
+    {
+        return [$refused->extra['field'] ?? null, $refused->extra['code'] ?? null];
     }
 }

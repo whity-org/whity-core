@@ -18,6 +18,7 @@ use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Print\DocumentPublishCheck;
 use Whity\Core\Document\Print\LabelCsv;
+use Whity\Core\Document\Print\LabelCsvProblem;
 use Whity\Core\Document\Print\LetterheadLogo;
 use Whity\Core\Document\Print\PrintLabels;
 use Whity\Core\Document\Print\SourceDocumentPrinter;
@@ -470,13 +471,13 @@ final class DocumentPublishingApiHandler
             return Response::error('Only label sheets print labels', 409);
         }
         if ($this->renderer === null) {
-            return Response::error('Document rendering is not set up on this instance', 503);
+            return Response::error('Document rendering is not set up on this instance', 503, ['code' => 'pdf_unavailable']);
         }
         $unavailable = $this->renderer->unavailableReason($tenantId);
         if ($unavailable !== null) {
             // WHIT-1001: the reason (switched off, not set up, not reachable,
             // key or version mismatch), never a bare "not enabled".
-            return Response::error($unavailable, 503);
+            return self::noPdf($unavailable);
         }
 
         $body = JsonBody::parsed($request);
@@ -488,7 +489,7 @@ final class DocumentPublishingApiHandler
                 ? $this->versions->find((int) $row['id'], $tenantId, (int) $row['published_version'])
                 : null;
             if ($published === null) {
-                return Response::error('This label sheet has no published version yet', 409);
+                return Response::error('This label sheet has no published version yet', 409, ['code' => 'sheet_unpublished']);
             }
             $doc = ['page' => $published['page'], 'blocks' => $published['blocks'], 'own_fields' => $published['own_fields']];
             $theme = $this->print->versionTheme($tenantId, $published, (string) $row['kind']);
@@ -496,7 +497,7 @@ final class DocumentPublishingApiHandler
         $page = is_array($doc['page']) ? $doc['page'] : [];
         $grid = is_array($page['labels'] ?? null) ? $page['labels'] : null;
         if ($grid === null) {
-            return Response::error('This label sheet has no label grid; choose the label stock first', 422);
+            return Response::error('This label sheet has no label grid; choose the label stock first', 422, ['code' => 'sheet_no_grid']);
         }
 
         $hasPermission = $this->permissions($callerId, $tenantId);
@@ -510,7 +511,7 @@ final class DocumentPublishingApiHandler
                 return Response::error('records must be a non-empty list of "type:id"', 422);
             }
             if (count($refs) > self::MAX_LABEL_RECORDS) {
-                return Response::error('At most ' . self::MAX_LABEL_RECORDS . ' records can be printed at once', 422);
+                return Response::error('At most ' . self::MAX_LABEL_RECORDS . ' records can be printed at once', 422, ['code' => 'records_many', 'max' => self::MAX_LABEL_RECORDS]);
             }
             foreach ($refs as $i => $ref) {
                 $record = self::parseRecord($ref);
@@ -519,7 +520,7 @@ final class DocumentPublishingApiHandler
                 }
                 $resolved = $this->fields->resolve($tenantId, $callerId, $hasPermission, $record[0], $record[1]);
                 if ($resolved === null) {
-                    return Response::error('Record not found: ' . $ref, 404);
+                    return Response::error('Record not found: ' . $ref, 404, ['code' => 'record_gone']);
                 }
                 $rows[] = $resolved['values'];
             }
@@ -527,8 +528,8 @@ final class DocumentPublishingApiHandler
             $shared = $this->fields->resolve($tenantId, $callerId, $hasPermission, null, null);
             $paths = $this->fields->paths($tenantId, $type) + self::ownPaths($doc['own_fields']);
             $parsed = LabelCsv::rows($body['csv'], $body['columns'] ?? null, $paths, self::MAX_LABEL_ROWS);
-            if (is_string($parsed)) {
-                return Response::error($parsed, 422);
+            if ($parsed instanceof LabelCsvProblem) {
+                return Response::error($parsed->sentence, 422, ['code' => $parsed->code] + $parsed->values);
             }
             foreach ($parsed as $values) {
                 if (isset($values['today'])) {
@@ -554,7 +555,7 @@ final class DocumentPublishingApiHandler
             $labels[] = $printer->labelContent($doc['blocks']);
         }
         if ($missing !== []) {
-            return Response::error('Required fields have no value on some labels', 422, ['missing' => array_slice($missing, 0, 50)]);
+            return Response::error('Required fields have no value on some labels', 422, ['code' => 'labels_missing', 'missing' => array_slice($missing, 0, 50)]);
         }
 
         $payload = [
@@ -571,6 +572,10 @@ final class DocumentPublishingApiHandler
             'direction' => $row['lang'] === 'ar' ? 'rtl' : 'ltr',
             'title' => (string) $row['title'],
         ];
+        // Sent only when chosen, so a plain label prints on an older renderer too.
+        if (($grid['layout'] ?? 'plain') !== 'plain') {
+            $payload['layout'] = (string) $grid['layout'];
+        }
         $accent = $theme['tokens']['accent'] ?? null;
         if (is_string($accent) && $accent !== '') {
             $payload['theme'] = ['accent' => $accent];
@@ -580,7 +585,7 @@ final class DocumentPublishingApiHandler
         if ($this->meters !== null) {
             $decision = $this->meters->consume($tenantId, self::RENDER_METERS);
             if (!$decision->allowed) {
-                return Response::error('The document render limit has been reached', 429);
+                return Response::error('The document render limit has been reached', 429, ['code' => 'print_limit']);
             }
             $metered = true;
         }
@@ -589,12 +594,12 @@ final class DocumentPublishingApiHandler
         } catch (DocumentRenderRejectedException $e) {
             $this->refund($tenantId, $metered);
 
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => $e->reason]);
         } catch (RenderServiceUnavailableException $e) {
             $this->refund($tenantId, $metered);
             error_log('[DocumentPublishingApiHandler] label render failed: ' . $e->getMessage());
 
-            return Response::error($this->renderer->failureReason($tenantId), 503);
+            return self::noPdf($this->renderer->failureReason($tenantId));
         }
 
         return new Response(200, $rendered->bytes, [
@@ -603,6 +608,12 @@ final class DocumentPublishingApiHandler
             'X-Labels-Count' => (string) count($labels),
             'X-Labels-Clipped' => (string) $rendered->labelsClipped,
         ]);
+    }
+
+    /** No PDF can be made now. Only "switched off" is told apart; the sentence has the operator's details. */
+    private static function noPdf(string $sentence): Response
+    {
+        return Response::error($sentence, 503, ['code' => $sentence === FlowDocumentRenderer::SWITCHED_OFF ? 'pdf_off' : 'pdf_unavailable']);
     }
 
     /**
@@ -767,7 +778,7 @@ final class DocumentPublishingApiHandler
         [$tenantId, $callerId] = $ctx;
         $row = $this->sources->visibleRow((int) ($params['id'] ?? 0), $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'document_gone']);
         }
         // E.9: only templates have a published version; notes and wiki pages save live.
         if ($templatesOnly && !in_array($row['kind'], ['template', 'letter', 'report', 'label'], true)) {

@@ -25,12 +25,14 @@ import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { BlockedSendersCard, ChatBotsCard, ChatChannelsCard } from '@/components/chat/chat-settings';
+import { chatRefused } from '@/components/chat/chat-api';
+import { useChatErrorText } from '@/components/chat/use-chat-refusal';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { MESSAGES_MANAGE } from '@/lib/capabilities';
 import { useToast } from '@/lib/toast-context';
-import { errorText, type MessagingSettings } from '@/lib/messages-wire';
+import { type MessagingSettings } from '@/lib/messages-wire';
 
 interface Draft {
   webchat_enabled: boolean;
@@ -40,6 +42,7 @@ interface Draft {
 
 export default function MessagesSettingsPage() {
   const t = useTranslation('admin');
+  const chatErrorText = useChatErrorText();
   const { addToast } = useToast();
   const { has, loading: capsLoading } = useCapabilities();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -97,7 +100,7 @@ export default function MessagesSettingsPage() {
         },
       });
       if (!response.ok) {
-        addToast(await errorText(new Response(JSON.stringify(error ?? null), { status: response.status }), t('settings.messages.error.save', 'Your changes were not saved.')), 'error');
+        addToast(chatErrorText(chatRefused(response.status, error), t('settings.messages.error.save', 'Your changes were not saved.')), 'error');
         return;
       }
       setDraft(null);

@@ -213,14 +213,14 @@ final class PlanPriceRepository
     public static function assertValid(string $currency, int $unitAmount, string $billingPeriod): void
     {
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw new PlanValidationException('currency', "must be a three-letter ISO 4217 code, got '{$currency}'");
+            throw new PlanValidationException('currency', "must be a three-letter ISO 4217 code, got '{$currency}'", 'currency_wrong');
         }
 
         // Zero is allowed: a free tier is a real commercial object, and it is
         // better expressed as a price of nothing than as the absence of a price,
         // which is indistinguishable from a plan nobody has priced yet.
         if ($unitAmount < 0) {
-            throw new PlanValidationException('unit_amount', 'must be zero or a positive number of minor units');
+            throw new PlanValidationException('unit_amount', 'must be zero or a positive number of minor units', 'price_wrong');
         }
 
         if (!in_array($billingPeriod, self::PERIODS, true)) {

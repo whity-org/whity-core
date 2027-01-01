@@ -117,6 +117,7 @@ final class TenantLocalizedNamesRealEngineTest extends TestCase
         $response = $this->update(1, ['names' => ['en' => self::EN], 'nameLanguage' => 'ar']);
 
         $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('text_empty', json_decode($response->getBody(), true)['details']['code'] ?? null);
         $this->assertSame('Example Bakery', $this->scalar('SELECT name FROM tenants WHERE id = 1'));
     }
 

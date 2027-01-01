@@ -69,7 +69,7 @@ final class ChatBots
     public function save(int $tenantId, string $kind, bool $enabled, array $settings, int $byProfileId): array
     {
         if (!in_array($kind, self::KINDS, true)) {
-            throw new ChatException('That bot is not one Chat has.');
+            throw new ChatException('That bot is not one Chat has.', reason: 'bot_gone');
         }
         $clean = $this->clean($tenantId, $kind, $settings);
         $stmt = $this->db->prepare('INSERT INTO chat_bots (tenant_id, kind, enabled, settings, updated_by_profile_id, updated_at)

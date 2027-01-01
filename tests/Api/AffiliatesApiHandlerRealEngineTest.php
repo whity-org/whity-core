@@ -230,6 +230,7 @@ final class AffiliatesApiHandlerRealEngineTest extends TestCase
         $res = $this->create(['code' => 'spring26', 'name' => 'Second', 'commission_bp' => 1000]);
 
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame('code_taken', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertCount(1, $this->affiliates->listAll());
     }
 
@@ -524,6 +525,7 @@ final class AffiliatesApiHandlerRealEngineTest extends TestCase
         $res = $this->assemble($id, 'JOD');
 
         self::assertSame(422, $res->getStatusCode());
+        self::assertSame('nothing_payable', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertStringContainsString('carries forward', (string) $res->getBody());
     }
 
@@ -592,6 +594,7 @@ final class AffiliatesApiHandlerRealEngineTest extends TestCase
         $res = $this->settle($payoutId, ['reference' => 'BANK-REF-DIFFERENT']);
 
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame('already_paid', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertSame('BANK-REF-991', $this->assembler->listFor($id)[0]['reference'], 'the real one survives');
     }
 
@@ -625,6 +628,7 @@ final class AffiliatesApiHandlerRealEngineTest extends TestCase
         );
 
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame('paid_stays', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertSame([], $this->affiliate($id)['balances'], 'the money stays settled');
     }
 

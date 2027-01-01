@@ -117,14 +117,14 @@ class PersonsApiHandler
             }
             // The system tenant has no concrete tenant to own a new person.
             if ($tenantId === 0) {
-                return Response::error('Select a specific tenant to create a person', 400);
+                return Response::error('Select a specific tenant to create a person', 400, ['code' => 'choose_workspace']);
             }
 
             $body = JsonBody::parsed($request);
 
             $displayName = isset($body['displayName']) ? trim((string) $body['displayName']) : '';
             if ($displayName === '') {
-                return Response::error('displayName is required', 400);
+                return Response::error('displayName is required', 400, ['code' => 'name_missing']);
             }
 
             // Bound the free-text fields before the write: displayName is
@@ -179,7 +179,7 @@ class PersonsApiHandler
 
             $person = $this->persons->findById($id, $tenantId);
             if ($person === null) {
-                return Response::error('Person not found', 404);
+                return Response::error('Person not found', 404, ['code' => 'family_person_gone']);
             }
 
             $relations = $this->relations->listForPerson($id, $tenantId);
@@ -217,13 +217,14 @@ class PersonsApiHandler
 
             $person = $this->persons->findById($id, $tenantId);
             if ($person === null) {
-                return Response::error('Person not found', 404);
+                return Response::error('Person not found', 404, ['code' => 'family_person_gone']);
             }
 
             if ($person['profile_id'] !== null) {
                 return Response::error(
                     'This person is linked to a profile account and cannot be edited here',
-                    409
+                    409,
+                    ['code' => 'has_account']
                 );
             }
 
@@ -233,7 +234,7 @@ class PersonsApiHandler
             if (array_key_exists('displayName', $body)) {
                 $name = trim((string) $body['displayName']);
                 if ($name === '') {
-                    return Response::error('displayName cannot be empty', 400);
+                    return Response::error('displayName cannot be empty', 400, ['code' => 'name_missing']);
                 }
                 $fields['display_name'] = $name;
             }
@@ -295,13 +296,14 @@ class PersonsApiHandler
 
             $person = $this->persons->findById($id, $tenantId);
             if ($person === null) {
-                return Response::error('Person not found', 404);
+                return Response::error('Person not found', 404, ['code' => 'family_person_gone']);
             }
 
             if ($person['profile_id'] !== null) {
                 return Response::error(
                     'This person is linked to a profile account and cannot be deleted here',
-                    409
+                    409,
+                    ['code' => 'has_account']
                 );
             }
 
@@ -337,7 +339,7 @@ class PersonsApiHandler
             // 404 (not 200 with []) when the person is invisible, so cross-tenant
             // existence is never disclosed.
             if ($this->persons->findById($id, $tenantId) === null) {
-                return Response::error('Person not found', 404);
+                return Response::error('Person not found', 404, ['code' => 'family_person_gone']);
             }
 
             $relations = $this->relations->listForPerson($id, $tenantId);

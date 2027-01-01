@@ -322,3 +322,15 @@ it('points someone who works with some branches from the Overview to the reports
   expect(await screen.findByText('The Overview is about the whole company')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Open the reports' })).toBeInTheDocument();
 });
+
+it('says why a report could not be made when the server gives the reason', async () => {
+  mockAddress = 'report=profit_and_loss';
+  GET.mockImplementation(async (url: string) =>
+    url.endsWith('/profit-and-loss')
+      ? { data: undefined, error: { error: 'A report covers at most 24 months', details: { field: 'to', why: 'report_months', limit: 24 } }, response: new Response(null, { status: 422 }) }
+      : ok([])
+  );
+  await renderAsync(<ReportsPage />);
+  expect(await screen.findByText(/A report covers at most 24/)).toBeInTheDocument();
+  expect(screen.queryByText('The report could not be loaded.')).not.toBeInTheDocument();
+});

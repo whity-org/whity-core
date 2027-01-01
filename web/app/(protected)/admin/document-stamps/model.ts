@@ -88,10 +88,9 @@ export function holdersChanged(stamp: CompanyStamp, draft: StampDraft): boolean 
   );
 }
 
-/** A refusal's message and the field it names, from a 422 body. */
-export function refusalOf(body: unknown, fallback: string): { message: string; field: StampField | null } {
+/** A refusal's message, already worded, and the field the answer names. */
+export function refusalOf(body: unknown, message: string): { message: string; field: StampField | null } {
   const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
-  const message = typeof record.error === 'string' && record.error !== '' ? record.error : fallback;
   const details = typeof record.details === 'object' && record.details !== null ? (record.details as Record<string, unknown>) : {};
   const field = details.field;
   return {

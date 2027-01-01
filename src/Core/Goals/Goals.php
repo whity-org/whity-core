@@ -196,7 +196,7 @@ final class Goals
     {
         $open = (int) ($this->db->one("SELECT COUNT(*) AS n FROM goals WHERE tenant_id = :tenant_id AND state = 'open'", [':tenant_id' => $tenantId])['n'] ?? 0);
         if ($open >= self::MAX_OPEN) {
-            throw new GoalsRejectedException('This workspace has ' . self::MAX_OPEN . ' open goals. Close some that are done first.', 409);
+            throw new GoalsRejectedException('This workspace has ' . self::MAX_OPEN . ' open goals. Close some that are done first.', 409, ['code' => 'most_goals', 'max' => self::MAX_OPEN]);
         }
         $title = self::text($data['title'] ?? null, 'title', 300, 'Write the goal in one sentence, such as "Ten paying companies by 31 March"');
         $reason = self::text($data['reason'] ?? '', 'reason', 1000);
@@ -219,7 +219,7 @@ final class Goals
         $owner = array_key_exists('owner_profile_id', $data) ? $this->member($tenantId, $data['owner_profile_id'], 'owner_profile_id') : ($person ?? $viewer->profileId);
         $source = self::oneOf($data['progress_from'] ?? null, [self::FROM_KPI, self::FROM_GOALS, self::FROM_HAND, self::FROM_TASKS], 'progress_from', 'Choose how its progress is counted: from a KPI, from the goals below it, or typed by hand');
         if ($source === self::FROM_TASKS) {
-            throw GoalsRejectedException::field('progress_from', 'Progress from tasks arrives once Whity reads linked work from Taskaat. Choose a KPI, the goals below it, or typed by hand for now.');
+            throw GoalsRejectedException::field('progress_from', 'Progress from tasks arrives once Whity reads linked work from Taskaat. Choose a KPI, the goals below it, or typed by hand for now.', code: 'no_tasks_yet');
         }
         $book = $this->book($tenantId, $viewer);
         $parent = $this->parent($book, $data['parent_id'] ?? null, null);
@@ -234,7 +234,7 @@ final class Goals
                 ? KpiAmount::parse($data['start_value'], (string) $kpi['unit'], self::nullable($kpi['currency']), 'start_value')
                 : ($book->latestAmount($kpiId) ?? 0);
             if ($start === $target) {
-                throw GoalsRejectedException::field('target_value', 'The target is where the number starts. Choose where it should get to.');
+                throw GoalsRejectedException::field('target_value', 'The target is where the number starts. Choose where it should get to.', code: 'target_is_start');
             }
         }
         $every = self::oneOf($data['check_in_every'] ?? self::WEEK, [self::WEEK, self::MONTH], 'check_in_every', 'Check-ins are weekly or monthly');
@@ -270,11 +270,11 @@ final class Goals
         $book = $this->book($tenantId, $viewer);
         $row = $this->editable($tenantId, $book, $viewer, $id);
         if ($row['state'] !== 'open') {
-            throw new GoalsRejectedException('This goal is closed. It stays as it was.', 409);
+            throw new GoalsRejectedException('This goal is closed. It stays as it was.', 409, ['code' => 'goal_closed']);
         }
         foreach (['level', 'branch_id', 'person_profile_id', 'progress_from', 'kpi_id'] as $fixed) {
             if (array_key_exists($fixed, $changes)) {
-                throw GoalsRejectedException::field($fixed, 'This is fixed when the goal is made. Close this goal and make a new one instead.');
+                throw GoalsRejectedException::field($fixed, 'This is fixed when the goal is made. Close this goal and make a new one instead.', code: 'fixed_goal');
             }
         }
         $sets = [];
@@ -325,7 +325,7 @@ final class Goals
                 continue;
             }
             if ($row['progress_from'] !== self::FROM_KPI) {
-                throw GoalsRejectedException::field($field, 'Only a goal counted from a KPI has a starting value and a target');
+                throw GoalsRejectedException::field($field, 'Only a goal counted from a KPI has a starting value and a target', code: 'no_target');
             }
             $kpi = $book->kpi(InventoryDb::int($row['kpi_id']));
             if ($kpi === null || !KpiView::sees($kpi, $viewer)) {
@@ -345,7 +345,7 @@ final class Goals
         }
         $start = $params[':start_amount'] ?? InventoryDb::int($row['start_amount']);
         if ($row['progress_from'] === self::FROM_KPI && $start === ($params[':target_amount'] ?? InventoryDb::int($row['target_amount']))) {
-            throw GoalsRejectedException::field('target_value', 'The target is where the number starts. Choose where it should get to.');
+            throw GoalsRejectedException::field('target_value', 'The target is where the number starts. Choose where it should get to.', code: 'target_is_start');
         }
         if ($sets === []) {
             return;
@@ -381,14 +381,14 @@ final class Goals
             throw GoalsRejectedException::forbidden('Only the goal\'s owner or a manager of it checks in');
         }
         if ($row['state'] !== 'open') {
-            throw new GoalsRejectedException('This goal is closed. Its numbers no longer change.', 409);
+            throw new GoalsRejectedException('This goal is closed. Its numbers no longer change.', 409, ['code' => 'goal_closed']);
         }
         $view = self::oneOf($data['view'] ?? null, self::VIEWS, 'view', 'Say how sure you are: on track, not sure, or off track');
         $body = self::text($data['body'] ?? null, 'body', 1000, 'Write a sentence or two: what moved, and what is in the way');
         $hand = null;
         if (array_key_exists('progress', $data) && $data['progress'] !== null && $data['progress'] !== '') {
             if ($row['progress_from'] !== self::FROM_HAND) {
-                throw GoalsRejectedException::field('progress', 'Whity counts this goal\'s progress, so it can\'t be typed');
+                throw GoalsRejectedException::field('progress', 'Whity counts this goal\'s progress, so it can\'t be typed', code: 'whity_counts');
             }
             $hand = GoalProgress::typed($data['progress']);
         }
@@ -423,7 +423,7 @@ final class Goals
         $book = $this->book($tenantId, $viewer);
         $row = $this->editable($tenantId, $book, $viewer, $id);
         if ($row['state'] !== 'open') {
-            throw new GoalsRejectedException('This goal is already closed', 409);
+            throw new GoalsRejectedException('This goal is already closed', 409, ['code' => 'goal_closed']);
         }
         $result = self::oneOf($data['result'] ?? null, self::RESULTS, 'result', 'Choose how it ended: reached, missed or dropped');
         $lesson = self::text($data['lesson'] ?? '', 'lesson', 1000);
@@ -664,7 +664,7 @@ final class Goals
     {
         $kpi = is_int($id) ? $book->kpi($id) : null;
         if ($kpi === null || $kpi['archived_at'] !== null || !KpiView::exists($kpi, $viewer)) {
-            throw GoalsRejectedException::field('kpi_id', 'Choose a KPI the company watches');
+            throw GoalsRejectedException::field('kpi_id', 'Choose a KPI the company watches', code: 'choose_kpi');
         }
         if (!KpiView::sees($kpi, $viewer)) {
             throw GoalsRejectedException::forbidden('A goal from this KPI needs permission to see its number');
@@ -680,10 +680,10 @@ final class Goals
             return null;
         }
         if (!is_int($id) || ($row = $book->row($id)) === null || !$book->visible($row) || $row['state'] !== 'open') {
-            throw GoalsRejectedException::field('parent_id', 'Choose an open goal this one supports');
+            throw GoalsRejectedException::field('parent_id', 'Choose an open goal this one supports', code: 'choose_goal');
         }
         if ($self !== null && ($id === $self || $book->isBelow($id, $self))) {
-            throw GoalsRejectedException::field('parent_id', 'A goal can\'t support itself or a goal below it');
+            throw GoalsRejectedException::field('parent_id', 'A goal can\'t support itself or a goal below it', code: 'goal_loop');
         }
 
         return $id;
@@ -718,16 +718,16 @@ final class Goals
     private static function period(mixed $from, mixed $to): array
     {
         if (!is_string($from) || !KpiPeriods::isDay($from)) {
-            throw GoalsRejectedException::field('period_from', 'Choose the day it starts');
+            throw GoalsRejectedException::field('period_from', 'Choose the day it starts', code: 'choose_start');
         }
         if (!is_string($to) || !KpiPeriods::isDay($to)) {
-            throw GoalsRejectedException::field('period_to', 'Choose the day it should be reached by');
+            throw GoalsRejectedException::field('period_to', 'Choose the day it should be reached by', code: 'choose_end');
         }
         if ($to < $from) {
-            throw GoalsRejectedException::field('period_to', 'It ends before it starts');
+            throw GoalsRejectedException::field('period_to', 'It ends before it starts', code: 'ends_before');
         }
         if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 3 * 366) {
-            throw GoalsRejectedException::field('period_to', 'A goal lasts at most three years. Split a longer one into steps.');
+            throw GoalsRejectedException::field('period_to', 'A goal lasts at most three years. Split a longer one into steps.', code: 'goal_too_long');
         }
 
         return [$from, $to];
@@ -736,7 +736,7 @@ final class Goals
     private function branch(int $tenantId, mixed $id): int
     {
         if (!is_int($id) || $this->db->one('SELECT 1 AS hit FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) === null) {
-            throw GoalsRejectedException::field('branch_id', 'Choose a branch or team of this company');
+            throw GoalsRejectedException::field('branch_id', 'Choose a branch or team of this company', code: 'choose_branch');
         }
 
         return $id;
@@ -748,7 +748,7 @@ final class Goals
             "SELECT 1 AS hit FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active'",
             [':tenant_id' => $tenantId, ':profile_id' => $id]
         ) === null) {
-            throw GoalsRejectedException::field($field, 'Choose someone who works here');
+            throw GoalsRejectedException::field($field, 'Choose someone who works here', code: 'choose_person');
         }
 
         return $id;
@@ -757,11 +757,12 @@ final class Goals
     private static function text(mixed $value, string $field, int $max, ?string $required = null): string
     {
         if (!is_string($value) || mb_strlen(trim($value)) > $max) {
-            throw GoalsRejectedException::field($field, $required ?? "{$field} is text of at most {$max} characters");
+            $empty = $required !== null && (!is_string($value) || trim($value) === '');
+            throw GoalsRejectedException::field($field, $required ?? "{$field} is text of at most {$max} characters", code: $empty ? 'text_empty' : 'text_long', values: $empty ? [] : ['max' => $max]);
         }
         $value = trim($value);
         if ($required !== null && $value === '') {
-            throw GoalsRejectedException::field($field, $required);
+            throw GoalsRejectedException::field($field, $required, code: 'text_empty');
         }
 
         return $value;
@@ -771,7 +772,7 @@ final class Goals
     private static function oneOf(mixed $value, array $allowed, string $field, string $message): string
     {
         if (!is_string($value) || !in_array($value, $allowed, true)) {
-            throw GoalsRejectedException::field($field, $message);
+            throw GoalsRejectedException::field($field, $message, code: 'choose_one');
         }
 
         return $value;

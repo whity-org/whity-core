@@ -29,7 +29,42 @@ export function listItemWords(proposal: AgentProposal, item: ListItem, language:
   return { name, nameOthers, details };
 }
 
-/** Everything the call sends, exactly as it was sent. */
-export function sentWords(proposal: AgentProposal, item: ListItem, language: string | undefined, dates: DateWords): ReadableChange[] {
-  return proposalChanges({ ...proposal, diff: null, arguments: item.arguments }, language, dates);
+/** The fields that say what something is called, so the heading can stand for them. */
+const TITLES = new Set(['name', 'title', 'text', 'subject', 'label', 'summary']);
+
+/**
+ * What the call sends that its card doesn't say yet (WHIT-2310). A field goes only
+ * when exactly its value already stands there: the name as the heading, "high" as
+ * "High priority", or the same row of the preview. The id of a record the preview
+ * names goes to `ids`, for Show technical details. Whatever differs, or nothing
+ * else shows, stays: an id with no known name too.
+ */
+export function sentWords(
+  proposal: AgentProposal,
+  item: ListItem,
+  shown: { highPriority: boolean },
+  language: string | undefined,
+  dates: DateWords,
+): { sent: ReadableChange[]; ids: ReadableChange[] } {
+  const diff = item.diff as unknown;
+  const preview = (Array.isArray(diff) ? diff : [])
+    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
+    .map((row) => ({ key: String(row.label ?? row.field ?? ''), after: row.after }));
+  const sent: Record<string, unknown> = {};
+  const ids: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries((item.arguments ?? {}) as Record<string, unknown>)) {
+    if (typeof value === 'string' && value === item.name) {
+      if (!TITLES.has(key)) sent[key] = value;
+    } else if (key === 'priority' && value === 'high' && shown.highPriority) {
+      continue;
+    } else if (typeof value === 'string' && preview.some((row) => row.key === key && row.after === value)) {
+      continue;
+    } else if (key.endsWith('_id') && preview.some((row) => row.key === key.slice(0, -3) && typeof row.after === 'string' && row.after.trim() !== '')) {
+      ids[key] = value;
+    } else {
+      sent[key] = value;
+    }
+  }
+  const read = (carried: Record<string, unknown>) => proposalChanges({ ...proposal, diff: null, arguments: carried }, language, dates);
+  return { sent: read(sent), ids: read(ids) };
 }

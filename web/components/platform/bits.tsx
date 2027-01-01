@@ -5,10 +5,9 @@
  * plain words, a percentage, what a plan costs, and what went wrong.
  */
 
-import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { LISTINGS_LIMIT, ORDERS_LIMIT, PlatformRequestError, percentText, type PlatformPayment, type VendorStatus } from '@/lib/platform/api';
+import { LISTINGS_LIMIT, ORDERS_LIMIT, percentText, type PlatformPayment, type VendorStatus } from '@/lib/platform/api';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -93,32 +92,7 @@ export function PaymentState({ payment }: { payment: PlatformPayment }) {
   );
 }
 
-/** What went wrong, in the reader's language where the screen knows it, else the server's own sentence. */
-export function usePlatformErrorText(): (error: unknown) => string {
-  const t = useTranslation('admin');
-  return useCallback(
-    (error: unknown) => {
-      const known = error instanceof PlatformRequestError ? error : null;
-      switch (known?.code) {
-        case 'wrong_status':
-          return t('marketplace.error.changed', 'This has just changed. Reload the page to see how it is now.');
-        case 'terms_changed':
-          return t('marketplace.error.terms', 'The platform has changed what it offers. Read the invitation again.');
-        case 'nothing_to_pay':
-          return t('marketplace.error.nothingToPay', 'There is nothing to pay for now.');
-        case 'already_paid':
-          return t('marketplace.error.alreadyPaid', 'This plan is paid for already.');
-        case 'not_sold':
-          return t('marketplace.error.notSold', 'This platform can’t take payments yet. Ask the platform how to pay.');
-        default:
-          return known !== null && known.status >= 400 && known.status < 500 && known.serverMessage !== null
-            ? known.serverMessage
-            : t('marketplace.error.failed', 'That didn’t work. Try again.');
-      }
-    },
-    [t]
-  );
-}
+export { usePlatformErrorText } from './use-platform-refusal';
 
 export function Problem({ children }: { children: ReactNode }) {
   return children ? (

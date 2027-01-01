@@ -8,8 +8,16 @@ namespace Whity\Core\Look;
 final class LookRefused extends \RuntimeException
 {
     /** @param array<string, string> $fields field => what to do */
-    public function __construct(public readonly string $clientMessage, public readonly int $status = 422, public readonly array $fields = [])
+    public function __construct(public readonly string $clientMessage, public readonly int $status = 422, public readonly array $fields = [], private readonly string $why = '')
     {
         parent::__construct($clientMessage);
+    }
+
+    /** The fixed code a screen words it by in the reader's language (#3480): of the first value to fix, or of the refusal. */
+    public function why(): ?string
+    {
+        $field = array_key_first($this->fields);
+
+        return $field !== null ? 'fix_' . $field : ($this->why === '' ? null : $this->why);
     }
 }

@@ -16,7 +16,6 @@ import { EasyButton, EasyCard, EasyLink, EasyNote, EasyPage, EasyProblem, EasyTe
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
-import { saidBy } from './asking';
 import { ReviewHead } from './head';
 import { FIELD_PART, numbered, readingSections, type GuidedForm, type GuidedView } from './model';
 import { NOTE_CARD, useReviewNotes } from './notes';
@@ -25,6 +24,7 @@ import { Buttons, PickOne, SentPage } from './parts';
 import { Section } from './reading';
 import { ReadingBar, SectionNumbers } from './sections';
 import { useNotesCounted } from '@/lib/notes-counted';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Overall = NonNullable<MyOpinion['overall']>;
 
@@ -231,6 +231,7 @@ interface ThinkProps {
 /** What they think, what goes with it, and sending it: one page. */
 function Think({ opinion, asker, overall, onOverall, written, more, onMore, saved, version, last, onDone }: ThinkProps) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const counted = useCounted();
   const words = useOverallWords();
   const changedSince = useChangedSince();
@@ -258,7 +259,7 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
         // The version they read: if the applicant changed it since, they look at it first.
         body: { overall, parts, ...(version === null ? {} : { seen_version: version }) },
       });
-      if (!response.ok) setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
+      if (!response.ok) setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       // Sent, or somebody was first: either way it is read again.
       onDone();
     } catch {

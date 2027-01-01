@@ -12,7 +12,11 @@ namespace Whity\Core\Connectors;
  */
 final class ConnectionRefused extends \RuntimeException
 {
-    public function __construct(public readonly string $sentence, public readonly int $status = 422)
+    /**
+     * @param string|null               $why    what a screen words it by (#3480)
+     * @param array<string, int|string> $values what those words need
+     */
+    public function __construct(public readonly string $sentence, public readonly int $status = 422, public readonly ?string $why = null, public readonly array $values = [])
     {
         parent::__construct($sentence);
     }

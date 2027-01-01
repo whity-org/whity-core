@@ -130,23 +130,23 @@ final class TwoFactorPoliciesApiHandler
                 ? $this->validateOuExists($tenantId, $scopeId)
                 : $this->validateProfileHasActiveMembership($tenantId, $scopeId);
             if ($existsError !== null) {
-                return Response::error($existsError, 422);
+                return Response::error($existsError, 422, ['code' => $scopeType === 'ou' ? 'unit_gone' : 'person_gone']);
             }
         }
 
         $rawGracePeriod = $body['grace_period_days'] ?? 0;
         if (!is_int($rawGracePeriod) && !(is_string($rawGracePeriod) && ctype_digit($rawGracePeriod))) {
-            return Response::error('grace_period_days must be a non-negative integer', 422);
+            return Response::error('grace_period_days must be a non-negative integer', 422, ['code' => 'grace_days']);
         }
         $gracePeriodDays = (int) $rawGracePeriod;
         if ($gracePeriodDays < 0) {
-            return Response::error('grace_period_days must be a non-negative integer', 422);
+            return Response::error('grace_period_days must be a non-negative integer', 422, ['code' => 'grace_days']);
         }
 
         $createdBy = AuditContext::getActorUserId();
         $id = $this->repo->create($tenantId, $scopeType, $scopeId, $gracePeriodDays, $createdBy);
         if ($id === null) {
-            return Response::error('A policy already exists for this scope', 409);
+            return Response::error('A policy already exists for this scope', 409, ['code' => 'policy_exists']);
         }
 
         $this->auditLogger?->record('security.2fa_policy.created', [
@@ -171,17 +171,17 @@ final class TwoFactorPoliciesApiHandler
 
         $id = isset($params['id']) ? (int) $params['id'] : 0;
         if ($id <= 0 || $this->repo->find($tenantId, $id) === null) {
-            return Response::error('Policy not found', 404);
+            return Response::error('Policy not found', 404, ['code' => 'policy_gone']);
         }
 
         $body = JsonBody::parsed($request);
         $rawGracePeriod = $body['grace_period_days'] ?? null;
         if (!is_int($rawGracePeriod) && !(is_string($rawGracePeriod) && ctype_digit($rawGracePeriod))) {
-            return Response::error('grace_period_days is required and must be a non-negative integer', 422);
+            return Response::error('grace_period_days is required and must be a non-negative integer', 422, ['code' => 'grace_days']);
         }
         $gracePeriodDays = (int) $rawGracePeriod;
         if ($gracePeriodDays < 0) {
-            return Response::error('grace_period_days must be a non-negative integer', 422);
+            return Response::error('grace_period_days must be a non-negative integer', 422, ['code' => 'grace_days']);
         }
 
         $this->repo->updateGracePeriod($tenantId, $id, $gracePeriodDays);
@@ -207,7 +207,7 @@ final class TwoFactorPoliciesApiHandler
 
         $id = isset($params['id']) ? (int) $params['id'] : 0;
         if ($id <= 0 || !$this->repo->delete($tenantId, $id)) {
-            return Response::error('Policy not found', 404);
+            return Response::error('Policy not found', 404, ['code' => 'policy_gone']);
         }
 
         $this->auditLogger?->record('security.2fa_policy.deleted', [
@@ -280,15 +280,15 @@ final class TwoFactorPoliciesApiHandler
         // One answer for a stranger and for somebody no rule covers, so this
         // can't be used to find out who belongs to another workspace.
         if (!array_key_exists($profileId, $this->profilesInScope($tenantId))) {
-            return Response::error('No two-step rule in this workspace covers that person', 404);
+            return Response::error('No two-step rule in this workspace covers that person', 404, ['code' => 'not_covered']);
         }
 
         $identity = $this->identityRows($tenantId, [$profileId])[$profileId] ?? null;
         if ($identity === null) {
-            return Response::error('No two-step rule in this workspace covers that person', 404);
+            return Response::error('No two-step rule in this workspace covers that person', 404, ['code' => 'not_covered']);
         }
         if ($identity['enabled']) {
-            return Response::error('That person has already set up two-step sign-in', 409);
+            return Response::error('That person has already set up two-step sign-in', 409, ['code' => 'set_up_already']);
         }
 
         $now = gmdate('Y-m-d H:i:s');
@@ -311,7 +311,7 @@ final class TwoFactorPoliciesApiHandler
             return Response::error(
                 'That person was already reminded today',
                 429,
-                ['last_reminded_at' => $this->lastReminders($tenantId, [$profileId])[$profileId] ?? null]
+                ['last_reminded_at' => $this->lastReminders($tenantId, [$profileId])[$profileId] ?? null, 'code' => 'reminded_today']
             );
         }
 

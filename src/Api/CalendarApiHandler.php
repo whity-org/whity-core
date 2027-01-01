@@ -1368,10 +1368,10 @@ final class CalendarApiHandler
     private function longRange(Request $request): array
     {
         $q = $this->query($request);
-        $from = Interval::fromApi($q['from'] ?? null) ?? throw new CalendarRejectedException('from must be a date and time with an offset', 422);
-        $to = Interval::fromApi($q['to'] ?? null) ?? throw new CalendarRejectedException('to must be a date and time with an offset', 422);
+        $from = Interval::fromApi($q['from'] ?? null) ?? throw new CalendarRejectedException('from must be a date and time with an offset', 422, ['code' => 'choose_day']);
+        $to = Interval::fromApi($q['to'] ?? null) ?? throw new CalendarRejectedException('to must be a date and time with an offset', 422, ['code' => 'choose_day']);
         if ($to <= $from || $to > $from->modify('+400 days')) {
-            throw new CalendarRejectedException('Choose a period of up to 13 months.', 422);
+            throw new CalendarRejectedException('Choose a period of up to 13 months.', 422, ['code' => $to <= $from ? 'order_wrong' : 'period_long']);
         }
 
         return [$from, $to];
@@ -1644,7 +1644,7 @@ final class CalendarApiHandler
         }
         $location = $body['location'] ?? '';
         if (!is_string($location) || mb_strlen($location) > EventPlace::LOCATION_MAX) {
-            throw new CalendarRejectedException('location is text, up to ' . EventPlace::LOCATION_MAX . ' characters', 422);
+            throw new CalendarRejectedException('location is text, up to ' . EventPlace::LOCATION_MAX . ' characters', 422, ['code' => 'place_long', 'max' => EventPlace::LOCATION_MAX]);
         }
 
         return new EventPlace($roomId, trim($location));
@@ -1664,7 +1664,7 @@ final class CalendarApiHandler
         }
         $raw = $body['people'];
         if (!is_array($raw) || count($raw) > self::MAX_EVENT_PEOPLE) {
-            throw new CalendarRejectedException('people is a list of up to ' . self::MAX_EVENT_PEOPLE . ' people', 422);
+            throw new CalendarRejectedException('people is a list of up to ' . self::MAX_EVENT_PEOPLE . ' people', 422, ['code' => 'people_many', 'max' => self::MAX_EVENT_PEOPLE]);
         }
         $people = [];
         foreach ($raw as $id) {
@@ -1691,7 +1691,9 @@ final class CalendarApiHandler
             return $work($tenantId, $actor);
         } catch (CalendarRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
-        } catch (FormRejectedException | LocalizedTextRejected $e) {
+        } catch (LocalizedTextRejected $e) {
+            return Response::error($e->clientMessage, 422, $e->details);
+        } catch (FormRejectedException $e) {
             return Response::error($e->clientMessage, 422);
         } catch (\Throwable $e) {
             error_log('[CalendarApiHandler] ' . $area . ' failed: ' . $e->getMessage());
@@ -1713,7 +1715,7 @@ final class CalendarApiHandler
     private static function gridOptions(array $body, bool $isAgent): array
     {
         if (array_key_exists('duration_minutes', $body)) {
-            throw new CalendarRejectedException('A booking lasts as long as its service. Choose another service to change its length.', 422);
+            throw new CalendarRejectedException('A booking lasts as long as its service. Choose another service to change its length.', 422, ['code' => 'length_by_service']);
         }
 
         return [
@@ -1966,10 +1968,10 @@ final class CalendarApiHandler
         $start = Interval::fromApi($body['starts_at'] ?? null);
         $end = Interval::fromApi($body['ends_at'] ?? null);
         if ($start === null || $end === null || $end <= $start) {
-            throw new CalendarRejectedException('starts_at and ends_at are required, with an offset, and must be in order', 422);
+            throw new CalendarRejectedException('starts_at and ends_at are required, with an offset, and must be in order', 422, ['code' => 'order_wrong']);
         }
         if ($end->getTimestamp() - $start->getTimestamp() > 366 * 86400) {
-            throw new CalendarRejectedException('That is longer than a year', 422);
+            throw new CalendarRejectedException('That is longer than a year', 422, ['code' => 'time_long']);
         }
 
         return new Interval($start, $end);
@@ -1983,7 +1985,7 @@ final class CalendarApiHandler
     {
         $title = is_string($body['title'] ?? null) ? trim($body['title']) : '';
         if ($title === '' || mb_strlen($title) > 200) {
-            throw new CalendarRejectedException('title is required, up to 200 characters', 422);
+            throw new CalendarRejectedException('title is required, up to 200 characters', 422, ['code' => 'event_title']);
         }
         $notes = is_string($body['notes'] ?? null) ? mb_substr($body['notes'], 0, 5000) : '';
 
@@ -2014,13 +2016,13 @@ final class CalendarApiHandler
             }
         }
         if ($name === '' || mb_strlen($name) > 200) {
-            throw new CalendarRejectedException('The customer\'s name is required, up to 200 characters', 422);
+            throw new CalendarRejectedException('The customer\'s name is required, up to 200 characters', 422, ['code' => 'customer_name']);
         }
         if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            throw new CalendarRejectedException('The customer\'s email address does not look right', 422);
+            throw new CalendarRejectedException('The customer\'s email address does not look right', 422, ['code' => 'customer_email']);
         }
         if ($phone !== '' && preg_match('/^\+?[0-9 ()-]{6,40}$/', $phone) !== 1) {
-            throw new CalendarRejectedException('The customer\'s phone number does not look right', 422);
+            throw new CalendarRejectedException('The customer\'s phone number does not look right', 422, ['code' => 'customer_phone']);
         }
 
         return ['profile_id' => $profileId, 'name' => $name, 'email' => $email, 'phone' => $phone, 'note' => $note];

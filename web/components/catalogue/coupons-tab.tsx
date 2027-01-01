@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { LoadProblem } from '@/components/load-problem';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useFetch } from '@/hooks/useFetch';
-import { catalogueApi, catalogueErrorText, type Promotion } from '@/lib/catalogue/api';
+import { catalogueApi, type Promotion } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { percentText } from '@/lib/sales/api';
 import { useToast } from '@/lib/toast-context';
@@ -26,11 +26,13 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useText } from './bits';
 import { Pages } from './items-tab';
 import { PromotionDialog, useKindLabel } from './promotion-dialog';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 const STATE_VARIANT = { running: 'success', scheduled: 'info', paused: 'outline', used_up: 'warning', ended: 'outline' } as const;
 
 export function CouponsTab({ basics, canWrite, adding, onAdding }: { basics: MenuBasics; canWrite: boolean; adding: boolean; onAdding: (open: boolean) => void }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const kindLabel = useKindLabel();
   const locale = useFormattingLocale();

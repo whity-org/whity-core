@@ -1,0 +1,1 @@
+- **Arabic counts use the right word for the number.** A wait, a trial or a file count now reads «يومان», «5 أيام» or «11 يومًا», where one form was used for every number before. Whoever edits the Arabic wording can write the forms in one text.

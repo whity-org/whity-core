@@ -123,7 +123,7 @@ final class LoyaltyReportSource implements QueryableReportSource, TitledReportSo
             }
             $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
 
-            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field);
+            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field, 'date_wrong');
         };
 
         return new self($this->report, $this->db, $this->labels, $this->zone, $this->clock, $day('from'), $day('to'), $language);
@@ -426,10 +426,10 @@ final class LoyaltyReportSource implements QueryableReportSource, TitledReportSo
         }
         $from = $this->from !== null ? new DateTimeImmutable($this->from, $zone) : ($ahead ? min($today, $to) : $to->modify('first day of this month'));
         if ($from > $to) {
-            throw new InvalidReportQueryException('from is on or before to', 'from');
+            throw new InvalidReportQueryException('from is on or before to', 'from', 'dates_order');
         }
         if ($from->diff($to)->days >= self::MOST_DAYS) {
-            throw new InvalidReportQueryException('Choose at most a year', 'from');
+            throw new InvalidReportQueryException('Choose at most a year', 'from', 'dates_long');
         }
 
         $this->dates = $from->format('Y-m-d') . ' – ' . $to->format('Y-m-d');

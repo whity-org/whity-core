@@ -13,4 +13,5 @@ namespace Whity\Core\Exception;
  */
 final class PluginAlreadyInstalled extends PluginInstallException
 {
+    protected const CODE = 'plugin_installed';
 }

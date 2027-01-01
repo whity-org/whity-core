@@ -612,10 +612,10 @@ final class FinancialReports
         $from = Periods::date($from, 'from');
         $to = Periods::date($to, 'to');
         if ($from > $to) {
-            throw AccountingRejectedException::field('from', 'from is on or before to');
+            throw AccountingRejectedException::field('from', 'from is on or before to')->because('dates_order');
         }
         if (count(self::monthsIn($from, $to)) > self::MAX_MONTHS) {
-            throw AccountingRejectedException::field('to', 'A report covers at most ' . self::MAX_MONTHS . ' months');
+            throw AccountingRejectedException::field('to', 'A report covers at most ' . self::MAX_MONTHS . ' months')->because('report_months', ['limit' => self::MAX_MONTHS]);
         }
 
         return [$from, $to];

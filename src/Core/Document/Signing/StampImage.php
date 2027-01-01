@@ -29,32 +29,32 @@ final class StampImage
     public static function normalise(mixed $value): string
     {
         if (!is_string($value) || $value === '') {
-            throw new StampImageRejectedException('Add the stamp\'s image, a PNG or JPEG file.');
+            throw new StampImageRejectedException('Add the stamp\'s image, a PNG or JPEG file.', 'image_needed');
         }
         if (preg_match('#^data:(image/png|image/jpeg);base64,([A-Za-z0-9+/=\s]+)$#', $value, $m) !== 1) {
-            throw new StampImageRejectedException('The stamp\'s image must be a PNG or JPEG file.');
+            throw new StampImageRejectedException('The stamp\'s image must be a PNG or JPEG file.', 'image_type');
         }
         $bytes = base64_decode(preg_replace('/\s+/', '', $m[2]) ?? '', true);
         if ($bytes === false || $bytes === '') {
-            throw new StampImageRejectedException('The stamp\'s image could not be read. Choose the file again.');
+            throw new StampImageRejectedException('The stamp\'s image could not be read. Choose the file again.', 'image_unreadable');
         }
         if (strlen($bytes) > self::MAX_BYTES) {
-            throw new StampImageRejectedException('The stamp\'s image is too large. Use a file under 512 KB.');
+            throw new StampImageRejectedException('The stamp\'s image is too large. Use a file under 512 KB.', 'image_big');
         }
 
         $isPng = str_starts_with($bytes, "\x89PNG\r\n\x1a\n");
         $isJpeg = str_starts_with($bytes, "\xFF\xD8\xFF");
         if (($m[1] === 'image/png' && !$isPng) || ($m[1] === 'image/jpeg' && !$isJpeg)) {
-            throw new StampImageRejectedException('The stamp\'s image must be a PNG or JPEG file.');
+            throw new StampImageRejectedException('The stamp\'s image must be a PNG or JPEG file.', 'image_type');
         }
 
         $size = @getimagesizefromstring($bytes);
         if ($size === false) {
-            throw new StampImageRejectedException('The stamp\'s image could not be read. Choose the file again.');
+            throw new StampImageRejectedException('The stamp\'s image could not be read. Choose the file again.', 'image_unreadable');
         }
         [$width, $height] = $size;
         if ($width < self::MIN_SIDE || $height < self::MIN_SIDE || $width > self::MAX_SIDE || $height > self::MAX_SIDE) {
-            throw new StampImageRejectedException('The stamp\'s image must be between 32 and 4000 pixels on each side.');
+            throw new StampImageRejectedException('The stamp\'s image must be between 32 and 4000 pixels on each side.', 'image_size');
         }
 
         return 'data:' . $m[1] . ';base64,' . base64_encode($bytes);

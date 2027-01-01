@@ -42,11 +42,11 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   CONTACTS_READ,
   FIELDS_MANAGE,
-  contactErrorText,
   customFieldsApi,
   type CustomField,
   type CustomFieldKind,
 } from '@/lib/contacts/api';
+import { useContactRefusal } from '@/components/contacts/use-contact-refusal';
 
 /** The kinds this screen offers. A person field needs a people picker first. */
 const KINDS: { kind: CustomFieldKind; icon: IconName }[] = [
@@ -61,6 +61,7 @@ const KINDS: { kind: CustomFieldKind; icon: IconName }[] = [
 
 export default function FieldsSettingsPage() {
   const t = useTranslation('admin');
+  const refused = useContactRefusal();
   const language = useLanguageCode();
   const toast = useToast();
   const { has, loading: accessLoading } = useCapabilities();
@@ -116,7 +117,7 @@ export default function FieldsSettingsPage() {
         'success'
       );
     } catch (e) {
-      toast.addToast(contactErrorText(e), 'error');
+      toast.addToast(refused(e), 'error');
     }
   };
 
@@ -267,6 +268,7 @@ function FieldDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useContactRefusal();
   const [kind, setKind] = useState<CustomFieldKind>(field?.kind ?? 'text');
   const [nameEn, setNameEn] = useState(field?.label.en ?? '');
   const [nameAr, setNameAr] = useState(field?.label.ar ?? '');
@@ -311,7 +313,7 @@ function FieldDialog({
       }
       onSaved();
     } catch (e) {
-      setProblem(contactErrorText(e));
+      setProblem(refused(e));
     } finally {
       setSaving(false);
     }

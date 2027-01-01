@@ -17,7 +17,8 @@ import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageDirection, useTranslation } from '@whity/features/i18n';
 import type { ChatDirectory } from '@/lib/chat-wire';
 import { CHANNEL_NAME_MAX, CHANNEL_TOPIC_MAX, channelNameTyped } from './channels';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 export type NewChatKind = 'direct' | 'group' | 'channel' | 'customer';
 
@@ -40,6 +41,7 @@ export function NewChatDialog({
   customers?: boolean;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const dir = useLanguageDirection();
   const [kind, setKind] = useState<NewChatKind>(initialKind);
   const [topic, setTopic] = useState('');
@@ -66,7 +68,7 @@ export function NewChatDialog({
     return () => {
       live = false;
     };
-  }, [open, q, api]);
+  }, [open, q, api, chatErrorText]);
 
   useEffect(() => {
     if (!open || makesChannels) return;

@@ -24,9 +24,15 @@ final class LoyaltyRejectedException extends \RuntimeException
         return new self($what . ' not found', 404);
     }
 
-    public static function field(string $field, string $message): self
+    /**
+     * A value that can't be used, naming its field. The code and what its words
+     * need let a screen say it in the reader's language (#3480).
+     *
+     * @param array<string, mixed> $values
+     */
+    public static function field(string $field, string $message, ?string $code = null, array $values = []): self
     {
-        return new self($message, 422, ['field' => $field]);
+        return new self($message, 422, ['field' => $field] + ($code === null ? [] : ['code' => $code]) + $values);
     }
 
     public static function conflict(string $code, string $message): self

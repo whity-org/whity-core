@@ -1,5 +1,5 @@
 {
- "contract": 8,
+ "contract": 9,
  "browser": "156.0.8078.159",
  "layouts": {
   "machine-read-sheet": [
@@ -123,6 +123,44 @@
      [110.96, 68, 153.56, 82],
      [119.07, 68, 152.34, 82],
      [135.1, 68, 147.27, 82]
+    ]
+   }
+  ],
+  "labels-band-en": [
+   {
+    "size": [80.09, 50.12],
+    "lines": [
+     {"y": 7.14, "x0": 4.39, "x1": 75.61, "text": "Example Bakery EXB-1047"},
+     {"y": 13.76, "x0": 2, "x1": 37.8, "text": "Customer Northwind"},
+     {"y": 18.26, "x0": 2, "x1": 37.92, "text": "Item Sourdough"},
+     {"y": 47.1, "x0": 2, "x1": 19.05, "text": "Due Friday"}
+    ],
+    "shapes": [
+     [0, 0, 79.9, 50.01],
+     [0, 0, 79.9, 50.01],
+     [0, 0, 80.17, 50.01],
+     [2.12, 2.12, 78.05, 9.52],
+     [52.56, 13.93, 74.89, 36.26],
+     [2.12, 42.86, 78.05, 43.13]
+    ]
+   }
+  ],
+  "labels-band-ar": [
+   {
+    "size": [80.09, 50.12],
+    "lines": [
+     {"y": 7.67, "x0": 4.39, "x1": 75.6, "text": "EXB-1047 ل ﺎ ﺜ ﻤ ﻟ ا ﺰ ﺒ ﺨ ﻣ"},
+     {"y": 14.82, "x0": 48.41, "x1": 78, "text": "ن ﻮ ﺑ ﺰ ﻟ ا Northwind"},
+     {"y": 19.31, "x0": 50.87, "x1": 78, "text": "ﻒ ﻨ ﺼ ﻟ ا ﺮ ﻴ ﻌ ﺸ ﻟ ا ﺰ ﺒ ﺧ"},
+     {"y": 47.1, "x0": 58.03, "x1": 78, "text": "ﺔ ﻌ ﻤ ﺠ ﻟ ا ﻢ ﻴ ﻠ ﺴ ﺘ ﻟ ا"}
+    ],
+    "shapes": [
+     [-0.17, 0, 79.73, 50.01],
+     [-0.17, 0, 80, 50.01],
+     [0.1, 0, 80, 50.01],
+     [1.95, 2.12, 77.88, 10.58],
+     [4.87, 14.83, 26.03, 35.99],
+     [1.95, 42.86, 77.88, 43.13]
     ]
    }
   ],
@@ -1220,16 +1258,16 @@
      {"y": 178.33, "x0": 20.26, "x1": 23.82, "text": "Re"},
      {"y": 189.18, "x0": 16, "x1": 31.76, "text": "Approvals"},
      {"y": 195.53, "x0": 19.59, "x1": 37.39, "text": "Recommend"},
-     {"y": 197.64, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study, Faculty R"},
+     {"y": 197.64, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study , Faculty "},
      {"y": 199.76, "x0": 19.59, "x1": 42.26, "text": "approval Recom"},
      {"y": 206.11, "x0": 19.59, "x1": 37.39, "text": "Recommend"},
-     {"y": 207.96, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study, Faculty R"},
+     {"y": 207.96, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study , Faculty "},
      {"y": 210.08, "x0": 19.59, "x1": 42.26, "text": "approval Recom"},
      {"y": 216.43, "x0": 19.59, "x1": 37.39, "text": "Recommend"},
-     {"y": 218.28, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study, Faculty R"},
+     {"y": 218.28, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study , Faculty "},
      {"y": 220.4, "x0": 19.59, "x1": 42.26, "text": "approval Recom"},
      {"y": 226.75, "x0": 19.59, "x1": 37.39, "text": "Recommend"},
-     {"y": 228.6, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study, Faculty R"},
+     {"y": 228.6, "x0": 48.99, "x1": 194, "text": "Study Study Study Study Study , Faculty "},
      {"y": 230.72, "x0": 19.59, "x1": 42.26, "text": "approval Recom"},
      {"y": 238.92, "x0": 16, "x1": 187.44, "text": "HAND-SENTINEL Institutional Review Board"},
      {"y": 243.42, "x0": 16, "x1": 160.7, "text": "Institutional Review Board (IRB) Institu"},

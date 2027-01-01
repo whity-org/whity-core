@@ -15,6 +15,7 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { IconDeviceFloppy } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 import { TENANTS_READ, TENANTS_WRITE } from '@/lib/capabilities';
 import { Input } from '@/components/ui/input';
 import {
@@ -34,17 +35,16 @@ import {
   RegistrySettingControl,
   groupRegistry,
   validate,
-  errorMessage,
   confirmNeededFrom,
   ConfirmSettingChange,
   type SettingWarning,
-  fieldErrorsFrom,
   SettingsField,
   type RegistryEntry,
   type SettingsMap,
   type SettingKey,
   type AddToast,
 } from './settings-shared';
+import { useSettingErrors, useSettingsRefusal } from './use-settings-refusal';
 import { EASY_FOR_NO_ROLE } from './easy-mode-start-control';
 
 /**
@@ -146,15 +146,17 @@ function TenantSettingsSection({
   addToast: AddToast;
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const structureRefusal = useStructureRefusal();
   const { user, memberships, refreshAuth } = useAuth();
   const savedWorkspaceName = memberships.find((m) => m.tenant_id === user?.tenant_id)?.tenant_name ?? '';
   const [nameDraft, setNameDraft] = useState<string | undefined>(undefined);
   const workspaceName = nameDraft ?? savedWorkspaceName;
   const renaming = canRename && nameDraft !== undefined && nameDraft.trim() !== savedWorkspaceName;
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings');
     if (body === undefined) {
-      throw new Error(errorMessage(getError, t('settings.tenant.loadFailed', 'Failed to load settings')));
+      throw new Error(refusal(getError, t('settings.tenant.loadFailed', 'Failed to load settings'), answered.status));
     }
     return body.data;
   }, []);
@@ -266,7 +268,7 @@ function TenantSettingsSection({
     setSaving(true);
     try {
       if (canWrite) {
-        const { error: patchError } = await api.PATCH('/api/v1/settings', {
+        const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings', {
           body: confirm.length > 0 ? { settings, confirm } : { settings },
         });
         if (patchError) {
@@ -276,7 +278,7 @@ function TenantSettingsSection({
             setWarnings(needed);
             return;
           }
-          throw new Error(errorMessage(patchError, t('settings.tenant.saveFailed', 'Failed to save settings')));
+          throw new Error(refusal(patchError, t('settings.tenant.saveFailed', 'Failed to save settings'), answered.status));
         }
       }
       if (renaming && typeof user?.tenant_id === 'number') {
@@ -285,7 +287,7 @@ function TenantSettingsSection({
           body: { name: workspaceName.trim() },
         });
         if (renameError) {
-          throw new Error(errorMessage(renameError, t('settings.workspaceName.saveFailed', 'Failed to rename the workspace')));
+          throw new Error(structureRefusal(renameError, t('settings.workspaceName.saveFailed', 'Failed to rename the workspace')));
         }
         setNameDraft(undefined);
         // The workspace switcher and every "Workspace settings for …" line read it.
@@ -522,11 +524,13 @@ function TenantSettingsSection({
  */
 function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(getError, t('settings.platform.loadFailed', 'Failed to load global defaults'))
+        refusal(getError, t('settings.platform.loadFailed', 'Failed to load global defaults'), answered.status)
       );
     }
     return body.data;
@@ -584,7 +588,7 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: confirm.length > 0 ? { settings, confirm } : { settings },
       });
       if (patchError) {
@@ -593,9 +597,9 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
           setWarnings(needed);
           return;
         }
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(patchError, t('settings.platform.saveFailed', 'Failed to save global defaults'))
+          refusal(patchError, t('settings.platform.saveFailed', 'Failed to save global defaults'), answered.status)
         );
       }
       addToast(t('settings.platform.saved', 'Global defaults saved.'), 'success');

@@ -17,6 +17,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -42,6 +43,7 @@ interface Pending {
 
 export function DownloadEverything({ workspaceId }: { workspaceId: number }) {
   const t = useTranslation('common');
+  const checkProblem = useIdentityCheckProblem();
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const [newest, setNewest] = useState<ExportState | null>(null);
@@ -81,7 +83,7 @@ export function DownloadEverything({ workspaceId }: { workspaceId: number }) {
         void refetchSilent();
         return;
       default:
-        addToast(t('myWorkspaces.error.generic', 'That didn’t work. Nothing changed. Try again in a minute.'), 'error');
+        addToast(checkProblem(problem) ?? t('myWorkspaces.error.generic', 'That didn’t work. Nothing changed. Try again in a minute.'), 'error');
     }
   };
 

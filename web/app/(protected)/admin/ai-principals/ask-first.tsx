@@ -8,6 +8,8 @@ import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
+import { codedAnswer } from '@/lib/refused-text';
 
 /**
  * Saves whether one of the caller's own apps asks before it changes anything
@@ -15,11 +17,13 @@ import { useToast } from '@/lib/toast-context';
  */
 export function useAskFirst(): (name: string, path: string, asksFirst: boolean) => Promise<boolean> {
   const t = useTranslation('admin');
+  const refused = useAgentRefusal();
   const { addToast } = useToast();
   return async (name, path, asksFirst) => {
     const response = await apiFetch(path, { method: 'PATCH', body: JSON.stringify({ asksFirst }) }).catch(() => null);
     if (response?.ok !== true) {
-      addToast(t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), 'error');
+      const body: unknown = await response?.json().catch(() => null);
+      addToast(refused(codedAnswer(body), t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), response?.status), 'error');
       return false;
     }
     addToast(
@@ -99,6 +103,7 @@ export function AsksFirst({
 /** The workspace's rule that every AI app asks first, for people who manage AI connections. */
 export function AskFirstRequirement({ required, onChanged }: { required: boolean; onChanged: () => void }) {
   const t = useTranslation('admin');
+  const refused = useAgentRefusal();
   const { addToast } = useToast();
   const [saving, setSaving] = useState(false);
 
@@ -110,7 +115,8 @@ export function AskFirstRequirement({ required, onChanged }: { required: boolean
     }).catch(() => null);
     setSaving(false);
     if (response?.ok !== true) {
-      addToast(t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), 'error');
+      const body: unknown = await response?.json().catch(() => null);
+      addToast(refused(codedAnswer(body), t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), response?.status), 'error');
       return;
     }
     onChanged();

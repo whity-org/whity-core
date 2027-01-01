@@ -52,6 +52,7 @@ use Whity\Core\i18n\TranslationCatalog;
  * runtime cannot disagree about what counts as one.
  */
 const PLACEHOLDER_PATTERN = '/\{[a-zA-Z_][a-zA-Z0-9_]*\}/';
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\i18n\TranslationDomain;
 use Whity\Core\i18n\TranslationKeyExtractor;
 
@@ -225,7 +226,8 @@ foreach ($localeCodes as $code) {
             $english = $catalogSource[$domain][$key] ?? null;
             if (is_string($english)) {
                 preg_match_all(PLACEHOLDER_PATTERN, $english, $inEnglish);
-                preg_match_all(PLACEHOLDER_PATTERN, $text, $inTranslation);
+                // A placeholder with number forms counts as the plain one it stands for.
+                preg_match_all(PLACEHOLDER_PATTERN, NumberForms::plain($text), $inTranslation);
 
                 $wanted = array_values(array_unique($inEnglish[0]));
                 $found = array_values(array_unique($inTranslation[0]));

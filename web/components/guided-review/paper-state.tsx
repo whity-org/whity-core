@@ -11,8 +11,8 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { EasyButton, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { api } from '@/lib/api/client';
-import { saidBy } from './asking';
 import { Buttons, PickOne } from './parts';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 export type PaperState = components['schemas']['CertificatePaper'];
 export type Stands = 'signed' | 'printed' | 'neither';
@@ -46,6 +46,7 @@ export function AskAboutPaper({ open, ...props }: Props) {
 /** Mounted with the popup, so each time starts anew. */
 function Questions({ routeId, paper, start, print, onAnswered, onRefused }: Omit<Props, 'open'>) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const said = paper.at === null ? null : paper.signed ? 'signed' : paper.printed ? 'printed' : 'neither';
   const [stands, setStands] = useState<Stands | null>(start === undefined ? said : start);
   const [reason, setReason] = useState<Reason | null>(paper.reason ?? null);
@@ -83,7 +84,7 @@ function Questions({ routeId, paper, start, print, onAnswered, onRefused }: Omit
         onAnswered(data.data);
         return;
       }
-      setProblem(saidBy(error, failed));
+      setProblem(whyRefused(error, failed));
       if (response.status === 409 || response.status === 404) onRefused();
     } catch {
       setProblem(failed);

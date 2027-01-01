@@ -130,9 +130,3 @@ export function displayAddress(address: string): string {
   if (address.startsWith('website:')) return '';
   return address;
 }
-
-/** Error text from a JSON error body, or the fallback. */
-export async function errorText(response: Response, fallback: string): Promise<string> {
-  const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  return body?.error && response.status === 422 ? body.error : fallback;
-}

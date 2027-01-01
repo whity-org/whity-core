@@ -61,7 +61,9 @@ export class CrmRequestError extends Error {
     public readonly status: number,
     public readonly serverMessage: string | null,
     public readonly code: string | null = null,
-    public readonly field: string | null = null
+    public readonly field: string | null = null,
+    /** The server's `details`: the code, and the values its words need (#3480). */
+    public readonly details: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'CrmRequestError';
@@ -74,12 +76,12 @@ interface Result {
   response: Response;
 }
 
-function refused(result: Result, fallback: string): CrmRequestError {
-  const error = result.error as { error?: unknown; details?: { code?: unknown; field?: unknown } } | null | undefined;
+export function refused(result: Result, fallback: string): CrmRequestError {
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> | null } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const code = typeof error?.details?.code === 'string' ? error.details.code : null;
   const field = typeof error?.details?.field === 'string' ? error.details.field : null;
-  return new CrmRequestError(fallback, result.response.status, text, code, field);
+  return new CrmRequestError(fallback, result.response.status, text, code, field, error?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {
@@ -270,11 +272,3 @@ export const crmApi = {
   updateSettings: async (body: Schemas['CrmSettings']) =>
     send<Schemas['CrmSettings']>(await api.PATCH('/api/v1/crm/settings', { body }), 'The pipeline settings could not be saved'),
 };
-
-/** The server's sentence for a refusal worth showing (409, 422), else our own words. */
-export function crmErrorText(error: unknown): string {
-  if (error instanceof CrmRequestError) {
-    return (error.status === 422 || error.status === 409 || error.status === 403) && error.serverMessage !== null ? error.serverMessage : error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
-}

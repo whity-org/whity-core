@@ -138,7 +138,10 @@ final class PipelineReportsRealEngineTest extends TestCase
         $this->deals->move(1, DealViewer::everyone(), $a, ['stage_id' => $this->stages[1]['id']], self::AMRO);
         $this->deals->win(1, DealViewer::everyone(), $a, [], self::AMRO);
 
-        $conversion = $this->report('stage_conversion');
+        // A move is kept with the database's own time and is never changed, so this report looks at the days around now.
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        [$from, $to, $previous] = $this->reports->range(1, $now->modify('-2 days')->format('Y-m-d'), $now->modify('+2 days')->format('Y-m-d'));
+        $conversion = $this->reports->build(1, 'stage_conversion', $from, $to, $previous);
         self::assertSame(2, $conversion['rows'][0]['entered']);
         self::assertSame(1, $conversion['rows'][0]['moved_on']);
         self::assertSame(0.5, $conversion['rows'][0]['won_rate']);
@@ -199,6 +202,25 @@ final class PipelineReportsRealEngineTest extends TestCase
         self::assertSame(1, DealsQuietJob::sweep($this->db, $this->reports, $notify, $now));
         self::assertSame([[1, self::AHMAD, 'crm.deal_quiet', '/sales/deals/' . $id]], $told);
         self::assertSame(0, DealsQuietJob::sweep($this->db, $this->reports, $notify, $now), 'once per quiet spell');
+    }
+
+    /** #3481: the whole Arabic sentence, for each form Arabic has for a count. */
+    public function testTheArabicNoticeCountsItsDaysRight(): void
+    {
+        $id = $this->deal('Waiting', 1000, 'USD', 0, self::AHMAD, null);
+        $this->pdo->exec('UPDATE crm_stages SET stale_after_days = 0');
+        $now = new DateTimeImmutable('2026-12-15 09:00:00', new DateTimeZone('UTC'));
+        foreach ([1 => 'يوم واحد', 2 => 'يومين', 5 => '5 أيام', 11 => '11 يومًا', 100 => '100 يوم'] as $days => $words) {
+            $this->pdo->exec("UPDATE crm_deals SET quiet_told_at = NULL, stage_entered_at = '" . $now->modify("-{$days} days")->format('Y-m-d H:i:s') . "' WHERE id = {$id}");
+            $told = [];
+            DealsQuietJob::sweep($this->db, $this->reports, static function (int $tenantId, int $profileId, string $kind, array $message) use (&$told): void {
+                $told[] = [$message['body'], $message['bodyAr']];
+            }, $now);
+            self::assertSame([[
+                "Nothing has happened for {$days} days. Plan a next step, or mark it won or lost.",
+                "لم يحدث شيء منذ {$words}. خطّط لخطوة تالية، أو سجّلها كصفقة تمت أو خسرت.",
+            ]], $told);
+        }
     }
 
     public function testPeriodsFollowTheWorkspacesMonthsAndTheCsvUsesNormalUnits(): void

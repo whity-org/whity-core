@@ -49,6 +49,8 @@ import { useHomePath } from '@/lib/branding-context';
 import { useCounted } from '@/lib/easy-words';
 import { EASY_ANSWER_PATH, answersInOneStep, useEasyWaiting, type EasyWaiting } from '@/lib/easy-waiting';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
+import { useProposalRefusal } from '@/components/agents/use-proposal-refusal';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 /** More than anybody answers in one sitting; the ordinary Inbox has the rest. */
 const LIST_LIMIT = 50;
@@ -178,6 +180,7 @@ function useStep() {
 /** An agent's suggestion: Yes runs it at once and can be undone. */
 function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; proposal: AgentProposal; onDone: (result: Answered) => void; onShown: () => void }) {
   const t = useTranslation('common');
+  const whyRefused = useProposalRefusal();
   const step = useStep();
   const words = usePreviewFailedWords();
   const language = useFormattingLocale();
@@ -210,7 +213,7 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
         { params: { path: { id: proposal.id } }, body: {} as never },
       );
       if (!response.ok) {
-        setProblem((error as { error?: string } | undefined)?.error ?? failed);
+        setProblem(whyRefused(error, failed));
         return;
       }
       const action = (data as { data?: { action?: AgentAction | null } } | undefined)?.data?.action;
@@ -286,6 +289,7 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
 /** A document that waits for a yes or a no on its route. */
 function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNullable<EasyWaiting['decision']>; onDone: (result: Answered) => void }) {
   const t = useTranslation('common');
+  const whyRefused = useRoutingRefusal();
   const dates = useDateDisplay();
   const router = useRouter();
   const step = useStep();
@@ -333,7 +337,7 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
         return;
       }
       if (!response.ok) {
-        setProblem((error as { error?: string } | undefined)?.error ?? failed);
+        setProblem(whyRefused(error, failed));
         return;
       }
       // What the step came to, which is not always what this person answered.

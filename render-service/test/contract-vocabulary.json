@@ -1,5 +1,5 @@
 {
-  "contract": 8,
+  "contract": 9,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -258,6 +258,7 @@
       "payload.header",
       "payload.labels",
       "payload.lang",
+      "payload.layout",
       "payload.page",
       "payload.sheet",
       "payload.signedNumbers",

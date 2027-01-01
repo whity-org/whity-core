@@ -174,6 +174,7 @@ final class PromotionsApiHandlerRealEngineTest extends TestCase
         $res = $this->create(['name' => 'Second', 'percent_off' => 30, 'code' => 'DUP']);
 
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame('promo_code_taken', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertStringContainsString('Retire it first', (string) $res->getBody());
     }
 

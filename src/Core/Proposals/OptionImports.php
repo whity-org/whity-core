@@ -8,6 +8,8 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Core\Import\ImportWhy;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Money\Currency;
@@ -93,10 +95,10 @@ final class OptionImports
         $headerAt = SpreadsheetReader::headerIndex($rows);
         $data = array_slice($rows, $headerAt + 1);
         if ($data === []) {
-            throw new ProposalsRejectedException('The file has a header row but no rows under it');
+            throw new ProposalsRejectedException('The file has a header row but no rows under it', 422, ['code' => 'no_rows']);
         }
         if (count($data) > SpreadsheetReader::MAX_ROWS) {
-            throw new ProposalsRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts');
+            throw new ProposalsRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts', 422, ['code' => 'too_many_rows', 'max' => SpreadsheetReader::MAX_ROWS]);
         }
 
         return $this->show($tenantId, $this->jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data));
@@ -118,7 +120,7 @@ final class OptionImports
     {
         $job = $this->jobs->find($tenantId, $id) ?? throw ProposalsRejectedException::notFound('Import');
         if (!in_array($job['status'], ['uploaded', 'checked'], true)) {
-            throw new ProposalsRejectedException('This import has already run', 409);
+            throw new ProposalsRejectedException('This import has already run', 409, ['code' => 'already_run']);
         }
         $options = $this->options($tenantId, $job, $input);
         $this->jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $job['rows'], $options)));
@@ -132,7 +134,7 @@ final class OptionImports
         $this->db->transaction(function () use ($tenantId, $id, $actor): void {
             $job = $this->jobs->find($tenantId, $id, true) ?? throw ProposalsRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
-                throw new ProposalsRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
+                throw new ProposalsRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409, ['code' => $job['status'] === 'uploaded' ? 'check_first' : 'already_run']);
             }
             $plan = $this->plan($tenantId, $job['rows'], $job['options']);
             $this->apply($tenantId, $id, $plan, ($job['options']['new_groups'] ?? 'phase') === 'phase', $actor);
@@ -152,10 +154,10 @@ final class OptionImports
         $this->db->transaction(function () use ($tenantId, $id, $actor): void {
             $job = $this->jobs->find($tenantId, $id, true) ?? throw ProposalsRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
-                throw new ProposalsRejectedException('Only an import that ran can be undone', 409);
+                throw new ProposalsRejectedException('Only an import that ran can be undone', 409, ['code' => 'not_run']);
             }
             if (!self::undoable($job['imported_at'], $this->jobs->now())) {
-                throw new ProposalsRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+                throw new ProposalsRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409, ['code' => 'undo_late']);
             }
             foreach ($this->jobs->changes($tenantId, $id) as $change) {
                 if ($change['entity_type'] === 'proposals.group') {
@@ -173,21 +175,21 @@ final class OptionImports
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and import again. */
-    public function skippedCsv(int $tenantId, int $id): string
+    public function skippedCsv(int $tenantId, int $id, ?SkippedRowWords $words = null): string
     {
         $job = $this->jobs->find($tenantId, $id) ?? throw ProposalsRejectedException::notFound('Import');
         if ($job['options'] === []) {
-            throw new ProposalsRejectedException('Check the import first', 409);
+            throw new ProposalsRejectedException('Check the import first', 409, ['code' => 'check_first']);
         }
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {
             throw new \RuntimeException('temp stream');
         }
         fwrite($stream, "\u{FEFF}");
-        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
+        \Whity\Http\CsvCell::writeRow($stream, $words?->header($job['header']) ?? array_merge(['Row', 'Reason'], $job['header']));
         foreach ($this->plan($tenantId, $job['rows'], $job['options']) as $row) {
             if ($row['action'] === 'skip') {
-                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], (string) ($row['reason'] ?? '')], $job['rows'][$row['row'] - 2] ?? []));
+                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], $words?->reason('proposals.options', $row) ?? (string) ($row['reason'] ?? '')], $job['rows'][$row['row'] - 2] ?? []));
             }
         }
         rewind($stream);
@@ -233,7 +235,7 @@ final class OptionImports
     {
         $mapping = $input['mapping'] ?? null;
         if (!is_array($mapping) || $mapping === []) {
-            throw ProposalsRejectedException::field('mapping', 'Match at least one column');
+            throw ProposalsRejectedException::field('mapping', 'Match at least one column', 422, 'match_none');
         }
         $width = count($job['header']);
         foreach ($job['rows'] as $row) {
@@ -246,27 +248,27 @@ final class OptionImports
                 continue;
             }
             if (!is_numeric($index) || (int) $index < 0 || (int) $index >= $width) {
-                throw ProposalsRejectedException::field('mapping', 'Column ' . $index . ' is not in the file');
+                throw ProposalsRejectedException::field('mapping', 'Column ' . $index . ' is not in the file', 422, 'column_gone');
             }
             if (!is_string($target) || !isset(self::TARGETS[$target])) {
-                throw ProposalsRejectedException::field('mapping', 'Column ' . $index . ' goes to a field Whity doesn\'t know');
+                throw ProposalsRejectedException::field('mapping', 'Column ' . $index . ' goes to a field Whity doesn\'t know', 422, 'column_gone');
             }
             if (isset($used[$target])) {
-                throw ProposalsRejectedException::field('mapping', 'Two columns go to ' . self::TARGETS[$target][0] . '; choose one');
+                throw ProposalsRejectedException::field('mapping', 'Two columns go to ' . self::TARGETS[$target][0] . '; choose one', 422, 'column_twice', ['to' => $target]);
             }
             $used[$target] = true;
             $clean[(string) (int) $index] = $target;
         }
         if (!isset($used['key'])) {
-            throw ProposalsRejectedException::field('mapping', 'Choose the column with the key');
+            throw ProposalsRejectedException::field('mapping', 'Choose the column with the key', 422, 'column_needed', ['to' => 'key']);
         }
         $catalogId = $input['catalog_id'] ?? null;
         if ($catalogId !== null) {
             if (!is_int($catalogId) || !in_array($catalogId, array_column($this->catalog->catalogs($tenantId), 'id'), true)) {
-                throw ProposalsRejectedException::field('catalog_id', 'catalog_id is a catalog here');
+                throw ProposalsRejectedException::field('catalog_id', 'catalog_id is a catalog here', 422, 'catalog_gone');
             }
         } elseif (!isset($used['catalog'])) {
-            throw ProposalsRejectedException::field('catalog_id', 'Choose the catalog, or the column that names it');
+            throw ProposalsRejectedException::field('catalog_id', 'Choose the catalog, or the column that names it', 422, 'catalog_needed');
         }
         $groups = $input['new_groups'] ?? 'phase';
         if (!in_array($groups, ['phase', 'heading'], true)) {
@@ -304,19 +306,19 @@ final class OptionImports
             $base = ['row' => $i + 2, 'name' => $v['key'], 'changes' => [], 'before' => null];
             $catalogId = self::catalogFor($catalogs, $v['catalog'] ?? '', InventoryDb::int($options['catalog_id'] ?? null));
             if ($catalogId === null) {
-                $plan[] = ['action' => 'skip', 'reason' => ($v['catalog'] ?? '') === '' ? 'No catalog' : 'There is no catalog "' . $v['catalog'] . '"'] + $base;
+                $plan[] = (($v['catalog'] ?? '') === '' ? ImportWhy::skip('no_catalog') : ImportWhy::skip('catalog_unknown', ['catalog' => $v['catalog']])) + $base;
                 continue;
             }
             if ($key === '') {
-                $plan[] = ['action' => 'skip', 'reason' => 'No key'] + $base;
+                $plan[] = ImportWhy::skip('no_key') + $base;
                 continue;
             }
             if (!self::isKey($key)) {
-                $plan[] = ['action' => 'skip', 'reason' => 'A key is up to 60 letters, digits, dots, dashes or underscores, with no spaces'] + $base;
+                $plan[] = ImportWhy::skip('key_wrong', ['max' => 60]) + $base;
                 continue;
             }
             if (isset($seen[$catalogId . '|' . $key])) {
-                $plan[] = ['action' => 'skip', 'reason' => 'Same key as row ' . $seen[$catalogId . '|' . $key]] + $base;
+                $plan[] = ImportWhy::skip('same_key', ['row' => $seen[$catalogId . '|' . $key]]) + $base;
                 continue;
             }
             $seen[$catalogId . '|' . $key] = $i + 2;
@@ -340,7 +342,7 @@ final class OptionImports
     {
         $existing = $known['options'][$key] ?? null;
         if ($existing !== null && $existing['archived']) {
-            return ['action' => 'skip', 'reason' => 'The option with this key is archived'] + $base;
+            return ImportWhy::skip('option_archived') + $base;
         }
         /** @var array<string, mixed>|null $was */
         $was = $existing['base'] ?? null;
@@ -352,7 +354,7 @@ final class OptionImports
             }
             foreach ($text as $value) {
                 if (mb_strlen($value) > $max) {
-                    return ['action' => 'skip', 'reason' => self::TARGETS[$field][0] . ' is longer than ' . number_format($max) . ' characters'] + $base;
+                    return ImportWhy::skip('too_long', ['field' => $field, 'max' => number_format($max)], self::TARGETS[$field][0]) + $base;
                 }
             }
             $old = $was === null ? [] : (array) $was[$field === 'name' ? 'names' : $field];
@@ -364,12 +366,12 @@ final class OptionImports
             }
         }
         if (($v['hours'] ?? '') !== '' && ($v['fixed_price'] ?? '') !== '') {
-            return ['action' => 'skip', 'reason' => 'Give hours or a fixed price, not both'] + $base;
+            return ImportWhy::skip('hours_or_price') + $base;
         }
         if (($v['hours'] ?? '') !== '') {
             $minutes = self::minutes($v['hours']);
             if ($minutes === null) {
-                return ['action' => 'skip', 'reason' => 'Hours "' . $v['hours'] . '" is not a number of hours, such as 30, 1.5 or 1:30'] + $base;
+                return ImportWhy::skip('hours_wrong', ['hours' => $v['hours']]) + $base;
             }
             $fields['pricing'] = 'hours';
             $fields['default_minutes'] = $minutes;
@@ -381,7 +383,7 @@ final class OptionImports
                 $minor = -1;
             }
             if ($minor < 0) {
-                return ['action' => 'skip', 'reason' => 'Fixed price "' . $v['fixed_price'] . '" is not an amount in ' . $known['currency']] + $base;
+                return ImportWhy::skip('fixed_price_wrong', ['price' => $v['fixed_price'], 'currency' => $known['currency']]) + $base;
             }
             $fields['pricing'] = 'fixed';
             $fields['fixed_price_minor'] = $minor;
@@ -389,14 +391,14 @@ final class OptionImports
         if (($v['feature'] ?? '') !== '') {
             $feature = mb_strtolower($v['feature']);
             if (!self::isKey($feature)) {
-                return ['action' => 'skip', 'reason' => 'Shared work is a short key, with no spaces'] + $base;
+                return ImportWhy::skip('shared_key_wrong') + $base;
             }
             $fields['feature_key'] = $feature;
         }
         if (($v['always'] ?? '') !== '') {
             $word = mb_strtolower($v['always']);
             if (!in_array($word, self::YES, true) && !in_array($word, self::NO, true)) {
-                return ['action' => 'skip', 'reason' => 'Always included is yes or no'] + $base;
+                return ImportWhy::skip('always_wrong') + $base;
             }
             $fields['always_included'] = in_array($word, self::YES, true);
         }
@@ -412,7 +414,7 @@ final class OptionImports
                 continue;
             }
             if (in_array($key, $keys, true)) {
-                return ['action' => 'skip', 'reason' => 'An option can\'t need or replace itself'] + $base;
+                return ImportWhy::skip('option_itself') + $base;
             }
             $old = $was === null ? [] : array_column((array) $was[$kind], 'key');
             sort($keys);
@@ -428,24 +430,24 @@ final class OptionImports
             : null;
         foreach ($newGroup ?? [] as $name) {
             if (mb_strlen($name) > 200) {
-                return ['action' => 'skip', 'reason' => 'The phase or heading is longer than 200 characters'] + $base;
+                return ImportWhy::skip('too_long', ['field' => 'group', 'max' => 200], 'The phase or heading') + $base;
             }
         }
         $row = ['key' => $key, 'catalog_id' => $catalogId, 'fields' => $fields, 'links' => $links, 'group_id' => $group, 'new_group' => $newGroup];
 
         if ($existing === null) {
             if (!isset($fields['name'])) {
-                return ['action' => 'skip', 'reason' => 'No name for a new option'] + $base;
+                return ImportWhy::skip('option_no_name') + $base;
             }
             if ($group === null && $newGroup === null) {
-                return ['action' => 'skip', 'reason' => 'A new option needs its phase or heading'] + $base;
+                return ImportWhy::skip('option_no_group') + $base;
             }
 
             return ['action' => 'create', 'name' => $fields['name']['en'] ?? $fields['name']['ar'] ?? $key] + $row + $base;
         }
         $moves = $newGroup !== null || ($group !== null && $group !== $existing['group_id']);
         if ($fields === [] && $links === [] && !$moves) {
-            return ['action' => 'skip', 'reason' => 'Already up to date'] + $base;
+            return ImportWhy::skip('up_to_date') + $base;
         }
 
         return [
@@ -494,9 +496,7 @@ final class OptionImports
                 foreach ($row['links'] as $kind => $keys) {
                     foreach ($keys as $key) {
                         if (!isset($there[$row['catalog_id'] . '|' . $key])) {
-                            $plan[$i] = [
-                                'action' => 'skip',
-                                'reason' => ($kind === 'requires' ? 'It needs "' : 'It is instead of "') . $key . '", which is not in the catalog or coming in from this file',
+                            $plan[$i] = ImportWhy::skip($kind === 'requires' ? 'needs_missing' : 'replaces_missing', ['key' => (string) $key]) + [
                                 'row' => $row['row'], 'name' => $row['name'], 'changes' => [], 'before' => null,
                             ];
                             $dropped = true;
@@ -695,6 +695,7 @@ final class OptionImports
                     'action' => $row['action'],
                     'name' => $row['name'],
                     'reason' => $row['reason'] ?? null,
+                    'why' => $row['why'] ?? null,
                     'changes' => $row['changes'] !== [] ? $row['changes'] : null,
                 ], static fn (mixed $v): bool => $v !== null);
             }

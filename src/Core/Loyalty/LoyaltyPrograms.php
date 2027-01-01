@@ -83,7 +83,7 @@ final class LoyaltyPrograms
     {
         $kind = $data['kind'] ?? null;
         if ($kind !== 'stamps' && $kind !== 'points') {
-            throw LoyaltyRejectedException::field('kind', 'Choose stamps or points');
+            throw LoyaltyRejectedException::field('kind', 'Choose stamps or points', 'program_kind');
         }
         $count = (int) ($this->db->one("SELECT COUNT(*) AS n FROM loy_programs WHERE tenant_id = :tenant_id AND status <> 'ended'", [':tenant_id' => $tenantId])['n'] ?? 0);
         if ($count >= self::MOST_PROGRAMS) {
@@ -108,11 +108,11 @@ final class LoyaltyPrograms
     {
         $now = $this->get($tenantId, $id);
         if (array_key_exists('kind', $data) && $data['kind'] !== $now['kind']) {
-            throw LoyaltyRejectedException::field('kind', 'A programme can\'t change between stamps and points. Make a new one.');
+            throw LoyaltyRejectedException::field('kind', 'A programme can\'t change between stamps and points. Make a new one.', 'kind_fixed');
         }
         $wanted = self::wanted($now['kind'], $data, $now);
         if ($wanted['status'] === 'draft' && $now['status'] !== 'draft') {
-            throw LoyaltyRejectedException::field('status', 'Customers have seen this programme. Pause or end it instead.');
+            throw LoyaltyRejectedException::field('status', 'Customers have seen this programme. Pause or end it instead.', 'already_seen');
         }
         $this->db->run(
             'UPDATE loy_programs SET name = :name, names = :names, descriptions = :descriptions, status = :status, earn_rules = :earn_rules,
@@ -234,17 +234,17 @@ final class LoyaltyPrograms
      */
     public static function pointsFor(array $program, int $amountMinor, int $lifetime): int
     {
-        $earn = $program['earn'] ?? throw LoyaltyRejectedException::field('amount_minor', 'This programme doesn\'t count what a customer spends. Say how many to add.');
+        $earn = $program['earn'] ?? throw LoyaltyRejectedException::field('amount_minor', 'This programme doesn\'t count what a customer spends. Say how many to add.', 'counts_no_spend');
         $percent = self::tier($program, $lifetime)['now']['earn_percent'] ?? 100;
 
         return intdiv(intdiv($amountMinor, $earn['per_amount_minor']) * $earn['points'] * $percent, 100);
     }
 
     /** A whole number in a range, from a request. */
-    public static function whole(mixed $value, string $field, string $message, int $least, int $most): int
+    public static function whole(mixed $value, string $field, string $message, int $least, int $most, string $code = 'number_range'): int
     {
         if (!is_int($value) || $value < $least || $value > $most) {
-            throw LoyaltyRejectedException::field($field, $message . ', from ' . number_format($least) . ' to ' . number_format($most) . '.');
+            throw LoyaltyRejectedException::field($field, $message . ', from ' . number_format($least) . ' to ' . number_format($most) . '.', $code, ['least' => $least, 'most' => $most]);
         }
 
         return $value;
@@ -291,7 +291,7 @@ final class LoyaltyPrograms
         }
         $currency = is_string($value['currency'] ?? null) ? strtoupper($value['currency']) : '';
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw LoyaltyRejectedException::field('earn.currency', 'Give the currency\'s three letters, such as USD');
+            throw LoyaltyRejectedException::field('earn.currency', 'Give the currency\'s three letters, such as USD', 'currency_wrong');
         }
 
         return [
@@ -305,16 +305,16 @@ final class LoyaltyPrograms
     private static function tiers(mixed $value): array
     {
         if (!is_array($value) || !array_is_list($value) || count($value) > self::MOST_TIERS) {
-            throw LoyaltyRejectedException::field('tiers', 'A programme can have up to ' . self::MOST_TIERS . ' tiers');
+            throw LoyaltyRejectedException::field('tiers', 'A programme can have up to ' . self::MOST_TIERS . ' tiers', 'tiers_many', ['most' => self::MOST_TIERS]);
         }
         $tiers = [];
         foreach ($value as $i => $tier) {
             if (!is_array($tier)) {
-                throw LoyaltyRejectedException::field("tiers.{$i}", 'Each tier has a name and where it starts');
+                throw LoyaltyRejectedException::field("tiers.{$i}", 'Each tier has a name and where it starts', 'tier_incomplete');
             }
             $from = self::whole($tier['from'] ?? null, "tiers.{$i}.from", 'Say from how many collected this tier starts', 0, 1_000_000_000);
             if (isset($tiers[$from])) {
-                throw LoyaltyRejectedException::field("tiers.{$i}.from", 'Two tiers can\'t start at the same number');
+                throw LoyaltyRejectedException::field("tiers.{$i}.from", 'Two tiers can\'t start at the same number', 'tiers_same');
             }
             $tiers[$from] = [
                 'names' => self::names($tier['name'] ?? null, "tiers.{$i}.name"),
@@ -337,7 +337,7 @@ final class LoyaltyPrograms
     {
         $names = self::text($value, $field, 100);
 
-        return $names === [] ? throw LoyaltyRejectedException::field($field, 'Give it a name') : $names;
+        return $names === [] ? throw LoyaltyRejectedException::field($field, 'Give it a name', 'no_name') : $names;
     }
 
     /** @return array<string, string> */
@@ -349,7 +349,7 @@ final class LoyaltyPrograms
         try {
             return LocalizedText::normalize($value, $field, 'en', LocalizedText::BILINGUAL, $most);
         } catch (LocalizedTextRejected $e) {
-            throw LoyaltyRejectedException::field($field, $e->getMessage());
+            throw LoyaltyRejectedException::field($field, $e->getMessage(), $e->details['code'] ?? null, isset($e->details['max']) ? ['most' => $e->details['max']] : []);
         }
     }
 

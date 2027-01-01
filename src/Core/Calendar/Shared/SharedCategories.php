@@ -85,7 +85,7 @@ final class SharedCategories
             [':tenant_id' => $tenantId]
         )['n'] ?? 0);
         if ($open >= self::MAX) {
-            throw new CalendarRejectedException('A workspace can have at most ' . self::MAX . ' categories. Archive one first.', 409, ['code' => 'too_many_categories']);
+            throw new CalendarRejectedException('A workspace can have at most ' . self::MAX . ' categories. Archive one first.', 409, ['code' => 'too_many_categories', 'max' => self::MAX]);
         }
         $last = (int) ($this->db->one('SELECT MAX(position) AS p FROM calendar_shared_categories WHERE tenant_id = :tenant_id', [':tenant_id' => $tenantId])['p'] ?? 0);
         $id = $this->db->insert(
@@ -139,7 +139,7 @@ final class SharedCategories
                     [':tenant_id' => $tenantId]
                 )['n'] ?? 0);
                 if ($open >= self::MAX) {
-                    throw new CalendarRejectedException('A workspace can have at most ' . self::MAX . ' categories. Archive one first.', 409, ['code' => 'too_many_categories']);
+                    throw new CalendarRejectedException('A workspace can have at most ' . self::MAX . ' categories. Archive one first.', 409, ['code' => 'too_many_categories', 'max' => self::MAX]);
                 }
             }
             $set[] = $archive ? 'archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP)' : 'archived_at = NULL';
@@ -210,7 +210,7 @@ final class SharedCategories
         try {
             return LocalizedText::normalize($raw, 'names', 'en', LocalizedText::BILINGUAL, 60, true);
         } catch (LocalizedTextRejected $e) {
-            throw CalendarRejectedException::field('names', $e->getMessage());
+            throw CalendarRejectedException::field('names', $e->getMessage(), code: $e->details['code'] ?? null, values: array_diff_key($e->details, ['code' => 1]));
         }
     }
 

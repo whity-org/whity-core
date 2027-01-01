@@ -30,7 +30,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { savePdf } from '@/lib/inventory/api';
-import { PROPOSALS_CATALOG, PROPOSALS_READ, hoursText, proposalsApi, proposalsErrorText, type ProposalPriceEntry } from '@/lib/proposals/api';
+import { PROPOSALS_CATALOG, PROPOSALS_READ, hoursText, proposalsApi, type ProposalPriceEntry } from '@/lib/proposals/api';
 import { PROPOSALS_WRITE, proposalDocumentsApi, type Proposal, type ProposalContract } from '@/lib/proposals/documents';
 import { QUOTES_READ } from '@/lib/sales/api';
 import { useToast } from '@/lib/toast-context';
@@ -42,6 +42,7 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 type Open =
   | { kind: 'details' | 'send' | 'withdraw' | 'change' }
@@ -84,6 +85,7 @@ function ProposalRecord({
   reload: () => unknown;
 }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const dates = useDateDisplay();
   const toast = useToast();

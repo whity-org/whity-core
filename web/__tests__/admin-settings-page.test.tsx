@@ -618,6 +618,7 @@ describe('AdminSettingsPage — save flow', () => {
     mockApiPatch.mockResolvedValueOnce({
       data: undefined,
       error: { error: 'This change was not saved.', details: { support_email: 'Clear the limits first.' } },
+      response: { status: 409 },
     });
     render(<AdminSettingsPage />);
     const supportEmail = await screen.findByLabelText(/^support email$/i);
@@ -658,7 +659,7 @@ describe('AdminSettingsPage — save flow', () => {
 
   it('surfaces a server error envelope from a failed PATCH', async () => {
     grant('settings:read', 'settings:write');
-    mockApiPatch.mockResolvedValue({ data: undefined, error: { error: 'Validation failed' } });
+    mockApiPatch.mockResolvedValue({ data: undefined, error: { error: 'Validation failed' }, response: { status: 422 } });
     render(<AdminSettingsPage />);
     const supportEmail = await screen.findByLabelText(/^support email$/i);
 
@@ -710,6 +711,7 @@ describe('AdminSettingsPage — errorMessage details fallback (WC-224)', () => {
           support_email: 'The system tenant has no per-tenant override layer; edit the global default instead.',
         },
       },
+      response: { status: 422 },
     });
     render(<AdminSettingsPage />);
     const supportEmail = await screen.findByLabelText(/^support email$/i);

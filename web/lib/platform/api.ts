@@ -65,7 +65,8 @@ interface Result {
   response: Response;
 }
 
-function refused(result: Result): PlatformRequestError {
+/** What a refused request threw, for a call made outside `platformApi`. */
+export function refused(result: Result): PlatformRequestError {
   const error = result.error as { error?: unknown; details?: { code?: unknown; field?: unknown } } | null | undefined;
   const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
   return new PlatformRequestError(result.response.status, text(error?.error), text(error?.details?.code), text(error?.details?.field), error);

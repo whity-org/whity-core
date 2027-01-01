@@ -1267,6 +1267,35 @@ describe('LoginPage - returning from SSO with several workspaces (WHIT-848)', ()
     });
   });
 
+  // #3480: the server's sentence is English, so the page words the reason itself.
+  test.each([
+    [401, { reason: 'access_paused' }, /Your access is paused/, true],
+    [403, { code: 'workspace_closing' }, /This workspace is closing/, true],
+    [429, { code: 'rate_limited', retry_after: 60 }, /Too many tries/, true],
+    [500, {}, /couldn’t open that workspace/, true],
+    [401, { reason: 'sign_in_expired' }, /That took too long/, false],
+  ])('says why a workspace did not open (%i %o)', async (status, details, words, stays) => {
+    (global.fetch as jest.Mock).mockImplementation((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        url !== '/api/v1/auth/select-tenant'
+          ? { ok: false, status: 401, json: async () => ({}) }
+          : init?.method === 'POST'
+            ? { ok: false, status, json: async () => ({ error: 'English only', details }) }
+            : { ok: true, status: 200, json: async () => ({ data: { memberships } }) }
+      )
+    );
+    renderReturn();
+    fireEvent.click(await screen.findByRole('button', { name: /Example Clinic/ }));
+
+    // Once, with no status number and no toast beside it.
+    expect(await screen.findAllByText(words)).toHaveLength(1);
+    expect(screen.queryByText(new RegExp(String(status)))).toBeNull();
+    expect(screen.queryByText(/English only/)).toBeNull();
+    // A sign-in that ran out starts again; anything else leaves the list to choose from.
+    expect(screen.queryAllByRole('button', { name: /Example Clinic/ })).toHaveLength(stays ? 1 : 0);
+    expect(screen.queryAllByPlaceholderText('Enter your email')).toHaveLength(stays ? 0 : 1);
+  });
+
   // WHIT-2136: the answer is a 202 with no session; it used to lead back to an empty sign-in page.
   test('a workspace that requires a code app opens its set-up', async () => {
     (global.fetch as jest.Mock).mockImplementation((url: string, init?: RequestInit) => {
@@ -1370,6 +1399,38 @@ describe('LoginPage - two-step sign-in with several workspaces', () => {
       }
       return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
     });
+  });
+
+  test.each([
+    ['ran out', { reason: 'sign_in_expired' }, /That took too long/, true],
+    ['is paused', { reason: 'access_paused' }, /Your access is paused/, false],
+    ['had a wrong code', undefined, /Invalid authenticator code/, false],
+  ])('a sign-in that %s is not told the wrong thing', async (_what, details, words, startsAgain) => {
+    (global.fetch as jest.Mock).mockImplementation((url: string) =>
+      Promise.resolve(
+        url === '/api/v1/login'
+          ? { ok: false, status: 202, json: async () => ({ requires_2fa: true }) }
+          : { ok: false, status: 401, json: async () => (url === '/api/v1/login/2fa' ? { error: 'English only', details } : {}) }
+      )
+    );
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+          <ToastContainer />
+        </ToastProvider>
+      </AuthProvider>
+    );
+    fireEvent.change(await screen.findByPlaceholderText('Enter your email'), { target: { value: 'amro@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    await screen.findByText(/Open your code app/);
+    fireEvent.change(codeBoxes()[0], { target: { value: '000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/401/)).toBeNull();
+    expect(screen.queryAllByPlaceholderText('Enter your email')).toHaveLength(startsAgain ? 1 : 0);
   });
 
   test('a correct code shows the workspace picker instead of leaving without a session', async () => {

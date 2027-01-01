@@ -66,7 +66,7 @@ import {
   SelectValue,
 } from '@whity/ui/select';
 import { IconLanguage } from '@tabler/icons-react';
-import { errorMessage } from './shared';
+import { useLanguageRefusal } from './use-language-refusal';
 import type { Language } from './types';
 
 type LanguageDirection = Language['direction'];
@@ -193,6 +193,7 @@ export function LanguageRecordScreen({
   onBack,
 }: LanguageRecordScreenProps) {
   const t = useTranslation('admin');
+  const refusal = useLanguageRefusal();
 
   // There is no `GET /api/v1/admin/languages/{id}`, so the record is picked out
   // of the admin listing — the one endpoint that returns DISABLED languages too,
@@ -200,10 +201,10 @@ export function LanguageRecordScreen({
   // catalogue is a handful of rows), so no walk is needed.
   const loaded = useRecordResource<Language | 'not-found'>(
     async () => {
-      const { data, error } = await api.GET('/api/v1/admin/languages');
+      const { data, error, response: answered } = await api.GET('/api/v1/admin/languages');
       if (data === undefined) {
         throw new Error(
-          errorMessage(error, t('languages.record.error.load', 'Failed to load this language'))
+          refusal(error, t('languages.record.error.load', 'Failed to load this language'), answered.status)
         );
       }
       return data.data.find((language) => language.id === languageId) ?? 'not-found';
@@ -237,9 +238,9 @@ export function LanguageRecordScreen({
       if (response.status === 403) return 'forbidden';
       if (data === undefined) {
         throw new Error(
-          errorMessage(
+          refusal(
             error,
-            t('languages.record.coverage.error', 'Failed to load translation coverage')
+            t('languages.record.coverage.error', 'Failed to load translation coverage'), response.status
           )
         );
       }
@@ -312,13 +313,13 @@ export function LanguageRecordScreen({
 
     try {
       setIsSaving(true);
-      const { data, error } = await api.PATCH('/api/v1/languages/{id}', {
+      const { data, error, response: answered } = await api.PATCH('/api/v1/languages/{id}', {
         params: { path: { id: current.id } },
         body: { name, direction: form.direction, enabled: form.enabled },
       });
       if (data === undefined) {
         throw new Error(
-          errorMessage(error, t('languages.record.error.save', 'Failed to save this language'))
+          refusal(error, t('languages.record.error.save', 'Failed to save this language'), answered.status)
         );
       }
       onNotify(t('languages.record.save.success', 'Language updated'), 'success');

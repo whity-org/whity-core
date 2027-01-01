@@ -38,6 +38,7 @@ import type {
   RoleOption,
   UserOption,
 } from './types';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface CreateDelegationModalProps {
   isOpen: boolean;
@@ -112,6 +113,7 @@ export function CreateDelegationModal({
 }: CreateDelegationModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const roleLabel = useRoleLabel();
   const rt = useRichTranslation('admin');
 
@@ -256,7 +258,7 @@ export function CreateDelegationModal({
       if (error !== undefined || !response.ok) {
         // 422 = subset-invariant violation (a permission the grantor lacks).
         throw new Error(
-          error?.error ?? t('delegations.create.error', 'Failed to create delegation')
+          refused(error, t('delegations.create.error', 'Failed to create delegation'))
         );
       }
 

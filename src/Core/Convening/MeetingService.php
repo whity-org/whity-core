@@ -71,7 +71,8 @@ final class MeetingService
             // out of a list that still contains both.
             throw ConveningRejectedException::because(
                 'That convening body is not active, so no new meeting can be opened on it. '
-                . 'Reactivate it first if the body is sitting again.'
+                . 'Reactivate it first if the body is sitting again.',
+                ['code' => 'body_inactive']
             );
         }
 
@@ -107,7 +108,8 @@ final class MeetingService
         if (!MeetingStatus::canSchedule((string) $meeting['status'])) {
             throw ConveningRejectedException::because(
                 'A meeting that is "' . (string) $meeting['status'] . '" cannot be scheduled. '
-                . 'Only a draft or an already-scheduled meeting can be given a date.'
+                . 'Only a draft or an already-scheduled meeting can be given a date.',
+                ['code' => 'cannot_schedule']
             );
         }
 
@@ -116,7 +118,8 @@ final class MeetingService
 
         if (!$this->meetings->schedule($tenantId, $meetingId, $scheduledAt, $location)) {
             throw ConveningRejectedException::because(
-                'This meeting changed state concurrently and can no longer be scheduled.'
+                'This meeting changed state concurrently and can no longer be scheduled.',
+                ['code' => 'changed']
             );
         }
         $this->calendar?->sync($tenantId, $meetingId);
@@ -175,15 +178,17 @@ final class MeetingService
         if ($status === MeetingStatus::DRAFT) {
             throw ConveningRejectedException::because(
                 'This meeting has no date yet, so an invitation to it would tell people nothing they '
-                . 'can act on. Schedule it first.'
+                . 'can act on. Schedule it first.',
+                ['code' => 'no_date']
             );
         }
         if ($status === MeetingStatus::CANCELLED) {
-            throw ConveningRejectedException::because('This meeting was cancelled; nobody can be invited to it.');
+            throw ConveningRejectedException::because('This meeting was cancelled; nobody can be invited to it.', ['code' => 'invite_cancelled']);
         }
         if ($status === MeetingStatus::HELD) {
             throw ConveningRejectedException::because(
-                'This meeting has already been held, so there is nobody left to invite.'
+                'This meeting has already been held, so there is nobody left to invite.',
+                ['code' => 'invite_held']
             );
         }
 
@@ -193,7 +198,8 @@ final class MeetingService
         if ($members === []) {
             throw ConveningRejectedException::because(
                 'Nobody currently sits on this body, so there is nobody to invite. Appoint its '
-                . 'members first.'
+                . 'members first.',
+                ['code' => 'no_members']
             );
         }
 
@@ -236,7 +242,8 @@ final class MeetingService
 
         if (!$this->invitations->respond($tenantId, $meetingId, $profileId, $status)) {
             throw ConveningRejectedException::because(
-                'You have no invitation to this meeting to answer.'
+                'You have no invitation to this meeting to answer.',
+                ['code' => 'not_invited']
             );
         }
 
@@ -270,7 +277,8 @@ final class MeetingService
         if (!MeetingStatus::canHold((string) $meeting['status'])) {
             throw ConveningRejectedException::because(
                 'A meeting that is "' . (string) $meeting['status'] . '" cannot be held. A meeting '
-                . 'that has already been held stays held — a body that met again held a new meeting.'
+                . 'that has already been held stays held — a body that met again held a new meeting.',
+                ['code' => 'cannot_hold']
             );
         }
 
@@ -284,7 +292,8 @@ final class MeetingService
 
         if (!$this->meetings->hold($tenantId, $meetingId, $stamp)) {
             throw ConveningRejectedException::because(
-                'This meeting changed state concurrently and can no longer be held.'
+                'This meeting changed state concurrently and can no longer be held.',
+                ['code' => 'changed']
             );
         }
 
@@ -335,7 +344,8 @@ final class MeetingService
             if ($status === MeetingStatus::CANCELLED) {
                 throw ConveningRejectedException::because(
                     'This meeting was cancelled, so nobody was present at it. If the body met anyway, '
-                    . 'that was a meeting — hold one and record the attendance against it.'
+                    . 'that was a meeting — hold one and record the attendance against it.',
+                    ['code' => 'attendance_cancelled']
                 );
             }
 
@@ -343,7 +353,8 @@ final class MeetingService
                 'Attendance can only be recorded against a meeting that has been held. This one is '
                 . '"' . $status . '". Attendance is a record of who was in the room, and before the '
                 . 'sitting there is no room — what people have SAID they will do is already on their '
-                . 'invitations. Record that the meeting took place first.'
+                . 'invitations. Record that the meeting took place first.',
+                ['code' => 'attendance_not_held']
             );
         }
 
@@ -368,13 +379,15 @@ final class MeetingService
         if (!MeetingStatus::canCancel((string) $meeting['status'])) {
             throw ConveningRejectedException::because(
                 'A meeting that is "' . (string) $meeting['status'] . '" cannot be cancelled. A '
-                . 'meeting that happened cannot be un-happened.'
+                . 'meeting that happened cannot be un-happened.',
+                ['code' => 'cannot_cancel']
             );
         }
 
         if (!$this->meetings->cancel($tenantId, $meetingId)) {
             throw ConveningRejectedException::because(
-                'This meeting changed state concurrently and can no longer be cancelled.'
+                'This meeting changed state concurrently and can no longer be cancelled.',
+                ['code' => 'changed']
             );
         }
         $eventId = $this->calendar?->sync($tenantId, $meetingId);
@@ -394,7 +407,7 @@ final class MeetingService
     {
         $body = $this->bodies->find($tenantId, $bodyId);
         if ($body === null) {
-            throw ConveningRejectedException::because('That convening body does not exist in this tenant.');
+            throw ConveningRejectedException::because('That convening body does not exist in this tenant.', ['code' => 'body_gone']);
         }
 
         return $body;
@@ -409,7 +422,7 @@ final class MeetingService
     {
         $meeting = $this->meetings->find($tenantId, $meetingId);
         if ($meeting === null) {
-            throw ConveningRejectedException::because('That meeting does not exist in this tenant.');
+            throw ConveningRejectedException::because('That meeting does not exist in this tenant.', ['code' => 'meeting_gone']);
         }
 
         return $meeting;

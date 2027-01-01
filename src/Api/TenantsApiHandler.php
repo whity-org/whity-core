@@ -446,14 +446,14 @@ class TenantsApiHandler
                 '[tenants] denied create: tenant_id=%s',
                 var_export(TenantContext::getTenantId(), true)
             ));
-            return Response::error('Only system administrators may create tenants', 403);
+            return Response::error('Only system administrators may create tenants', 403, ['code' => 'operators_only']);
         }
 
         try {
             $body = JsonBody::parsed($request);
 
             if (empty($body['name']) && empty($body['names'])) {
-                return Response::error('Tenant name is required', 400);
+                return Response::error('Tenant name is required', 400, ['code' => 'name_missing']);
             }
 
             // `name` alone is the original, in the language its letters are
@@ -511,7 +511,7 @@ class TenantsApiHandler
             $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ?');
             $checkStmt->execute([$name]);
             if ($checkStmt->fetch()) {
-                return Response::error('Tenant name already exists', 409);
+                return Response::error('Tenant name already exists', 409, ['code' => 'workspace_name_taken']);
             }
 
             // Dispatch filter hook before creating tenant
@@ -724,7 +724,7 @@ class TenantsApiHandler
             $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ? AND id != ?');
             $checkStmt->execute([$naming['name'], $id]);
             if ($checkStmt->fetch()) {
-                return Response::error('Tenant name already exists', 409);
+                return Response::error('Tenant name already exists', 409, ['code' => 'workspace_name_taken']);
             }
             $updates[] = 'name = ?';
             $params_array[] = $naming['name'];
@@ -809,7 +809,7 @@ class TenantsApiHandler
                 'nameLanguage'
             );
         } catch (LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
     }
 

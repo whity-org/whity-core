@@ -235,7 +235,7 @@ final class ChatSearch
         $western = SearchText::fold($day);
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $western, $zone);
         if ($date === false || $date->format('Y-m-d') !== $western) {
-            throw new ChatException('Write the date as year, month and day, like 2026-12-31.', 422);
+            throw new ChatException('Write the date as year, month and day, like 2026-12-31.', 422, reason: 'date_wrong');
         }
 
         return $date->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');

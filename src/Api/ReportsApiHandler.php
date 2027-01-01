@@ -146,7 +146,7 @@ final class ReportsApiHandler
             $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
             $total = $source->total($tenantId, $callerId, $can, $reach);
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, $e->details());
         } catch (\Throwable $e) {
             error_log('[ReportsApiHandler] running report ' . $source->key() . ' failed: ' . $e->getMessage());
 
@@ -165,7 +165,7 @@ final class ReportsApiHandler
         } catch (RenderRejectedException $e) {
             // ->clientMessage, never ->getMessage(): the first is written to be
             // shown, the second is whatever the nearest throw site put there.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => 'render_refused']);
         } catch (RenderUnavailableException $e) {
             error_log('[ReportsApiHandler] rendering report ' . $source->key() . ' failed: ' . $e->getMessage());
 
@@ -292,7 +292,7 @@ final class ReportsApiHandler
                 'title' => $source instanceof TitledReportSource ? $source->title($language) : $source->label($language),
             ];
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, $e->details());
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] running report ' . $source->key() . ' failed', $e);
 

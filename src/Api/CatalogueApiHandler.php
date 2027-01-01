@@ -372,7 +372,7 @@ final class CatalogueApiHandler
         } catch (StateRejected $e) {
             return Response::error($e->clientMessage, $e->status, ['code' => $e->reason]);
         } catch (UploadedFilePartException $e) {
-            return Response::error($e->clientMessage, $e->status, ['field' => 'file']);
+            return Response::error($e->clientMessage, $e->status, ['field' => 'file', 'code' => 'photo_not_sent']);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[CatalogueApiHandler] ' . $area . ' failed', $e);
 

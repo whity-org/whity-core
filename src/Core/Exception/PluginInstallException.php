@@ -22,6 +22,9 @@ use Throwable;
  */
 abstract class PluginInstallException extends RuntimeException
 {
+    /** The fixed code a screen words the refusal by, unless the details name a closer one (#3480). */
+    protected const CODE = 'package_broken';
+
     /**
      * Optional safe, client-surfaceable details (e.g. the offending entry name
      * or the violated cap). MUST be free of stack traces and absolute paths.
@@ -52,12 +55,12 @@ abstract class PluginInstallException extends RuntimeException
     }
 
     /**
-     * The safe, client-surfaceable details (may be empty).
+     * The safe, client-surfaceable details, with the fixed code.
      *
      * @return array<string, scalar|null>
      */
     public function clientDetails(): array
     {
-        return $this->clientDetails;
+        return $this->clientDetails + ['code' => static::CODE];
     }
 }

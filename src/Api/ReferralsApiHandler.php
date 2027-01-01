@@ -117,7 +117,7 @@ final class ReferralsApiHandler
             $body = JsonBody::parsed($request);
             $contactId = $body['contact_id'] ?? null;
             if (!is_int($contactId) || $contactId < 1) {
-                throw LoyaltyRejectedException::field('contact_id', 'Choose a customer');
+                throw LoyaltyRejectedException::field('contact_id', 'Choose a customer', 'choose_contact_id');
             }
             $code = $body['code'] ?? null;
             if (!is_string($code) || trim($code) === '' || strlen($code) > 20) {
@@ -144,10 +144,10 @@ final class ReferralsApiHandler
             $to = self::day($q, 'to', $zone) ?? $today;
             $from = self::day($q, 'from', $zone) ?? $to->modify('first day of this month');
             if ($from > $to) {
-                throw LoyaltyRejectedException::field('from', 'from is on or before to');
+                throw LoyaltyRejectedException::field('from', 'from is on or before to', 'dates_order');
             }
             if ($from->diff($to)->days >= self::MOST_DAYS) {
-                throw LoyaltyRejectedException::field('from', 'Choose at most a year');
+                throw LoyaltyRejectedException::field('from', 'Choose at most a year', 'dates_long');
             }
             $utc = static fn (DateTimeImmutable $at): string => $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 

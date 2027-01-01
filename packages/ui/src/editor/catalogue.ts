@@ -6,7 +6,7 @@ import type { SavedBlock } from "./contract"
 import { freshEditorBlocks } from "./convert"
 import { defaultData } from "./plugin-blocks"
 import type { PluginBlocks } from "./services"
-import type { EditorLabels } from "./labels"
+import type { EditorLabelKey, EditorLabels } from "./labels"
 import { localizedText } from "../localized-text"
 
 /**
@@ -19,8 +19,8 @@ export interface CatalogueItem {
   group: "groupBasic" | "groupLists" | "groupStructure" | "groupMedia" | "groupWhity" | "groupSaved" | "groupPlugin"
   /** A group heading of its own (a plugin's name, E.20), shown instead of the group's label. */
   groupTitle?: string
-  label: keyof EditorLabels
-  hint: keyof EditorLabels
+  label: EditorLabelKey
+  hint: EditorLabelKey
   /** A name of its own (a saved block's), shown instead of `label`. */
   title?: string
   /** A one-line hint of its own (a plugin block's description), shown instead of `hint`. */

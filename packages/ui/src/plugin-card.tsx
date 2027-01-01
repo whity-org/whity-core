@@ -826,7 +826,7 @@ function PluginImageGallery({
               type="button"
               onClick={() => setActiveIndex(idx)}
               className={cn(
-                "relative h-14 rounded-lg overflow-hidden border transition-all text-left p-2 flex flex-col justify-end",
+                "relative h-14 rounded-lg overflow-hidden border transition-all text-start p-2 flex flex-col justify-end",
                 activeIndex === idx
                   ? "border-primary ring-2 ring-primary/40 shadow-xs"
                   : "border-border/50 opacity-70 hover:opacity-100 hover:border-border"
@@ -898,7 +898,7 @@ export function PluginTile({
   return (
     <Card interactive variant="elevated" className={cn("relative flex h-full flex-col", className)} {...props}>
       <CardHeader className="space-y-1.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="shrink-0 text-primary [&_svg]:size-8">{icon ?? <IconPuzzle />}</div>
           <div className="min-w-0 flex-1">
             <CardTitle className="truncate text-sm font-semibold">

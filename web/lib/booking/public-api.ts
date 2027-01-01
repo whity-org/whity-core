@@ -63,7 +63,9 @@ export class PublicBookingError extends Error {
     public readonly status: number,
     public readonly field: string | null = null,
     /** The server's `details.code`, such as `already_sent` (AP.17). */
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    /** The most there can be, when the refusal is about a limit. */
+    public readonly max: number | null = null
   ) {
     super(message);
     this.name = 'PublicBookingError';
@@ -90,6 +92,7 @@ async function failure(res: Response): Promise<PublicBookingError> {
   let message = '';
   let field: string | null = null;
   let code: string | null = null;
+  let max: number | null = null;
   try {
     const body = (await res.json()) as { error?: unknown; details?: Record<string, unknown> };
     if (typeof body.error === 'string') message = body.error;
@@ -97,10 +100,11 @@ async function failure(res: Response): Promise<PublicBookingError> {
     if (typeof details.field === 'string') field = details.field;
     else if (details.bot_token !== undefined) field = 'bot_token';
     if (typeof details.code === 'string') code = details.code;
+    if (typeof details.max === 'number') max = details.max;
   } catch {
     // No body to read: the status says enough.
   }
-  return new PublicBookingError(message || `HTTP ${res.status}`, res.status, field, code);
+  return new PublicBookingError(message || `HTTP ${res.status}`, res.status, field, code, max);
 }
 
 async function send<T>(url: string, init?: RequestInit): Promise<T> {

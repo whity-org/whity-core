@@ -15,4 +15,5 @@ namespace Whity\Core\Exception;
  */
 final class PluginEnableMigrationFailed extends PluginInstallException
 {
+    protected const CODE = 'plugin_setup_failed';
 }

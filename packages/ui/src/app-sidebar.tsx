@@ -52,6 +52,8 @@ export interface AppSidebarNavItem {
   count?: number
   /** Accessible text for the count, e.g. "3 waiting". Defaults to the number. */
   countLabel?: string
+  /** Something among them is late or going wrong: the count turns red. Say it in `countLabel` too. */
+  countUrgent?: boolean
 }
 
 export interface AppSidebarNavGroup {
@@ -357,7 +359,11 @@ export function AppSidebar({
         {count > 0 && !collapsed && (
           <span
             data-slot="app-sidebar-count"
-            className="rounded-full bg-primary px-1.5 py-px text-xs leading-4 font-semibold text-primary-foreground tabular-nums"
+            data-urgent={item.countUrgent || undefined}
+            className={cn(
+              "rounded-full px-1.5 py-px text-xs leading-4 font-semibold tabular-nums",
+              item.countUrgent ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"
+            )}
           >
             <span aria-hidden="true">{count}</span>
             <span className="sr-only">{countText}</span>
@@ -366,8 +372,9 @@ export function AppSidebar({
         {count > 0 && collapsed && (
           <span
             data-slot="app-sidebar-count-dot"
+            data-urgent={item.countUrgent || undefined}
             aria-hidden="true"
-            className="absolute end-1.5 top-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+            className={cn("absolute end-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar", item.countUrgent ? "bg-destructive" : "bg-primary")}
           />
         )}
       </Link>
@@ -413,6 +420,8 @@ export function AppSidebar({
       aria-label={navLabel}
       className={cn(
         "min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:thin]",
+        // A link brought into view clears the 24px fades, not only the edge.
+        "scroll-py-8",
         // The rail is 56px: a native scrollbar would take a third of it and
         // push the icons off-centre. It still scrolls by wheel, touch and
         // keyboard (focus moves the link into view), and the fades at either

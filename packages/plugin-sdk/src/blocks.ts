@@ -98,6 +98,8 @@ export interface CardBlock {
   type: 'card';
   title?: string;
   description?: string;
+  /** The one that matters most on the page: its look is the brand's choice (SDK 1.295). */
+  featured?: boolean;
   children: Block[];
 }
 
@@ -186,6 +188,8 @@ export interface StatBlock {
   hint?: string;
   hintFrom?: string;
   trend?: 'up' | 'down' | 'flat';
+  /** The number that matters most on the page (SDK 1.295). */
+  featured?: boolean;
 }
 
 /** Leaf: a definition list of label/value pairs. */
@@ -301,6 +305,8 @@ export interface DataStatBlock extends LiveDataFacets {
   trendField?: string;
   emptyText?: string;
   params?: SourceParam[];
+  /** The number that matters most on the page (SDK 1.295). */
+  featured?: boolean;
 }
 
 /**
@@ -314,6 +320,15 @@ export interface DataListBlock extends LiveDataFacets {
   type: 'dataList';
   source: string;
   itemField: string;
+  /** Any of these turns each item into a row (SDK 1.296): a code before the title. */
+  codeField?: string;
+  /** The row's status, as a badge. */
+  statusField?: string;
+  /** The field holding the badge's colour: `neutral`, `info`, `success`, `warning` or `danger`. */
+  toneField?: string;
+  /** Fields shown under the title, in this order; an empty one is left out. */
+  detailFields?: string[];
+  rowActions?: RowAction[];
   ordered?: boolean;
   sortable?: boolean;
   filterable?: boolean;

@@ -30,6 +30,7 @@ final class SearchWords
         'quote'    => ['quote', 'quotes', 'quotation', 'estimate', 'offer', 'عرض سعر', 'عروض أسعار', 'عرض', 'عروض'],
         'booking'  => ['booking', 'bookings', 'appointment', 'appointments', 'meeting', 'reservation', 'موعد', 'مواعيد', 'حجز', 'حجوزات'],
         'message'  => ['message', 'messages', 'chat', 'رسالة', 'رسائل', 'محادثة', 'محادثات'],
+        'chat'     => ['message', 'messages', 'chat', 'رسالة', 'رسائل', 'محادثة', 'محادثات', 'دردشة'],
     ];
 
     /** The states a source can say its record is in ({@see SearchableRecords::$states}). */

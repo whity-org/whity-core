@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Input } from '@/components/ui/input';
@@ -8,7 +9,7 @@ import { Button } from '@whity/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@whity/ui/sheet';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { usePhoneWidth } from '../data-feed/feed-shared';
-import { productRefusal, words, type OfferedProduct, type ProductConnection } from './products-shared';
+import { words, type OfferedProduct, type ProductConnection } from './products-shared';
 
 /**
  * Connect a product, or sign in to one again (WHIT-1583). A product that signs
@@ -27,6 +28,7 @@ export function ConnectProductSheet({
   onConnected: (connection: ProductConnection) => void;
 }) {
   const t = useTranslation('admin');
+  const productRefusal = useAdminResponseRefusal();
   const language = useLanguageCode();
   const phone = usePhoneWidth();
   const [values, setValues] = useState<Record<string, string>>({});

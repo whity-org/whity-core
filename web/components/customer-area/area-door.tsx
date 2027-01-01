@@ -27,10 +27,11 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent } from '@whity/ui/card';
 import { useTranslation } from '@whity/features/i18n';
-import { serverText } from './area-parts';
+import { useAreaRefusal } from './use-area-refusal';
 
 export function AreaDoor({ area, onChanged }: { area: CustomerAreaData; onChanged: () => void }) {
   const t = useTranslation('customer');
+  const refused = useAreaRefusal();
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const handle = area.workspace.handle;
@@ -61,7 +62,7 @@ export function AreaDoor({ area, onChanged }: { area: CustomerAreaData; onChange
         onChanged();
         return;
       }
-      setProblem(serverText(error) ?? t('door.joinFailed', 'That didn’t work. Try again.'));
+      setProblem(refused(error, t('door.joinFailed', 'That didn’t work. Try again.')));
     } catch {
       setProblem(t('door.joinFailed', 'That didn’t work. Try again.'));
     } finally {

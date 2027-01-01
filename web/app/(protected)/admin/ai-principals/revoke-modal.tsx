@@ -4,6 +4,8 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useTranslation } from '@whity/features/i18n';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
+import { codedAnswer } from '@/lib/refused-text';
 import type { AiPrincipal } from './types';
 
 interface RevokeAiPrincipalModalProps {
@@ -24,6 +26,7 @@ export function RevokeAiPrincipalModal({
 }: RevokeAiPrincipalModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useAgentRefusal();
 
   const handleRevoke = async () => {
     try {
@@ -44,11 +47,8 @@ export function RevokeAiPrincipalModal({
           onSuccess();
           return;
         }
-        const errorData = await response.json().catch(() => ({}));
-        const errorObj = errorData as { message?: string };
-        throw new Error(
-          errorObj.message ?? t('aiPrincipals.revoke.error', 'Failed to revoke token')
-        );
+        const body: unknown = await response.json().catch(() => null);
+        throw new Error(refused(codedAnswer(body), t('aiPrincipals.revoke.error', 'Failed to revoke token'), response.status));
       }
 
       addToast(

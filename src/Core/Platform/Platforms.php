@@ -140,7 +140,7 @@ final class Platforms
     {
         $name = PlatformInput::name($raw, 'name', $existing);
 
-        return preg_match('~://|www\.~i', implode(' ', $name)) === 1 ? throw PlatformRejectedException::field('name', 'A name has no web address in it') : $name;
+        return preg_match('~://|www\.~i', implode(' ', $name)) === 1 ? throw PlatformRejectedException::field('name', 'A name has no web address in it', code: 'name_link') : $name;
     }
 
     /**
@@ -186,7 +186,7 @@ final class Platforms
         if (array_key_exists('signup_form_id', $changes)) {
             $form = $changes['signup_form_id'];
             if ($form !== null && (!is_int($form) || !($this->formIsOpen)($tenantId, $form))) {
-                throw PlatformRejectedException::field('signup_form_id', 'Choose one of this workspace\'s published forms');
+                throw PlatformRejectedException::field('signup_form_id', 'Choose one of this workspace\'s published forms', code: 'form_gone');
             }
             $settings['signup_form_id'] = $form;
         }
@@ -225,7 +225,7 @@ final class Platforms
     {
         $currency = self::currency($value);
         if ($currency !== $now && $this->db->one('SELECT id FROM platform_plans WHERE platform_id = :platform_id LIMIT 1', [':platform_id' => $platform->id]) !== null) {
-            throw PlatformRejectedException::field('currency', 'The currency can\'t change once the platform has plans: their prices are in it.', 409);
+            throw PlatformRejectedException::field('currency', 'The currency can\'t change once the platform has plans: their prices are in it.', 409, 'currency_fixed');
         }
 
         return $currency;
@@ -234,7 +234,7 @@ final class Platforms
     private static function currency(mixed $value): string
     {
         if (!is_string($value) || preg_match('/^[A-Z]{3}$/', $value) !== 1) {
-            throw PlatformRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD');
+            throw PlatformRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD', code: 'currency_wrong');
         }
 
         return $value;

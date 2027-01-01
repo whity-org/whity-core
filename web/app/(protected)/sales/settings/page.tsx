@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { DEALS_MANAGE, SETTINGS_WRITE, crmApi, crmErrorText, CrmRequestError, type CrmPipeline, type CrmStage } from '@/lib/crm/api';
+import { DEALS_MANAGE, SETTINGS_WRITE, crmApi, CrmRequestError, type CrmPipeline, type CrmStage } from '@/lib/crm/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
@@ -33,6 +33,7 @@ import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
+import { useCrmErrorText } from '@/components/crm/use-crm-refusal';
 
 type Names = { en: string; ar: string };
 
@@ -48,6 +49,7 @@ type Editing =
 
 export default function SalesSettingsPage() {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const toast = useToast();
   const name = useLocalName();
   const { has, loading: accessLoading } = useCapabilities();
@@ -301,6 +303,7 @@ export default function SalesSettingsPage() {
 /** Add or rename a pipeline, a stage or a lost reason: its name in both languages, and a stage's chance and quiet days. */
 function NameDialog({ editing, onClose, onSaved }: { editing: Exclude<Editing, null>; onClose: () => void; onSaved: () => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const current: Record<string, string> =
     editing.kind === 'pipeline'
       ? (editing.pipeline.names as Record<string, string>)
@@ -422,6 +425,7 @@ function NameDialog({ editing, onClose, onSaved }: { editing: Exclude<Editing, n
 /** A stage with open deals is archived only after choosing where they go. */
 function ArchiveStageDialog({ stage, pipeline, onClose, onDone }: { stage: CrmStage; pipeline: CrmPipeline; openDeals: number; onClose: () => void; onDone: () => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const name = useLocalName();
   const others = pipeline.stages.filter((s) => s.id !== stage.id);
   const [to, setTo] = useState<number>(others[0]?.id ?? 0);

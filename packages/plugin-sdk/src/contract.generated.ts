@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.293.0";
+export const SDK_VERSION = "1.296.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -33,6 +33,7 @@ export const BLOCK_CONTRACT = {
     props: {
       "title": { kind: "string", required: false },
       "description": { kind: "string", required: false },
+      "featured": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -124,6 +125,7 @@ export const BLOCK_CONTRACT = {
       "hint": { kind: "string", required: false },
       "hintFrom": { kind: "contextPath", required: false },
       "trend": { kind: "enum", required: false, values: ["up","down","flat"] },
+      "featured": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -224,6 +226,7 @@ export const BLOCK_CONTRACT = {
       "trendField": { kind: "string", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
+      "featured": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
       "liveTopic": { kind: "string", required: false },
       "refreshSeconds": { kind: "int", required: false },
@@ -235,6 +238,11 @@ export const BLOCK_CONTRACT = {
     props: {
       "source": { kind: "apiPath", required: true },
       "itemField": { kind: "string", required: true },
+      "codeField": { kind: "string", required: false },
+      "statusField": { kind: "string", required: false },
+      "toneField": { kind: "string", required: false },
+      "detailFields": { kind: "stringList", required: false },
+      "rowActions": { kind: "rowActionList", required: false },
       "ordered": { kind: "bool", required: false },
       "sortable": { kind: "bool", required: false },
       "filterable": { kind: "bool", required: false },

@@ -250,9 +250,7 @@ test.describe('Two-Factor Authentication — login challenge (admin)', () => {
       await login.goto();
       await login.submitExpecting2fa(ADMIN);
       // A wrong-but-well-formed 6-digit code is rejected (401); the form shows
-      // an error and stays on /login. WC-75 also fires a transient toast
-      // ("Verification failed (401): ...") with the same trailing message, so
-      // match the inline Alert's exact text to stay unambiguous.
+      // an error and stays on /login.
       await login.submitTwoFactorCode('000000');
       await expect(
         page.getByText('Invalid authenticator code. Please try again.', { exact: true })

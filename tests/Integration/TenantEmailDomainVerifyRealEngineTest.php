@@ -96,6 +96,7 @@ final class TenantEmailDomainVerifyRealEngineTest extends TestCase
         $body = $this->decode($res);
         self::assertArrayHasKey('verification', $body);
         self::assertSame('_whity-verify.acme.test', $body['verification']['record_name']);
+        self::assertSame('domain_unproven', $body['details']['code']);
         self::assertStringStartsWith('whity-verify=', $body['verification']['record_value']);
         // Still unverified.
         $row = $this->repo->findById($id, $this->tenantId);

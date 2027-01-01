@@ -678,7 +678,7 @@ final class MessagingRealEngineTest extends TestCase
 
         $info = json_decode($chat->info(new Request('GET', '/api/public/chat/bakery', ['Host' => 'app.whity.test']), ['workspace' => 'bakery'])->getBody(), true);
         $brand = $info['data']['brand'];
-        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity', 'country', 'arabic_months'], array_keys($brand), 'only public brand fields');
+        self::assertSame(['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme', 'built_on_whity', 'country', 'arabic_months', 'theme_high'], array_keys($brand), 'only public brand fields');
         self::assertSame('Example Bakery', $brand['name']);
         self::assertSame('#b74c05', $brand['main_color']);
         self::assertStringNotContainsString('owner@example.com', (string) json_encode($info));
@@ -825,6 +825,9 @@ final class MessagingRealEngineTest extends TestCase
         $refused = json_decode($badEmail->getBody(), true);
         self::assertSame('The email address is not valid.', $refused['error']);
         self::assertSame(['email' => 'invalid_email'], $refused['details']['field_codes']);
+        self::assertSame('email_wrong', $refused['details']['code'] ?? null);
+        $empty = $chat->start($req('POST', ['message' => ' ']), $params);
+        self::assertSame([422, ['code' => 'message_empty']], [$empty->getStatusCode(), json_decode($empty->getBody(), true)['details'] ?? null]);
         self::assertNotSame('', $refused['details']['fields_ar']['email']);
 
         $started = $chat->start($req('POST', ['message' => 'Do you deliver?', 'name' => 'Visitor']), $params);
@@ -1029,6 +1032,9 @@ final class MessagingRealEngineTest extends TestCase
         $me = new MeMessagesApiHandler($this->messaging);
         TenantContext::reset();
         TenantContext::setTenantId(self::A);
+
+        $empty = $me->start($this->staffRequest(self::CUSTOMER_A, 'POST', '/api/me/messages', ['message' => '']), []);
+        self::assertSame([422, 'message_empty'], [$empty->getStatusCode(), json_decode($empty->getBody(), true)['details']['code'] ?? null]);
 
         $started = $me->start($this->staffRequest(self::CUSTOMER_A, 'POST', '/api/me/messages', ['message' => 'Is my order ready?']), []);
         self::assertSame(201, $started->getStatusCode());

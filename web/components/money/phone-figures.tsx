@@ -32,13 +32,16 @@ interface FigureCellProps {
   /** Nothing to show: the line is left out on a phone. */
   empty?: boolean;
   className?: string;
+  /** `table-cell` in a table drawn with the kit's own parts, so a skin's table choice reaches it. */
+  'data-slot'?: string;
   children?: ReactNode;
 }
 
 /** One figure. An amount too long for the line goes under its label, whole. */
-export function FigureCell({ label, empty = false, className, children }: FigureCellProps) {
+export function FigureCell({ label, empty = false, className, 'data-slot': slot, children }: FigureCellProps) {
   return (
     <td
+      data-slot={slot}
       className={cn(
         'px-4 text-end max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:justify-between max-sm:gap-x-3 max-sm:px-0',
         empty && 'max-sm:hidden',

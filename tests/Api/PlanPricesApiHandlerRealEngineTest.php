@@ -154,6 +154,7 @@ final class PlanPricesApiHandlerRealEngineTest extends TestCase
         $res = $this->create(['currency' => 'SAR', 'unit_amount' => 5900, 'billing_period' => 'month']);
 
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame('price_exists', json_decode($res->getBody(), true)['details']['reason'] ?? null);
         self::assertStringContainsString('Retire', (string) $res->getBody());
     }
 

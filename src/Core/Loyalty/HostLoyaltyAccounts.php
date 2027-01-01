@@ -207,6 +207,8 @@ final class HostLoyaltyAccounts implements Accounts
         $code = isset($e->extra['code']) && is_string($e->extra['code']) ? $e->extra['code'] : null;
         $reason = match (true) {
             $e->status === 404 => LoyaltyRefused::NOT_FOUND,
+            // A value that can't be used stays "invalid" for a plugin; its code is for our own screens.
+            $field !== null => LoyaltyRefused::INVALID,
             $code !== null => $code,
             default => LoyaltyRefused::INVALID,
         };

@@ -733,7 +733,7 @@ final class UserGroupsApiHandler
 
         $group = $this->groups->findById((int) ($params['id'] ?? 0), $tenantId);
         if ($group === null) {
-            return Response::error('User group not found', 404);
+            return Response::error('User group not found', 404, ['code' => 'group_gone']);
         }
 
         return [$tenantId, $callerId, $group];

@@ -11,13 +11,14 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { dayKey, hoursMinutes, parseDuration, timeApi, timeErrorText, type TimeCode, type TimeEntry } from '@/lib/time/api';
+import { dayKey, hoursMinutes, parseDuration, timeApi, type TimeCode, type TimeEntry } from '@/lib/time/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { useTimeErrorText } from './use-time-refusal';
 
 export function TimeEntryDialog({
   entry,
@@ -40,6 +41,7 @@ export function TimeEntryDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const timeErrorText = useTimeErrorText();
   const localName = useLocalName();
   const [date, setDate] = useState(entry?.work_date ?? day);
   const [codeId, setCodeId] = useState<number | null>(entry?.time_code_id ?? startCode ?? codes[0]?.id ?? null);

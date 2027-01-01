@@ -50,13 +50,13 @@ final class PlatformCategories
     {
         return $this->alone($platform, function (array $all) use ($platform, $data, $asked): int {
             if (count($all) >= self::MOST) {
-                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' categories');
+                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' categories', extra: ['code' => 'categories_many', 'max' => self::MOST]);
             }
             $parent = $this->parent($all, $data['parent_id'] ?? null, null);
             $beside = count(array_filter($all, static fn (array $c): bool => $c['parent_id'] === $parent));
             $key = PlatformInput::key($data['key'] ?? null);
             if (in_array($key, array_column($all, 'key'), true)) {
-                throw PlatformRejectedException::field('key', 'Another category already has this key', 409);
+                throw PlatformRejectedException::field('key', 'Another category already has this key', 409, 'key_taken');
             }
 
             return $this->db->insert(
@@ -107,7 +107,7 @@ final class PlatformCategories
                 throw PlatformRejectedException::notFound('Category');
             }
             if (in_array($id, array_column($all, 'parent_id'), true)) {
-                throw PlatformRejectedException::conflict('in_use', 'There are categories under this one. Move or delete them first.');
+                throw PlatformRejectedException::conflict('in_use', 'There are categories under this one. Move or delete them first.', ['by' => 'categories']);
             }
             // `category_ids` is stored as `[3,7]`.
             $vendor = $this->db->one(
@@ -116,7 +116,7 @@ final class PlatformCategories
                 [':platform_id' => $platform->id, ':category' => '%,' . $id . ',%']
             );
             if ($vendor !== null) {
-                throw PlatformRejectedException::conflict('in_use', 'Vendors are in this category. Move them to another first.');
+                throw PlatformRejectedException::conflict('in_use', 'Vendors are in this category. Move them to another first.', ['by' => 'vendors']);
             }
             $this->db->run('DELETE FROM platform_categories WHERE platform_id = :platform_id AND id = :id', [':platform_id' => $platform->id, ':id' => $id]);
         });
@@ -130,12 +130,12 @@ final class PlatformCategories
     public function chosen(OwnedPlatform $platform, mixed $raw): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > 20) {
-            throw PlatformRejectedException::field('category_ids', 'category_ids is a list of up to 20 categories');
+            throw PlatformRejectedException::field('category_ids', 'category_ids is a list of up to 20 categories', code: 'categories_chosen', values: ['max' => 20]);
         }
         $known = $raw === [] ? [] : array_column($this->list($platform->id), 'id');
         foreach ($raw as $id) {
             if (!in_array($id, $known, true)) {
-                throw PlatformRejectedException::field('category_ids', 'Choose from this platform\'s categories');
+                throw PlatformRejectedException::field('category_ids', 'Choose from this platform\'s categories', code: 'category_gone');
             }
         }
 
@@ -192,7 +192,7 @@ final class PlatformCategories
             return null;
         }
         if (!is_int($raw) || !isset($all[$raw])) {
-            throw PlatformRejectedException::field('parent_id', 'Choose one of this platform\'s categories');
+            throw PlatformRejectedException::field('parent_id', 'Choose one of this platform\'s categories', code: 'category_gone');
         }
         // What is under the one being moved goes with it, so its depth counts too.
         $deepest = $moving === null ? 0 : $all[$moving]['level'];
@@ -202,13 +202,13 @@ final class PlatformCategories
                 continue;
             }
             if ($category['id'] === $raw) {
-                throw PlatformRejectedException::field('parent_id', 'A category can\'t be under itself');
+                throw PlatformRejectedException::field('parent_id', 'A category can\'t be under itself', code: 'parent_inside');
             }
             $deepest = max($deepest, $category['level']);
         }
         $depth = $moving === null ? 1 : $deepest - $all[$moving]['level'] + 1;
         if ($all[$raw]['level'] + $depth > self::LEVELS) {
-            throw PlatformRejectedException::field('parent_id', 'Categories go ' . self::LEVELS . ' levels deep at most');
+            throw PlatformRejectedException::field('parent_id', 'Categories go ' . self::LEVELS . ' levels deep at most', code: 'too_deep', values: ['max' => self::LEVELS]);
         }
 
         return $raw;

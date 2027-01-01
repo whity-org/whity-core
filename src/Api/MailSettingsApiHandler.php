@@ -20,6 +20,7 @@ use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\SettingWhy;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -232,7 +233,7 @@ final class MailSettingsApiHandler
         $body = JsonBody::parsed($request);
         $to = $body['to'] ?? null;
         if (!is_string($to) || filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
-            return Response::error('Validation failed', 422, ['to' => 'to must be a valid email address.']);
+            return Response::error('Validation failed', 422, SettingWhy::details(['to' => 'to must be a valid email address.']));
         }
 
         // A person pressing "send test" may have just fixed something on the
@@ -253,7 +254,8 @@ final class MailSettingsApiHandler
         if ($mailer instanceof NullMailer) {
             return Response::error(
                 'Email is not configured: set a transport and complete the SMTP settings first',
-                422
+                422,
+                ['code' => 'mail_not_set_up']
             );
         }
 
@@ -273,7 +275,7 @@ final class MailSettingsApiHandler
             // curated, safe hint (never raw exception text — WC-186) so the
             // operator who clicked "send test" can act without reading logs.
             $this->logger->warning('[MailSettingsApiHandler] test send failed: ' . $e->getMessage());
-            return Response::error('Test email failed: ' . $e->publicHint(), 502);
+            return Response::error('Test email failed: ' . $e->publicHint(), 502, ['code' => $e->publicCode()]);
         } catch (\Throwable $e) {
             $this->logger->error('[MailSettingsApiHandler] test send error: ' . $e->getMessage());
             return Response::error('Test email failed', 502);
@@ -320,7 +322,7 @@ final class MailSettingsApiHandler
         }
 
         if ($tenantId !== SettingsService::SYSTEM_TENANT_ID) {
-            return Response::error('Mail settings are managed by the system tenant only', 403);
+            return Response::error('Mail settings are managed by the system tenant only', 403, ['code' => 'operator_only']);
         }
 
         return ['tenantId' => $tenantId, 'userId' => $userId];

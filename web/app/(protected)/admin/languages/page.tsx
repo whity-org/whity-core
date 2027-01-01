@@ -21,7 +21,7 @@ import {
 } from '@whity/features/i18n';
 import { IconPlus } from '@tabler/icons-react';
 import { CreateLanguageModal } from './create-modal';
-import { errorMessage } from './shared';
+import { useLanguageRefusal } from './use-language-refusal';
 import type { Language } from './types';
 
 /**
@@ -48,6 +48,7 @@ export default function LanguagesPage() {
   const { addToast } = useToast();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const refusal = useLanguageRefusal();
   const rt = useRichTranslation('admin');
   // Three-valued: the notice below ASSERTS the feature is off, so it must wait
   // for a real answer rather than treating "not loaded yet" as "off".
@@ -70,9 +71,9 @@ export default function LanguagesPage() {
     if (!isSystemTenant || !canRead) {
       return [];
     }
-    const { data: body, error } = await api.GET('/api/v1/admin/languages');
+    const { data: body, error, response: answered } = await api.GET('/api/v1/admin/languages');
     if (body === undefined) {
-      throw new Error(errorMessage(error, t('languages.error.load', 'Failed to fetch languages')));
+      throw new Error(refusal(error, t('languages.error.load', 'Failed to fetch languages'), answered.status));
     }
     return body.data;
   }, [isSystemTenant, canRead]);
@@ -88,12 +89,12 @@ export default function LanguagesPage() {
   const handleToggle = async (language: Language, enabled: boolean) => {
     setTogglingId(language.id);
     try {
-      const { error } = await api.PATCH('/api/v1/languages/{id}', {
+      const { error, response: answered } = await api.PATCH('/api/v1/languages/{id}', {
         params: { path: { id: language.id } },
         body: { enabled },
       });
       if (error) {
-        throw new Error(errorMessage(error, t('languages.error.update', 'Failed to update language')));
+        throw new Error(refusal(error, t('languages.error.update', 'Failed to update language'), answered.status));
       }
       addToast(
         enabled

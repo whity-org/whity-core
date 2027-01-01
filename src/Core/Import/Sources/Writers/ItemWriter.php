@@ -6,8 +6,10 @@ namespace Whity\Core\Import\Sources\Writers;
 
 use PDO;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceValues;
+use Whity\Core\Import\Sources\UnreadableValue;
 use Whity\Core\Import\Sources\SourceWriter;
 use Whity\Core\Inventory\ItemService;
 
@@ -37,7 +39,7 @@ final class ItemWriter implements SourceWriter
     {
         $name = mb_substr($cells['name'] ?? '', 0, 200);
         if ($name === '') {
-            return ['action' => 'skip', 'name' => '', 'reason' => 'No name'];
+            return ImportWhy::skip('no_name') + ['name' => ''];
         }
         $type = mb_strtolower($cells['type'] ?? '');
         $kind = match (true) {
@@ -48,11 +50,11 @@ final class ItemWriter implements SourceWriter
             default => 'stocked',
         };
         if ($kind === null) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'Bundles don’t come in; bring in what they hold'];
+            return ImportWhy::skip('no_bundles') + ['name' => $name];
         }
         $sku = $cells['sku'] ?? '';
         if ($sku !== '' && preg_match(self::SKU, $sku) !== 1) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'The SKU ' . $sku . ' has characters an SKU can’t have'];
+            return ImportWhy::skip('sku_wrong', ['sku' => $sku]) + ['name' => $name];
         }
         $memory['currency'] ??= $this->items->currencyFor($tenantId);
         $data = ['name' => $name, 'kind' => $kind, 'unit' => $this->unit($tenantId, $cells['unit'] ?? '', $memory)];
@@ -69,14 +71,14 @@ final class ItemWriter implements SourceWriter
             foreach (['sale_price' => 'sale_price_minor', 'cost' => 'purchase_price_minor'] as $target => $field) {
                 $minor = SourceValues::amount($cells[$target] ?? '', (string) $memory['currency']);
                 if ($minor !== null && $minor < 0) {
-                    return ['action' => 'skip', 'name' => $name, 'reason' => 'A price is below zero'];
+                    return ImportWhy::skip('amount_below_zero', ['field' => $target], 'A price') + ['name' => $name];
                 }
                 if ($minor !== null) {
                     $data[$field] = $minor;
                 }
             }
-        } catch (\InvalidArgumentException $e) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => $e->getMessage()];
+        } catch (UnreadableValue $e) {
+            return $e->skip + ['name' => $name];
         }
 
         $existing = $sku !== '' ? $this->items->itemIdBySku($tenantId, $sku) : $this->named($tenantId, $name);

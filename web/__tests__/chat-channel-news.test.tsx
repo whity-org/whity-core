@@ -12,7 +12,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 
 jest.mock('@whity/features/i18n', () => {
   const t = (_key: string, fallback: string) => fallback;
-  return { useTranslation: () => t, useLanguageDirection: () => 'ltr' };
+  return { useTranslation: () => t, useLanguageCode: () => 'en', useLanguageDirection: () => 'ltr' };
 });
 
 import { ChannelNewsDialog, messageWords } from '@/components/chat/channel-news';

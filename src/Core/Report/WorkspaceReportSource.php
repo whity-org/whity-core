@@ -87,7 +87,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
             $value = $query[$field];
             $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
             if ($parsed === false || $parsed->format('Y-m-d') !== $value) {
-                throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field);
+                throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field, 'date_wrong');
             }
 
             return $value;
@@ -95,12 +95,12 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
         $from = $date('from');
         $to = $date('to');
         if ($from !== null && $to !== null && $from > $to) {
-            throw new InvalidReportQueryException('from is on or before to', 'from');
+            throw new InvalidReportQueryException('from is on or before to', 'from', 'dates_order');
         }
         $ouId = null;
         if (in_array('ou_id', $keys, true) && isset($query['ou_id']) && $query['ou_id'] !== '') {
             if (!ctype_digit($query['ou_id']) || (int) $query['ou_id'] < 1) {
-                throw new InvalidReportQueryException('ou_id is a branch id', 'ou_id');
+                throw new InvalidReportQueryException('ou_id is a branch id', 'ou_id', 'branch_refused');
             }
             $ouId = (int) $query['ou_id'];
         }
@@ -170,7 +170,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
         if (!$exists || !$hasPermission($this->requiredPermission(), $ouId)) {
             // One answer for both, so the reply cannot tell a branch that is
             // not this workspace's from one the caller may not read.
-            throw new InvalidReportQueryException('That branch is not one you can report on', 'ou_id');
+            throw new InvalidReportQueryException('That branch is not one you can report on', 'ou_id', 'branch_refused');
         }
     }
 
@@ -196,7 +196,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
         try {
             return $this->branched->sheet($this->reports, $this->reportKey, $this->query ?? new ReportQuery(), $this->language, $tenantId, $callerId);
         } catch (BranchRefusedException $e) {
-            throw new InvalidReportQueryException($e->clientMessage, 'ou_id');
+            throw new InvalidReportQueryException($e->clientMessage, 'ou_id', 'branch_refused');
         }
     }
 }

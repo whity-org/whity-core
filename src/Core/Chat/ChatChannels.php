@@ -83,7 +83,7 @@ final class ChatChannels
     {
         self::peopleOnly($viewer);
         if ($this->adminsOnly($tenantId) && !$this->chat->isAdmin($tenantId, $viewer)) {
-            throw new ChatException('Only admins make channels in this workspace.', 403);
+            throw new ChatException('Only admins make channels in this workspace.', 403, reason: 'admins_make_channels');
         }
         $name = self::name($name);
         $topic = self::topic($topic);
@@ -114,7 +114,7 @@ final class ChatChannels
             return;
         }
         if ($chat['archived_at'] !== null) {
-            throw new ChatException('This channel is archived.', 409);
+            throw new ChatException('This channel is archived.', 409, reason: 'channel_archived');
         }
         $this->channels->join($tenantId, $chatId, $viewer->profileId);
         // The channel appears in their other tabs.
@@ -137,7 +137,7 @@ final class ChatChannels
         [$chat, $joined] = $this->chat->channel($tenantId, $viewer, $chatId);
         $admin = $this->chat->isAdmin($tenantId, $viewer);
         if (!$this->chat->managesChannel($tenantId, $viewer, $chat)) {
-            throw new ChatException('Only the person who made this channel and the admins can change it.', 403);
+            throw new ChatException('Only the person who made this channel and the admins can change it.', 403, reason: 'maker_or_admins');
         }
         $was = [
             'archived' => $chat['archived_at'] !== null,
@@ -145,28 +145,28 @@ final class ChatChannels
             'general' => DbBool::of($chat['is_general']),
         ];
         if ((isset($changes['visibility']) || isset($changes['default'])) && !$admin) {
-            throw new ChatException('Only admins can do that.', 403);
+            throw new ChatException('Only admins can do that.', 403, reason: 'admins_only');
         }
         $archived = isset($changes['archived']) ? $changes['archived'] === true : $was['archived'];
         if ($was['archived'] && $archived && $changes !== []) {
-            throw new ChatException('This channel is archived. Bring it back to change it.', 409);
+            throw new ChatException('This channel is archived. Bring it back to change it.', 409, reason: 'channel_archived');
         }
         $name = isset($changes['title']) ? self::name(self::text($changes['title'])) : null;
         $topic = isset($changes['topic']) ? self::topic(self::text($changes['topic'])) : null;
         $posting = isset($changes['posting']) ? self::oneOf(self::text($changes['posting']), ['all', 'managers'], 'Choose who writes here: all or managers.') : null;
         $visibility = isset($changes['visibility']) ? self::oneOf(self::text($changes['visibility']), ['public', 'private'], 'A channel is public or private.') : (string) $chat['visibility'];
         if ((string) $chat['visibility'] === 'private' && $visibility === 'public') {
-            throw new ChatException('A private channel can\'t be made public: people wrote in it thinking it was private.');
+            throw new ChatException('A private channel can\'t be made public: people wrote in it thinking it was private.', reason: 'stays_private');
         }
         if ($was['general'] && $visibility === 'private') {
-            throw new ChatException('Everyone who works here is in this channel, so it stays public.');
+            throw new ChatException('Everyone who works here is in this channel, so it stays public.', reason: 'stays_public');
         }
         if ($visibility !== (string) $chat['visibility'] && !$joined) {
-            throw new ChatException('Join this channel first: once it is private, only the people in it see it.', 409);
+            throw new ChatException('Join this channel first: once it is private, only the people in it see it.', 409, reason: 'join_before_private');
         }
         $default = isset($changes['default']) ? $changes['default'] === true : $was['default'] && $visibility === 'public';
         if ($default && $visibility === 'private') {
-            throw new ChatException('Only a public channel can be one that everyone joins.');
+            throw new ChatException('Only a public channel can be one that everyone joins.', reason: 'everyone_public');
         }
 
         $by = $this->chat->who($viewer->profileId);
@@ -212,7 +212,7 @@ final class ChatChannels
     public function choose(int $tenantId, ChatViewer $viewer, ?bool $adminsOnly, ?bool $linkPreviews): void
     {
         if ($viewer->isAgent() || !$this->chat->isAdmin($tenantId, $viewer)) {
-            throw new ChatException('Only admins change this for the workspace.', 403);
+            throw new ChatException('Only admins change this for the workspace.', 403, reason: 'admins_only');
         }
         foreach ([SettingsRegistry::CHAT_CHANNELS_ADMINS_ONLY => $adminsOnly, SettingsRegistry::CHAT_LINK_PREVIEWS => $linkPreviews] as $key => $on) {
             if ($on !== null) {
@@ -238,7 +238,7 @@ final class ChatChannels
     private static function peopleOnly(ChatViewer $viewer): void
     {
         if ($viewer->isAgent()) {
-            throw new ChatException('Agents are added to a channel by a person.', 403);
+            throw new ChatException('Agents are added to a channel by a person.', 403, reason: 'agents_added');
         }
     }
 
@@ -247,13 +247,13 @@ final class ChatChannels
     {
         $name = mb_strtolower(trim((string) preg_replace('/\s+/u', '-', ltrim(trim($name), '#')), '-'));
         if ($name === '') {
-            throw new ChatException('Give the channel a name.');
+            throw new ChatException('Give the channel a name.', reason: 'channel_name');
         }
         if (mb_strlen($name) > self::MAX_NAME) {
-            throw new ChatException('The name is too long (' . self::MAX_NAME . ' characters at most).');
+            throw new ChatException('The name is too long (' . self::MAX_NAME . ' characters at most).', reason: 'name_too_long', values: ['max' => self::MAX_NAME]);
         }
         if (preg_match('/^[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_-]*$/Du', $name) !== 1) {
-            throw new ChatException('A channel name has letters, numbers, - and _ only.');
+            throw new ChatException('A channel name has letters, numbers, - and _ only.', reason: 'channel_name_letters');
         }
 
         return $name;
@@ -263,7 +263,7 @@ final class ChatChannels
     {
         $topic = trim((string) preg_replace('/\s+/u', ' ', $topic));
         if (mb_strlen($topic) > self::MAX_TOPIC) {
-            throw new ChatException('The topic is too long (' . self::MAX_TOPIC . ' characters at most).');
+            throw new ChatException('The topic is too long (' . self::MAX_TOPIC . ' characters at most).', reason: 'topic_too_long', values: ['max' => self::MAX_TOPIC]);
         }
 
         return $topic;
@@ -273,7 +273,7 @@ final class ChatChannels
     private static function oneOf(string $value, array $allowed, string $plain): string
     {
         if (!in_array($value, $allowed, true)) {
-            throw new ChatException($plain);
+            throw new ChatException($plain, reason: 'choose_one');
         }
 
         return $value;
@@ -286,6 +286,6 @@ final class ChatChannels
 
     private static function taken(): ChatException
     {
-        return new ChatException('There is already a channel with that name.', 409);
+        return new ChatException('There is already a channel with that name.', 409, reason: 'channel_name_taken');
     }
 }

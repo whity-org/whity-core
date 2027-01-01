@@ -7,14 +7,15 @@
  * A label is a few of the flowing mode's blocks in a fixed box. Nothing
  * flows between labels or sheets, so there is no paginator: each sheet is one
  * printed page with the labels placed absolutely, the grid centred on it (the
- * editor's page view draws it the same way). A label whose content is taller
- * than the label is cut at its edge; how many were cut comes back in the
- * result so the caller can say so.
+ * editor's page view draws it the same way). A label that is too full is made
+ * to fit (./label-fit.js); one that can't be loses whole lines, never its
+ * code, and how many did comes back in the result so the caller can say so.
  *
  * Payload:
  *   { sheet: { preset: 'a4'|'letter' } | { widthMm, heightMm },
  *     grid: { columns, rows, widthMm, heightMm, gapXMm, gapYMm },
  *     labels: [ [block, ...], ... ],   // one array of blocks per label
+ *     layout?: 'plain' | 'band',       // how the blocks are arranged (./label-layout.js)
  *     direction?, lang?, title?, theme? }
  */
 
@@ -24,11 +25,15 @@ const {
   isPlainObject,
   asFiniteNumber,
   PAGE_PRESETS,
+  QR_SIZE_MM,
   THEME_COLOURS,
   HEX_COLOUR,
 } = require('./document');
+const bwipjs = require('bwip-js');
 const { useSignedNumbers } = require('./bidi');
-const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK } = require('./html');
+const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK, QR_QUIET_SQUARES } = require('./html');
+const { LABEL_LAYOUTS, LABEL_LAYOUT_CSS, arrangeLabel } = require('./label-layout');
+const { LABEL_FIT_CSS, LABEL_FIT_JS, MIN_QR_MODULE_MM } = require('./label-fit');
 
 /** Every label of one print; at 65 a sheet that is about 150 sheets. */
 const MAX_LABELS = Number(process.env.RENDER_LABELS_MAX || 10000);
@@ -98,6 +103,9 @@ function validateLabelsPayload(payload) {
   if (payload.direction !== undefined && payload.direction !== 'rtl' && payload.direction !== 'ltr') {
     return '"direction" must be "rtl" or "ltr"';
   }
+  if (payload.layout !== undefined && !LABEL_LAYOUTS.includes(payload.layout)) {
+    return `"layout" must be one of: ${LABEL_LAYOUTS.join(', ')}`;
+  }
   if (payload.signedNumbers !== undefined && typeof payload.signedNumbers !== 'boolean') {
     return '"signedNumbers" must be true or false';
   }
@@ -143,14 +151,12 @@ function normaliseGrid(grid) {
   };
 }
 
-/** Run once the fonts are in: count the labels cut at their edge, and signal ready. */
+/** Run once the fonts are in: make the labels fit, count those that lost a line, and signal ready. */
 const READY_JS = `
 (function () {
+  ${LABEL_FIT_JS}
   function done() {
-    var clipped = 0;
-    document.querySelectorAll('.flow-label-body').forEach(function (body) {
-      if (body.scrollHeight > body.clientHeight + 1) clipped += 1;
-    });
+    var clipped = fitLabels();
     window.__FLOW_RESULT__ = {
       pageCount: document.querySelectorAll('.flow-page').length,
       frontMatterPages: 0,
@@ -167,7 +173,22 @@ const READY_JS = `
 function labelBlock(block) {
   const out = { anchorId: '', number: '', label: '', ...block };
   if (block.type === 'heading') out.level = Math.min(6, Math.max(1, Math.trunc(Number(block.level)) || 1));
+  if (block.type === 'qr') out.quiet = true;
   return out;
+}
+
+/** The smallest a label's QR codes may be drawn, empty border included, from the one with the most squares. */
+function qrMinMm(blocks) {
+  let squares = 0;
+  for (const block of blocks) {
+    if (block.type !== 'qr') continue;
+    try {
+      squares = Math.max(squares, bwipjs.raw('qrcode', block.value, { eclevel: 'M' })[0].pixx);
+    } catch {
+      // renderQr prints the reference alone when a value can't be encoded.
+    }
+  }
+  return round(Math.min(QR_SIZE_MM, (squares + 2 * QR_QUIET_SQUARES) * MIN_QR_MODULE_MM));
 }
 
 function buildLabelsHtml(payload) {
@@ -185,11 +206,12 @@ function buildLabelsHtml(payload) {
   for (let start = 0; start < payload.labels.length; start += perSheet) {
     const labels = payload.labels.slice(start, start + perSheet).map((blocks, i) => {
       const cell = cells[i];
-      const body = blocks.map((block) => renderBlock(labelBlock(block), direction)).join('\n');
+      const draw = (list) => list.map((block) => renderBlock(labelBlock(block), direction)).join('\n');
+      const body = payload.layout === 'band' ? arrangeLabel(blocks, draw) : draw(blocks);
       return (
         `<div class="flow-label" style="inset-inline-start:${mm(cell.x)};top:${mm(cell.y)};` +
         `width:${mm(grid.widthMm)};height:${mm(grid.heightMm)}">` +
-        `<div class="flow-label-body">${body}</div></div>`
+        `<div class="flow-label-body${payload.layout === 'band' ? ' flow-label-banded' : ''}" style="--qr:${mm(QR_SIZE_MM)};--qr-min:${mm(qrMinMm(blocks))}">${body}</div></div>`
       );
     });
     sheets.push(`<div class="flow-page flow-sheet">\n${labels.join('\n')}\n</div>`);
@@ -214,7 +236,7 @@ ${themeCss}}
 .flow-label-body { height: 100%; overflow: hidden; }
 .flow-label-body > :first-child { margin-top: 0; }
 .flow-label-body > * { margin-bottom: 0.6mm; }
-</style>
+${LABEL_FIT_CSS}${payload.layout === 'band' ? LABEL_LAYOUT_CSS : ''}</style>
 </head>
 <body${theme ? ' class="flow-themed"' : ''}>
 <div id="flow-pages">

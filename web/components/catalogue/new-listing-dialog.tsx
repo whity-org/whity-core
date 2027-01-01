@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldSelect } from '@/components/field-select';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { catalogueApi, catalogueErrorText, type Listing, type ListingRequest, type Section } from '@/lib/catalogue/api';
+import { catalogueApi, type Listing, type ListingRequest, type Section } from '@/lib/catalogue/api';
 import { INVENTORY_READ, INVENTORY_WRITE, inventoryApi, nameIn, type InventoryItem } from '@/lib/inventory/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
@@ -23,6 +23,7 @@ import { SearchField } from '@whity/ui/search-field';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Field, useText } from './bits';
 import { PriceInput, WordsInput, minorOf, priceText } from './fields';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 const NO_SECTION = 'none';
 
@@ -41,6 +42,7 @@ export function NewListingDialog({
   onSaved: (listing: Listing) => void;
 }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const language = useLanguageCode();
   const { has } = useCapabilities();

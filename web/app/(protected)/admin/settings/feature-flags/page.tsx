@@ -20,12 +20,11 @@ import {
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
   featureFlagEntries,
-  errorMessage,
-  fieldErrorsFrom,
   type RegistryEntry,
   type SettingsMap,
   type AddToast,
 } from '../settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '../use-settings-refusal';
 
 /**
  * Feature Flags — a generic admin surface over the registry's curated
@@ -142,13 +141,15 @@ function fromLocalInput(value: string): string {
 
 function FeatureFlagsForm({ addToast }: { addToast: AddToast }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
   const { coverage } = useApproverCoverage(true);
 
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(getError, t('settings.featureFlags.error.load', 'Failed to load feature flags'))
+        refusal(getError, t('settings.featureFlags.error.load', 'Failed to load feature flags'), answered.status)
       );
     }
     return body.data;
@@ -193,13 +194,13 @@ function FeatureFlagsForm({ addToast }: { addToast: AddToast }) {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: { settings },
       });
       if (patchError) {
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(patchError, t('settings.featureFlags.error.save', 'Failed to save feature flags'))
+          refusal(patchError, t('settings.featureFlags.error.save', 'Failed to save feature flags'), answered.status)
         );
       }
       addToast(t('settings.featureFlags.saved', 'Feature flags saved.'), 'success');

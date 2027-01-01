@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRefusal } from '@/components/use-account-refusal';
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -32,6 +33,7 @@ function ResetPasswordInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const t = useTranslation('auth');
+  const refused = useAccountRefusal();
 
   const [status, setStatus] = useState<Status>(token ? 'form' : 'no-token');
   const [reason, setReason] = useState('');
@@ -71,12 +73,7 @@ function ResetPasswordInner() {
         return;
       }
       if (response.status === 422) {
-        const data = ((resetError ?? {}) as unknown) as { error?: unknown };
-        setError(
-          typeof data?.error === 'string'
-            ? (data.error as string)
-            : t('resetPassword.error.weak', 'Please choose a stronger password')
-        );
+        setError(refused(resetError, t('resetPassword.error.weak', 'Please choose a stronger password')));
         return;
       }
 

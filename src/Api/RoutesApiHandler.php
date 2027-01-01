@@ -444,7 +444,8 @@ final class RoutesApiHandler
             return Response::error(
                 'Only the people this was sent to can write a note for the person who sent it. '
                 . 'Add an internal note instead.',
-                422
+                422,
+                ['code' => 'not_with_you']
             );
         }
 
@@ -586,7 +587,7 @@ final class RoutesApiHandler
 
         return $this->mayMove($request, ...$resolved)
             ? $resolved
-            : Response::error('Only an administrator can move this to somebody.', 403);
+            : Response::error('Only an administrator can move this to somebody.', 403, ['code' => 'administrator_only']);
     }
 
     /** People offered at once; a search narrows them. */
@@ -700,10 +701,10 @@ final class RoutesApiHandler
         $profileId = is_array($body) ? ($body['profile_id'] ?? null) : null;
         $reason = is_array($body) && is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
         if (!is_int($stepId) || !is_int($profileId)) {
-            return Response::error('Choose who it goes to.', 422, ['field' => 'profile_id']);
+            return Response::error('Choose who it goes to.', 422, ['code' => 'choose_somebody', 'field' => 'profile_id']);
         }
         if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
-            return Response::error('The reason is too long.', 422, ['field' => 'reason']);
+            return Response::error('The reason is too long.', 422, ['code' => 'reason_long', 'field' => 'reason']);
         }
         $itemId = $body['item_id'] ?? null;
         if ($itemId !== null && !is_int($itemId)) {
@@ -713,11 +714,11 @@ final class RoutesApiHandler
         $from = $item['profile_id'] ?? null;
         // What goes on record is the step the item is at, never a number that was sent along.
         if ($item !== null && (int) $item['step_id'] !== $stepId) {
-            return Response::error('This is not at that step. Look at it again.', 422, ['field' => 'step_id']);
+            return Response::error('This is not at that step. Look at it again.', 422, ['code' => 'moved_on', 'field' => 'step_id']);
         }
         $step = $itemId === null ? ($this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null) : null;
         if (($step['sent_back'] ?? false) && !$this->mayOpenForm($tenantId, $route, $profileId)) {
-            return Response::error('They may not fill in this form, so they can’t change it. Choose somebody else.', 422, ['field' => 'profile_id']);
+            return Response::error('They may not fill in this form, so they can’t change it. Choose somebody else.', 422, ['code' => 'can_not_fill_in', 'field' => 'profile_id']);
         }
         try {
             $itemId === null
@@ -776,7 +777,7 @@ final class RoutesApiHandler
         $body = json_decode($request->getBody(), true);
         $reason = is_array($body) && is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
         if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
-            return Response::error('The reason is too long.', 422, ['field' => 'reason']);
+            return Response::error('The reason is too long.', 422, ['code' => 'reason_long', 'field' => 'reason']);
         }
         $form = $route['subject_type'] === FormSubmissionRouteSubject::TYPE;
         $id = (int) $route['subject_id'];
@@ -928,13 +929,13 @@ final class RoutesApiHandler
         [$tenantId, $callerId, $route] = $resolved;
 
         if ($this->finaliser === null || $this->finalisations === null) {
-            return Response::error('There is no final document to try again', 404);
+            return Response::error('There is no final document to try again', 404, ['code' => 'final_nothing_to_retry']);
         }
         if (!$this->canManageFinal($tenantId, $callerId, $route)) {
-            return Response::error('Only somebody who may manage this route can try again', 403);
+            return Response::error('Only somebody who may manage this route can try again', 403, ['code' => 'final_not_yours']);
         }
         if (!$this->finaliser->retry($tenantId, (int) $route['id'])) {
-            return Response::error('There is no final document to try again', 409);
+            return Response::error('There is no final document to try again', 409, ['code' => 'final_nothing_to_retry']);
         }
 
         return Response::json([

@@ -31,7 +31,9 @@ export class KpiRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly serverMessage: string | null
+    public readonly serverMessage: string | null,
+    /** The server's `details`: the code, and the values its words need (#3480). */
+    public readonly details: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'KpiRequestError';
@@ -45,9 +47,9 @@ interface Result {
 }
 
 function refused(result: Result, fallback: string): KpiRequestError {
-  const error = result.error as { error?: unknown } | null | undefined;
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> | null } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
-  return new KpiRequestError(fallback, result.response.status, text);
+  return new KpiRequestError(fallback, result.response.status, text, error?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {
@@ -131,11 +133,6 @@ export function percentText(hundredths: number): string {
   const whole = Math.floor(hundredths / 100);
   const part = String(hundredths % 100).padStart(2, '0').replace(/0+$/, '');
   return `${whole}${part === '' ? '' : `.${part}`}%`;
-}
-
-/** The server's sentence when it refused the request, or null for anything else. */
-export function refusalText(error: unknown): string | null {
-  return error instanceof KpiRequestError && error.status >= 400 && error.status < 500 ? error.serverMessage : null;
 }
 
 /** A number as people read it, always left to right: "$73,194.25", "25.5%", "1,240". */

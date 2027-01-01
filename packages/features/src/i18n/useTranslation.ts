@@ -35,6 +35,7 @@
 import { useCallback, useContext, useEffect } from 'react'
 
 import { LanguageContext } from './LanguageProvider'
+import { HOLE, numberForm } from './numberForms'
 import { globalVars } from './productName'
 
 /**
@@ -44,14 +45,16 @@ import { globalVars } from './productName'
  * translation: word order differs between languages, so the surrounding text
  * must stay one translatable unit with holes in it. An unknown placeholder is
  * left verbatim, so a missing variable is visible rather than silently blank.
+ *
+ * A placeholder may carry number forms, which `language` picks between: see
+ * `numberForms.ts`.
  */
-export function interpolate(template: string, vars?: Record<string, string | number>): string {
-  if (!vars) {
-    return template
-  }
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
-  )
+export function interpolate(template: string, vars: Record<string, string | number> = {}, language = 'en'): string {
+  return template.replace(HOLE, (match, name: string, forms: string | undefined) => {
+    const value = Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : undefined
+    if (forms !== undefined) return numberForm(name, forms, value, language) ?? match
+    return value === undefined ? match : String(value)
+  })
 }
 
 /** The translation function a screen calls. */
@@ -73,6 +76,7 @@ export function useTranslation(domain: string): TranslateFn {
   const ensureDomain = context?.ensureDomain
   const getTranslation = context?.getTranslation
   const productName = context?.productName
+  const language = context?.currentLanguage ?? undefined
 
   // Declare the domain this component needs. Idempotent in the provider, so
   // twenty components sharing a domain still cause exactly one fetch.
@@ -83,8 +87,8 @@ export function useTranslation(domain: string): TranslateFn {
   return useCallback(
     (key: string, fallback?: string, vars?: Record<string, string | number>): string => {
       const resolved = getTranslation ? getTranslation(domain, key, fallback ?? key) : fallback ?? key
-      return interpolate(resolved, { ...globalVars(productName), ...vars })
+      return interpolate(resolved, { ...globalVars(productName), ...vars }, language)
     },
-    [getTranslation, domain, productName]
+    [getTranslation, domain, productName, language]
   )
 }

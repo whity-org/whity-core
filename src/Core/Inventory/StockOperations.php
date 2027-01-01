@@ -692,25 +692,28 @@ final class StockOperations
         // What went on its way, by line and lot (WHIT-1235): what arrives comes out of the same lots, first sent first.
         $sent = [];
         foreach ($this->db->all(
-            'SELECT source_line_id, lot_id, quantity FROM inv_moves WHERE tenant_id = :tenant_id AND batch_key = :batch ORDER BY id',
+            'SELECT source_line_id, lot_id, quantity, value_minor FROM inv_moves WHERE tenant_id = :tenant_id AND batch_key = :batch ORDER BY id',
             [':tenant_id' => $tenantId, ':batch' => (string) $op['sent_batch_key']]
         ) as $m) {
-            $sent[(int) $m['source_line_id']][] = ['lot_id' => InventoryDb::int($m['lot_id']), 'steps' => (int) $m['quantity']];
+            $sent[(int) $m['source_line_id']][] = ['lot_id' => InventoryDb::int($m['lot_id']), 'steps' => (int) $m['quantity'], 'value' => InventoryDb::int($m['value_minor'])];
         }
         $post = [];
         foreach ($this->lineRows($tenantId, $id) as $l) {
             $got = $l['received'] ?? $l['quantity'];
-            foreach ($sent[$l['id']] ?? [['lot_id' => null, 'steps' => $l['quantity']]] as $part) {
+            foreach ($sent[$l['id']] ?? [['lot_id' => null, 'steps' => $l['quantity'], 'value' => null]] as $part) {
                 $arrived = min($got, $part['steps']);
                 $got -= $arrived;
+                // Worth what was sent, whatever the average is today (#3457); what is lost takes the rest of it.
+                $worth = $part['value'] === null || $part['steps'] <= 0 ? null : intdiv($part['value'] * $arrived * 2 + $part['steps'], $part['steps'] * 2);
                 if ($arrived > 0) {
                     $post[] = ['variant_id' => $l['variant_id'], 'from_location_id' => $transit, 'to_location_id' => (int) $op['to_location_id'],
-                        'steps' => $arrived, 'note' => $l['note'], 'source_line_id' => $l['id'], 'reason_code' => '', 'lot_id' => $part['lot_id']];
+                        'steps' => $arrived, 'note' => $l['note'], 'source_line_id' => $l['id'], 'reason_code' => '', 'lot_id' => $part['lot_id']]
+                        + ($worth === null ? [] : ['value_minor' => $worth]);
                 }
                 if ($arrived < $part['steps']) {
                     $post[] = ['variant_id' => $l['variant_id'], 'from_location_id' => $transit, 'to_location_id' => $loss,
                         'steps' => $part['steps'] - $arrived, 'note' => $l['note'], 'source_line_id' => $l['id'], 'reason_code' => 'lost_in_transit',
-                        'lot_id' => $part['lot_id']];
+                        'lot_id' => $part['lot_id']] + ($worth === null ? [] : ['value_minor' => $part['value'] - $worth]);
                 }
             }
         }
@@ -731,7 +734,7 @@ final class StockOperations
      * costing can use it. The order keeps its own count of what arrived;
      * {@see PurchaseOrders::receive()} calls this inside its transaction.
      *
-     * @param list<array{variant_id: int, steps: int, entered_unit_id: ?int, entered_quantity: ?int, order_line_id: int, unit_cost_minor: ?int, currency: ?string, note: string, lot_input?: array<string, mixed>}> $lines
+     * @param list<array{variant_id: int, steps: int, entered_unit_id: ?int, entered_quantity: ?int, order_line_id: int, unit_cost_minor: ?int, cost_minor?: ?int, currency: ?string, note: string, lot_input?: array<string, mixed>}> $lines
      * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, source_plugin?: ?string} $meta
      * @return array<string, mixed> the receipt
      */
@@ -764,7 +767,7 @@ final class StockOperations
                 $post[] = [
                     'variant_id' => $l['variant_id'], 'from_location_id' => $supplier, 'to_location_id' => $placeId,
                     'steps' => $l['steps'], 'entered_unit_id' => $l['entered_unit_id'], 'entered_quantity' => $l['entered_quantity'],
-                    'unit_cost_minor' => $l['unit_cost_minor'], 'currency' => $l['currency'], 'note' => $l['note'],
+                    'unit_cost_minor' => $l['unit_cost_minor'], 'cost_minor' => $l['cost_minor'] ?? null, 'currency' => $l['currency'], 'note' => $l['note'],
                     'source_line_id' => $lineIds[$i] ?? null, 'reason_code' => '',
                     'lot_input' => $l['lot_input'] ?? ['lot_id' => null],
                 ];

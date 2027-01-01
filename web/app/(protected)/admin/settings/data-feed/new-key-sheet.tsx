@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Input } from '@/components/ui/input';
@@ -13,7 +14,6 @@ import {
   ScreenshotPlaceholder,
   TOOLS,
   datasetTitle,
-  errorText,
   toolName,
   toolSteps,
   usePhoneWidth,
@@ -42,6 +42,7 @@ export function NewKeySheet({
   onMade: () => void;
 }) {
   const t = useTranslation('admin');
+  const errorText = useAdminResponseRefusal();
   const language = useLanguageCode();
   const phone = usePhoneWidth();
   const [name, setName] = useState('');

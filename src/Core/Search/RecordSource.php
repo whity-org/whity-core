@@ -20,10 +20,15 @@ abstract class RecordSource implements RankedSearchSource
     /** What this caller may search, with the record's own visibility rule inside its `where`. */
     abstract protected function records(SearchContext $context): SearchableRecords;
 
+    protected function isPostgres(): bool
+    {
+        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+    }
+
     /** A day as the moment it starts, written as every other time in the database. */
     protected function startOf(string $day): string
     {
-        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? "CAST({$day} AS TIMESTAMP)" : "{$day} || ' 00:00:00'";
+        return $this->isPostgres() ? "CAST({$day} AS TIMESTAMP)" : "{$day} || ' 00:00:00'";
     }
 
     /** An amount as people write it: 522.00, or 522 in a currency without cents. */
@@ -52,14 +57,26 @@ abstract class RecordSource implements RankedSearchSource
         return "CAST({$minor} / {$one} AS TEXT) || '.' || SUBSTR(CAST({$one} + ABS({$minor}) % {$one} AS TEXT), 2)";
     }
 
-    public function find(SearchContext $context, SearchQuery $query, int $limit): array
+    private function asked(SearchContext $context, SearchQuery $query): SearchableRecords
     {
-        return RecordSearch::find($this->db, $this->records($context), $query, $limit);
+        $records = $this->records($context);
+
+        return $query->within === null ? $records : $records->within($query->within);
     }
 
-    public function findNearly(SearchContext $context, SearchQuery $query, int $limit): array
+    public function find(SearchContext $context, SearchQuery $query, int $limit): array
     {
-        return RecordSearch::nearly($this->db, $this->records($context), $query, $limit);
+        return RecordSearch::find($this->db, $this->asked($context, $query), $query, $limit);
+    }
+
+    public function findInside(SearchContext $context, SearchQuery $query, int $limit): array
+    {
+        return RecordSearch::find($this->db, $this->asked($context, $query), $query, $limit, inside: true);
+    }
+
+    public function findNearly(SearchContext $context, SearchQuery $query, int $limit, int $least = 1): array
+    {
+        return RecordSearch::nearly($this->db, $this->asked($context, $query), $query, $limit, $least);
     }
 
     public function search(SearchContext $context, string $pattern, int $limit): array

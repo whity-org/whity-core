@@ -530,6 +530,14 @@ final class Waitlist
         return false;
     }
 
+    /** The workspace whose offered time this link opens, or null for no such link (WHIT-2180). */
+    public function workspaceOf(string $token): ?int
+    {
+        $offer = $this->offerByToken($token);
+
+        return $offer === null ? null : (int) $offer['tenant_id'];
+    }
+
     /** @return array<string, mixed>|null the offer with its entry's customer */
     private function offerByToken(string $token): ?array
     {

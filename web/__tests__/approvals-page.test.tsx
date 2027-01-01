@@ -352,8 +352,8 @@ describe('Approvals page', () => {
 
 describe('proposal helpers', () => {
   const words: ProposalWords = {
-    unknownAgent: 'An agent', minute: '1 minute', minutes: '{n} minutes', hour: '1 hour', hours: '{n} hours',
-    day: '1 day', days: '{n} days', acted: '{summary}', asked: 'Asked: {summary}', approved: 'Approved: {summary}', declined: 'Declined: {summary}',
+    unknownAgent: 'An agent', minute: '1 minute', minutes: (n: number) => `${n} minutes`, hour: '1 hour', hours: (n: number) => `${n} hours`,
+    day: '1 day', days: (n: number) => `${n} days`, acted: '{summary}', asked: 'Asked: {summary}', approved: 'Approved: {summary}', declined: 'Declined: {summary}',
   };
 
   it('words the undo window', () => {

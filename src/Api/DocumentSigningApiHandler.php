@@ -301,7 +301,7 @@ final class DocumentSigningApiHandler
 
     private static function refusal(SigningRefusedException $e): Response
     {
-        return Response::error($e->clientMessage, $e->status, ['reason' => $e->reason]);
+        return Response::error($e->clientMessage, $e->status, ['reason' => $e->reason] + ($e->todo === null ? [] : ['code' => $e->todo]));
     }
 
     /**

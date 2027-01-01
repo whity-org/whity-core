@@ -18,6 +18,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { undoWindowWords, type ProposalWords } from '@/components/agents/proposals';
+import { useSettingsRefusal } from '../settings/use-settings-refusal';
 import type { McpAgentAccess, McpListSize, McpTool, McpToolListResponse, McpToolVisibility } from './types';
 import { localizedText } from '@whity/ui/localized-text';
 
@@ -82,6 +83,7 @@ export default function McpToolsPage() {
     });
   }, [tools, query, policy, area, showTechnicalDetails]);
 
+  const refused = useSettingsRefusal();
   const setAlwaysOn = async (tool: McpTool, on: boolean) => {
     const enabled = tools
       .filter((other) => other.alwaysOnRequested && other.alwaysOnEnabled && other.name !== tool.name)
@@ -93,8 +95,7 @@ export default function McpToolsPage() {
         body: { settings: { [ALWAYS_ON_SETTING]: enabled.join(',') } },
       });
       if (!response.ok) {
-        const body = (error ?? {}) as { message?: string };
-        throw new Error(body.message ?? t('mcpTools.alwaysOn.saveFailed', 'Could not change how {name} is listed', { name: tool.name }));
+        throw new Error(refused(error, t('mcpTools.alwaysOn.saveFailed', 'Could not change how {name} is listed', { name: tool.name }), response.status));
       }
       addToast(
         on
@@ -138,11 +139,11 @@ export default function McpToolsPage() {
 
   const undoWords = {
     minute: t('agentActivity.undo.minute', '1 minute'),
-    minutes: t('agentActivity.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('agentActivity.undo.minutes', '{n} minutes', { n }),
     hour: t('agentActivity.undo.hour', '1 hour'),
-    hours: t('agentActivity.undo.hours', '{n} hours'),
+    hours: (n) => t('agentActivity.undo.hours', '{n} hours', { n }),
     day: t('agentActivity.undo.day', '1 day'),
-    days: t('agentActivity.undo.days', '{n} days'),
+    days: (n) => t('agentActivity.undo.days', '{n} days', { n }),
   } as ProposalWords;
 
   /** "If it goes wrong" (AI.4). */

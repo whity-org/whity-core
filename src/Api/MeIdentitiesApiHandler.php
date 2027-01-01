@@ -80,7 +80,8 @@ final class MeIdentitiesApiHandler
             return Response::error(
                 'Cannot remove your only sign-in method. This account holds no local password; '
                 . 'ask an administrator to set one before unlinking.',
-                409
+                409,
+                ['code' => 'sign_in_only']
             );
         }
 
@@ -95,7 +96,8 @@ final class MeIdentitiesApiHandler
             if (count($global) === 1 && (int) array_values($global)[0]['id'] === $id) {
                 return Response::error(
                     'This is your only way to sign in to this server. Link another account at the provider before removing this one.',
-                    409
+                    409,
+                    ['code' => 'sign_in_last_link']
                 );
             }
         }
@@ -109,7 +111,7 @@ final class MeIdentitiesApiHandler
         }
 
         if ($this->identities->unlink($id, $profileId) === 0) {
-            return Response::error('Identity not found', 404);
+            return Response::error('Identity not found', 404, ['code' => 'sign_in_gone']);
         }
         // Same shape as auth.identity.linked: the provider, never the subject or email.
         $this->audit?->record('auth.identity.unlinked', [

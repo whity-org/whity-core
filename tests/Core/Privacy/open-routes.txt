@@ -102,6 +102,8 @@ POST /api/public/messages/inbound/{channel}/{workspace}
 GET /api/public/plans
 GET /api/public/platforms/{handle}
 GET /api/public/plugin-forms/{key}
+POST /api/public/problem-reports
+POST /api/public/problem-reports/{page:[a-z-]{1,30}}/{key:[A-Za-z0-9_-]{1,255}}
 GET /api/public/proposal-questions/{token:[a-f0-9]{64}}
 POST /api/public/proposal-questions/{token:[a-f0-9]{64}}
 GET /api/public/proposal-scopes/{token:[a-f0-9]{64}}
@@ -208,6 +210,12 @@ POST /api/me/look/events
 PUT /api/me/name
 GET /api/me/picture
 PUT /api/me/picture
+POST /api/me/problem-reports
+GET /api/me/problem-reports/{number:\d+}
+DELETE /api/me/problem-reports/{number:\d+}
+POST /api/me/problem-reports/{number:\d+}/answers
+POST /api/me/problem-reports/{number:\d+}/close
+GET /api/me/problem-reports/{number:\d+}/picture
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions

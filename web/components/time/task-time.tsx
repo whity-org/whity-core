@@ -14,12 +14,13 @@ import { TimeEntryDialog } from '@/components/time/time-entry-dialog';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { TIME_LOG, dayKey, timeApi, timeErrorText, type TimeCode } from '@/lib/time/api';
+import { TIME_LOG, dayKey, timeApi, type TimeCode } from '@/lib/time/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useTranslation } from '@whity/features/i18n';
+import { useTimeErrorText } from './use-time-refusal';
 
 export interface TimedTask {
   id: string;
@@ -34,6 +35,7 @@ export function TaskTime({ task }: { task: TimedTask }) {
 
 function TaskTimeActions({ task }: { task: TimedTask }) {
   const t = useTranslation('admin');
+  const timeErrorText = useTimeErrorText();
   const localName = useLocalName();
   const toast = useToast();
   const codes = useFetch(() => timeApi.codes(), []);

@@ -21,18 +21,20 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
-import { TIME_LOG, dayKey, hoursMinutes, timeApi, timeErrorText, weekOf, type TimeEntry } from '@/lib/time/api';
+import { TIME_LOG, dayKey, hoursMinutes, timeApi, weekOf, type TimeEntry } from '@/lib/time/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useTimeErrorText } from '@/components/time/use-time-refusal';
 
 const WEEK_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 export default function MyTimePage() {
   const t = useTranslation('admin');
+  const timeErrorText = useTimeErrorText();
   const localName = useLocalName();
   const dates = useDateDisplay();
   const { has, loading: accessLoading } = useCapabilities();

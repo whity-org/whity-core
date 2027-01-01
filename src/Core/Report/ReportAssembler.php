@@ -148,22 +148,24 @@ final class ReportAssembler
      */
     private function summary(int $shown, int $total, string $language): string
     {
-        $template = $shown < $total
+        $numbers = [
+            'shown' => $this->number((float) $shown, $language),
+            'total' => $this->number((float) $total, $language),
+        ];
+
+        return $shown < $total
             ? $this->labels->label(
                 self::DOMAIN,
                 'report.summaryTruncated',
-                'Showing {shown} of {total} matching records. This report was limited; it is not the full set.'
+                'Showing {shown} of {total} matching records. This report was limited; it is not the full set.',
+                $numbers,
             )
             : $this->labels->label(
                 self::DOMAIN,
                 'report.summary',
-                'Showing all {total} matching records.'
+                'Showing all {total} matching records.',
+                $numbers,
             );
-
-        return strtr($template, [
-            '{shown}' => $this->number((float) $shown, $language),
-            '{total}' => $this->number((float) $total, $language),
-        ]);
     }
 
     /**

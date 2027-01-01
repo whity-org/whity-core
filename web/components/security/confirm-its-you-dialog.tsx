@@ -151,6 +151,29 @@ export function isMoreAccessRefusal(body: unknown): boolean {
 }
 
 /**
+ * Why the check itself could not start or go on, in the reader's language, or
+ * null when the server refused for another reason (#3480).
+ */
+export function useIdentityCheckProblem(): (body: unknown) => string | null {
+  const t = useTranslation('admin');
+  return (body) => {
+    switch ((body as { details?: { reason?: unknown } | null } | null | undefined)?.details?.reason) {
+      case 'identity_check_not_sent':
+        return t(
+          'twoStep.identity.notSent',
+          'No code was sent: too many were sent already, or your account has no email address. Wait a few minutes and try again.',
+        );
+      case 'identity_check_throttled':
+        return t('twoStep.identity.throttled', 'Too many tries. Wait a few minutes and try again.');
+      case 'identity_check_off':
+        return t('twoStep.identity.off', 'Confirming it’s you doesn’t work on this site at the moment, so nothing changed. Ask whoever runs it.');
+      default:
+        return null;
+    }
+  };
+}
+
+/**
  * Start the check at one of the gated `identity-check` routes. Returns the
  * check, or the server's words for why it could not start.
  */

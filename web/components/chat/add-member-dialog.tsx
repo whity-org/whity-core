@@ -17,7 +17,8 @@ import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageDirection, useTranslation } from '@whity/features/i18n';
 import { cn } from '@/lib/utils';
 import type { ChatDetail, ChatDirectory, ChatMode, ChatReads } from '@/lib/chat-wire';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 export function AddMemberDialog({
   open,
@@ -39,6 +40,7 @@ export function AddMemberDialog({
   onAdded: (detail: ChatDetail) => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const dir = useLanguageDirection();
   const [directory, setDirectory] = useState<ChatDirectory | null>(null);
   const [q, setQ] = useState('');
@@ -59,7 +61,7 @@ export function AddMemberDialog({
     return () => {
       live = false;
     };
-  }, [open, q, api]);
+  }, [open, q, api, chatErrorText]);
 
   const inChat = useMemo(() => {
     const people = new Set<number>();

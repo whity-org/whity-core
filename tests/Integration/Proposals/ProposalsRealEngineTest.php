@@ -227,6 +227,19 @@ final class ProposalsRealEngineTest extends TestCase
         self::assertSame(0, $cafe['totals']['credit_minor']);
     }
 
+    /** #3481: the whole Arabic line, for each form Arabic has for a count. */
+    public function testAnArabicQuoteCountsItsHoursRight(): void
+    {
+        foreach ([60 => 'ساعة واحدة', 120 => 'ساعتان', 300 => '5 ساعات', 660 => '11 ساعة', 6000 => '100 ساعة', 90 => '1.5 ساعة'] as $minutes => $words) {
+            $id = $this->draft(['order']);
+            $this->proposals->update(1, $id, ['language' => 'ar']);
+            $this->pdo->exec("UPDATE prop_proposal_items SET minutes = {$minutes} WHERE proposal_id = {$id}");
+            $sent = $this->proposals->send(1, $id, self::AMRO)['proposal'];
+            $line = $this->quotes->get(1, $sent['contracts'][0]['quote_id'])['lines'][0]['description'];
+            self::assertStringEndsWith(" ({$words})", $line);
+        }
+    }
+
     public function testSendingMakesAQuotePerPhaseWhichAreAcceptedOneAtATime(): void
     {
         $id = $this->draft(['order', 'android', 'driver']);

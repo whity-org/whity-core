@@ -11,6 +11,7 @@ use Whity\Core\Db\DbBool;
 use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceValues;
@@ -50,7 +51,7 @@ final class ContactWriter implements SourceWriter
         $name = ($cells['name'] ?? '') !== '' ? $cells['name'] : trim($first . ' ' . $last);
         $name = $name !== '' ? $name : ($cells['email'] ?? '');
         if ($name === '') {
-            return ['action' => 'skip', 'name' => '', 'reason' => 'No name'];
+            return ImportWhy::skip('no_name') + ['name' => ''];
         }
 
         $kind = $file->defaults['contact_kind'] ?? null;
@@ -79,7 +80,7 @@ final class ContactWriter implements SourceWriter
         if (($cells['email'] ?? '') !== '') {
             $email = mb_strtolower($cells['email']);
             if (!Field::isEmail($email)) {
-                return ['action' => 'skip', 'name' => $name, 'reason' => 'The email address doesn’t look right'];
+                return ImportWhy::skip('email_wrong') + ['name' => $name];
             }
             $fields['email'] = $email;
         }
@@ -90,14 +91,14 @@ final class ContactWriter implements SourceWriter
             }
             $tidy = PhoneNumber::tidy($cells[$key], $country);
             if ($tidy === null) {
-                return ['action' => 'skip', 'name' => $name, 'reason' => 'The ' . $word . ' number doesn’t look right'];
+                return ImportWhy::skip('number_wrong', ['field' => $key], $word) + ['name' => $name];
             }
             $fields[$key] = $tidy['value'];
         }
         foreach ($fields as $key => $value) {
             $max = ContactRepository::TEXT_FIELDS[$key];
             if (mb_strlen($value) > $max) {
-                return ['action' => 'skip', 'name' => $name, 'reason' => ucfirst(str_replace('_', ' ', $key)) . ' is longer than ' . $max . ' characters'];
+                return ImportWhy::skip('too_long', ['field' => $key, 'max' => $max], ucfirst(str_replace('_', ' ', $key))) + ['name' => $name];
             }
         }
 

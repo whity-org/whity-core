@@ -15,6 +15,7 @@ jest.mock('@/lib/api/client', () => ({ apiFetch: (...a: unknown[]) => mockApiFet
 const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation:
     () =>
     (_k: string, f: string, v?: Record<string, string>) =>

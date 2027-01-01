@@ -23,7 +23,6 @@ import {
   parsePercent,
   percentText,
   proposalsApi,
-  proposalsErrorText,
   shownVersion,
   westernDigits,
   type Bilingual,
@@ -37,6 +36,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { MoneyInput } from '@whity/ui/money/money-input';
 import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 /** The frame the catalog's dialogs share: title, fields, the problem, Cancel and Save. */
 export function FormDialog({
@@ -63,6 +63,7 @@ export function FormDialog({
   onSave: () => Promise<string | null>;
 }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (work: () => Promise<string | null>) => {

@@ -261,13 +261,13 @@ final class OpeningHours
                     'note' => $note === null || $note === '' || $note === [] ? [] : LocalizedText::normalize($note, 'note', 'en', LocalizedText::BILINGUAL, 100),
                 ];
             } catch (LocalizedTextRejected $e) {
-                throw CatalogueRejectedException::field('dates', $e->getMessage());
+                throw CatalogueRejectedException::field('dates', $e->getMessage(), code: $e->details['code'] ?? null, values: isset($e->details['max']) ? ['max' => $e->details['max']] : []);
             }
         }
         try {
             return new Schedule($weekly, $dates);
         } catch (\InvalidArgumentException $e) {
-            throw CatalogueRejectedException::field($weekly !== [] && $dates === [] ? 'weekly' : 'hours', $e->getMessage());
+            throw CatalogueRejectedException::field($weekly !== [] && $dates === [] ? 'weekly' : 'hours', $e->getMessage(), code: 'hours_wrong');
         }
     }
 
@@ -275,7 +275,7 @@ final class OpeningHours
     private static function listOf(mixed $value, string $field, int $max): array
     {
         if (!is_array($value) || !array_is_list($value) || count($value) > $max || array_filter($value, is_array(...)) !== $value) {
-            throw CatalogueRejectedException::field($field, $field . ' is a list of at most ' . $max);
+            throw CatalogueRejectedException::field($field, $field . ' is a list of at most ' . $max, code: 'hours_many', values: ['max' => $max]);
         }
 
         return $value;
@@ -288,7 +288,7 @@ final class OpeningHours
     private static function time(array $row, string $field): array
     {
         if (!is_string($row['opens'] ?? null) || !is_string($row['closes'] ?? null)) {
-            throw CatalogueRejectedException::field($field, 'opens and closes are times such as 08:30');
+            throw CatalogueRejectedException::field($field, 'opens and closes are times such as 08:30', code: 'hours_wrong');
         }
 
         return ['opens' => $row['opens'], 'closes' => $row['closes']];

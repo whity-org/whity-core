@@ -620,6 +620,24 @@ final class RateLimits
         return RateLimitRule::keyed('chat.link_preview', 300, self::HOUR);
     }
 
+    /** Problem reports from public pages, per address (WHIT-2180). */
+    public static function publicProblemReportsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('problem_report.address', 10, self::HOUR);
+    }
+
+    /** Problem reports from one workspace's public pages, a day, from every address (WHIT-2180). */
+    public static function publicProblemReportsPerWorkspaceDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('problem_report.workspace_day', 200, self::DAY);
+    }
+
+    /** Problem reports, and messages in them, from one signed-in person (WHIT-2180). */
+    public static function problemReportsPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('problem_report.person', 30, self::HOUR);
+    }
+
     /** Empty answers for one phone or computer that found no place to wait; past it, it is told to pause (WHIT-2079). */
     public static function remoteWithoutAPlace(): RateLimitRule
     {

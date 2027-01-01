@@ -15,6 +15,7 @@ import {
 } from "../dropdown-menu"
 import { Icon, type IconName } from "../icon"
 import { IconButton } from "../icon-button"
+import { TextLimitNote, type TextLimitWords } from "../text-limit"
 import { cn } from "../utils"
 import { BlockList } from "./block-list"
 import { AgentPanel, type AgentAskStart } from "./agent-panel"
@@ -26,7 +27,7 @@ import { fromEditorContent, toEditorContent } from "./convert"
 import { DocumentBehaviour } from "./behaviour"
 import { documentExtensions } from "./extensions"
 import { BlockGutter } from "./gutter"
-import { EDITOR_LABELS, fill, type EditorLabels } from "./labels"
+import { EDITOR_LABELS, fill, type EditorLabelKey, type EditorLabels } from "./labels"
 import { LinkCard, LinkPopover } from "./link-tools"
 import { SlashCommand, type SlashState } from "./slash"
 import { EditorToolbar, insertField, type EditorView, type PageZoom } from "./toolbar"
@@ -69,7 +70,7 @@ const KIND_ICON: Record<DocumentKind, IconName> = {
   wiki: "world",
   label: "print",
 }
-const KIND_LABEL: Record<DocumentKind, keyof EditorLabels> = {
+const KIND_LABEL: Record<DocumentKind, EditorLabelKey> = {
   template: "kindTemplate",
   letter: "kindLetter",
   report: "kindReport",
@@ -89,6 +90,8 @@ export interface DocEditorProps {
   back?: { label: string; onClick: () => void }
   path?: string
   save?: SaveState
+  /** Why the title isn't saved while everything else is: shown at the title, which keeps what was typed. */
+  titleProblem?: TextLimitWords | null
   /** The command palette, for ⌘K with nothing selected (E.36, 2.1c). */
   onCommandPalette?: () => void
   /** The address "Copy link to block" copies. */
@@ -219,6 +222,7 @@ function DocEditor({
   back,
   path,
   save,
+  titleProblem = null,
   onCommandPalette,
   blockUrl = (id) => `${typeof window === "undefined" ? "" : window.location.href.split("#")[0]}#block-${id}`,
   labels: labelProp,
@@ -796,8 +800,15 @@ function DocEditor({
   }, [view])
   const zoomFactor = zoom === "fit" ? fitZoom(canvasWidth) : zoom / 100
 
+  const titleField = React.useRef<HTMLInputElement>(null)
+  const titleNoteId = React.useId()
   const openPublish = React.useCallback(async () => {
     if (!publish || !editor) return
+    // It would publish the last title that was saved, not the one on the screen.
+    if (titleProblem) {
+      titleField.current?.focus()
+      return
+    }
     setCheckOpen(true)
     setChecking(true)
     try {
@@ -807,7 +818,7 @@ function DocEditor({
     } finally {
       setChecking(false)
     }
-  }, [publish, editor])
+  }, [publish, editor, titleProblem])
 
   const fieldLabel = React.useCallback(
     (path: string) => allFields?.flatMap((g) => g.items).find((f) => f.path === path)?.label ?? path,
@@ -867,7 +878,7 @@ function DocEditor({
     !save
       ? null
       : save.state === "saved"
-        ? fill(labels.saved, { time: save.at })
+        ? fill(titleProblem ? labels.savedNotTitle : publish ? labels.draftSaved : labels.saved, { time: save.at })
         : save.state === "saving"
           ? labels.saving
           : save.state === "offline"
@@ -876,9 +887,9 @@ function DocEditor({
 
   const saveStatus = saveText ? (
     <span role="status" className="inline-flex items-center gap-1">
-      {save?.state === "saved" && <Icon name="check" size={12} />}
-      {save?.state === "error" && <Icon name="alert" size={12} className="text-error-text" />}
-      {publish && save?.state === "saved" ? fill(labels.draftSaved, { time: save.at }) : saveText}
+      {save?.state === "saved" && !titleProblem && <Icon name="check" size={12} />}
+      {(save?.state === "error" || (save?.state === "saved" && titleProblem)) && <Icon name="alert" size={12} className="text-error-text" />}
+      {saveText}
       {publish && (
         <span>
           {" · "}
@@ -924,12 +935,15 @@ function DocEditor({
           <div className="flex min-h-12 min-w-0 items-center gap-1 ps-1 pe-3 pt-1">
             {back && <IconButton icon="chevron-left" label={back.label} size="lg" tooltip={false} onClick={back.onClick} className="shrink-0" />}
             <input
+              ref={titleField}
               aria-label={labels.documentTitle}
+              aria-invalid={titleProblem ? true : undefined}
+              aria-describedby={titleProblem ? titleNoteId : undefined}
               value={doc.title}
               placeholder={labels.untitled}
               readOnly={!editable || suggesting}
               onChange={(e) => onChange({ ...latest.current, title: e.target.value })}
-              className="h-11 min-w-0 flex-1 rounded-control border border-transparent bg-transparent px-2 text-base font-semibold text-foreground outline-none focus-visible:border-input"
+              className="h-11 min-w-0 flex-1 rounded-control border border-transparent bg-transparent px-2 text-base font-semibold text-foreground outline-none focus-visible:border-input aria-invalid:border-destructive"
             />
             {publish ? (
               <Button size="lg" disabled={!canEdit} onClick={() => void openPublish()} className="shrink-0">
@@ -939,6 +953,7 @@ function DocEditor({
               <IconButton icon="more" label={labels.moreTools} size="lg" tooltip={false} onClick={() => setMoreOpen(true)} />
             )}
           </div>
+          {titleProblem && <TextLimitNote id={titleNoteId} words={titleProblem} className="m-0 px-3 pt-1 pb-2 text-sm text-error-text" />}
           <div className="flex min-h-11 items-center justify-between gap-2 ps-3 pe-3 pb-2 text-xs text-muted-foreground">
             <button
               type="button"
@@ -957,21 +972,25 @@ function DocEditor({
           </div>
         </header>
       ) : (
-        <header className="flex h-14 min-w-0 items-center gap-3 border-b border-border bg-card ps-2 pe-4 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2">
+        <header className={cn("flex h-14 min-w-0 items-center gap-3 border-b border-border bg-card ps-2 pe-4 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2", titleProblem && "h-auto py-2")}>
           {back && <IconButton icon="chevron-left" label={back.label} tooltip="bottom" onClick={back.onClick} />}
           <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-primary-tint text-primary-tint-foreground">
             <Icon name={KIND_ICON[doc.kind]} />
           </span>
           <div className="grid min-w-0 flex-1 gap-px">
             <input
+              ref={titleField}
               aria-label={labels.documentTitle}
+              aria-invalid={titleProblem ? true : undefined}
+              aria-describedby={titleProblem ? titleNoteId : undefined}
               value={doc.title}
               placeholder={labels.untitled}
               readOnly={!editable || suggesting}
               onChange={(e) => onChange({ ...latest.current, title: e.target.value })}
               size={Math.max(12, Math.min(48, doc.title.length + 2))}
-              className="-ms-[7px] w-fit max-w-full rounded-[6px] border border-transparent bg-transparent px-1.5 py-px text-[0.9375rem] leading-[1.3] font-semibold text-foreground outline-none hover:border-border focus-visible:border-input"
+              className="-ms-[7px] w-fit max-w-full rounded-[6px] border border-transparent bg-transparent px-1.5 py-px text-[0.9375rem] leading-[1.3] font-semibold text-foreground outline-none hover:border-border focus-visible:border-input aria-invalid:border-destructive"
             />
+            {titleProblem && <TextLimitNote id={titleNoteId} words={titleProblem} className="m-0 text-[0.8125rem] text-error-text" />}
             <div className="flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
               {path && (
                 <>
@@ -981,9 +1000,9 @@ function DocEditor({
               )}
               {saveText && (
                 <span role="status" className="inline-flex items-center gap-1">
-                  {save?.state === "saved" && <Icon name="check" size={12} />}
-                  {save?.state === "error" && <Icon name="alert" size={12} className="text-error-text" />}
-                  {publish && save?.state === "saved" ? fill(labels.draftSaved, { time: save.at }) : saveText}
+                  {save?.state === "saved" && !titleProblem && <Icon name="check" size={12} />}
+                  {(save?.state === "error" || (save?.state === "saved" && titleProblem)) && <Icon name="alert" size={12} className="text-error-text" />}
+                  {saveText}
                   {publish && (
                     <span>
                       {" · "}

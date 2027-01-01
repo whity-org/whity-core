@@ -89,7 +89,7 @@ final class FeedKeysApiHandler
         }
         [$tenantId, , $can] = $ctx;
         if (!$can(CorePermissions::SETTINGS_WRITE)) {
-            return Response::error('Only an owner or an admin can turn the data feed on or off.', 403);
+            return Response::error('Only an owner or an admin can turn the data feed on or off.', 403, ['code' => 'feed_owner_only']);
         }
         $body = JsonBody::parsed($request);
         if (!is_bool($body['enabled'] ?? null)) {
@@ -125,25 +125,25 @@ final class FeedKeysApiHandler
 
         $name = trim(is_string($body['name'] ?? null) ? $body['name'] : '');
         if ($name === '' || mb_strlen($name) > self::NAME_MAX) {
-            return Response::error('Give the key a name of up to 120 characters, such as "Finance Power BI".', 422, ['field' => 'name']);
+            return Response::error('Give the key a name of up to 120 characters, such as "Finance Power BI".', 422, ['field' => 'name', 'code' => 'key_name']);
         }
         $expiry = is_string($body['expiry'] ?? null) ? $body['expiry'] : FeedKeys::EXPIRY_1_YEAR;
         if (!in_array($expiry, FeedKeys::EXPIRIES, true)) {
             return Response::error('expiry is 90d, 1y or never', 422, ['field' => 'expiry']);
         }
         if ($expiry === FeedKeys::EXPIRY_NEVER && !$can(CorePermissions::SETTINGS_WRITE)) {
-            return Response::error('Only an owner or an admin can make a key that never expires. Choose 90 days or a year.', 422, ['field' => 'expiry']);
+            return Response::error('Only an owner or an admin can make a key that never expires. Choose 90 days or a year.', 422, ['field' => 'expiry', 'code' => 'key_forever']);
         }
         $datasets = null;
         if (array_key_exists('datasets', $body) && $body['datasets'] !== null && $body['datasets'] !== '*') {
             if (!is_array($body['datasets']) || $body['datasets'] === []) {
-                return Response::error('datasets is "*" or a list of dataset names', 422, ['field' => 'datasets']);
+                return Response::error('datasets is "*" or a list of dataset names', 422, ['field' => 'datasets', 'code' => 'datasets_wrong']);
             }
             $datasets = [];
             foreach ($body['datasets'] as $name0) {
                 $dataset = is_string($name0) ? $this->datasets->get($name0) : null;
                 if ($dataset === null || !$can($dataset->requiredPermission())) {
-                    return Response::error('Choose datasets you can read.', 422, ['field' => 'datasets']);
+                    return Response::error('Choose datasets you can read.', 422, ['field' => 'datasets', 'code' => 'datasets_wrong']);
                 }
                 $datasets[] = $dataset->entitySet();
             }
@@ -154,7 +154,7 @@ final class FeedKeysApiHandler
         $existing = $this->keys->list($tenantId, $profileId, ($this->todayFor)($tenantId));
         $activeCount = count(array_filter($existing, static fn (array $k): bool => ($k['revoked_at'] ?? null) === null));
         if ($activeCount >= 25) {
-            return Response::error('You have reached the maximum of 25 active feed keys. Revoke an unused key before creating another.', 409);
+            return Response::error('You have reached the maximum of 25 active feed keys. Revoke an unused key before creating another.', 409, ['code' => 'keys_many', 'max' => 25]);
         }
 
         $made = $this->keys->create($tenantId, $profileId, $name, $datasets, $expiry);
@@ -184,7 +184,7 @@ final class FeedKeysApiHandler
         [$tenantId, $profileId] = $ctx;
         $key = $this->visible($tenantId, $profileId, (int) ($params['id'] ?? 0));
         if ($key === null) {
-            return Response::error('Key not found', 404);
+            return Response::error('Key not found', 404, ['code' => 'key_gone']);
         }
         $today = ($this->todayFor)($tenantId);
         $from = (new \DateTimeImmutable($today))->modify('-29 days')->format('Y-m-d');
@@ -232,12 +232,12 @@ final class FeedKeysApiHandler
         [$tenantId, $profileId] = $ctx;
         $key = $this->visible($tenantId, $profileId, (int) ($params['id'] ?? 0));
         if ($key === null) {
-            return Response::error('Key not found', 404);
+            return Response::error('Key not found', 404, ['code' => 'key_gone']);
         }
         $body = JsonBody::parsed($request);
         $name = trim(is_string($body['name'] ?? null) ? $body['name'] : '');
         if ($name === '' || mb_strlen($name) > self::NAME_MAX) {
-            return Response::error('Give the key a name of up to 120 characters.', 422, ['field' => 'name']);
+            return Response::error('Give the key a name of up to 120 characters.', 422, ['field' => 'name', 'code' => 'key_name']);
         }
         $this->keys->rename($tenantId, (int) $key['id'], $name);
 
@@ -254,7 +254,7 @@ final class FeedKeysApiHandler
         [$tenantId, $profileId] = $ctx;
         $key = $this->visible($tenantId, $profileId, (int) ($params['id'] ?? 0));
         if ($key === null) {
-            return Response::error('Key not found', 404);
+            return Response::error('Key not found', 404, ['code' => 'key_gone']);
         }
         if ($this->keys->revoke($tenantId, (int) $key['id'], $profileId)) {
             $this->audit?->record('feed.key.revoked', [

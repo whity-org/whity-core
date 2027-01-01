@@ -25,7 +25,7 @@ final class DatedJobsRealEngineTest extends TestCase
 
     private const DAILY = 14;
 
-    /** Every hour, at minute 0; the goals' at minute 5, the unsent files at minute 10. */
+    /** Every hour, at minute 0; the goals' at minute 5, the unsent files at minute 10, problem reports at minute 20. */
     private const HOURLY = [
         \Whity\Core\Billing\Cash\CashRemindersJob::NAME,
         \Whity\Core\Loyalty\LoyaltyExpiryJob::NAME,
@@ -39,6 +39,7 @@ final class DatedJobsRealEngineTest extends TestCase
         \Whity\Core\Goals\KpiCountJob::NAME,
         \Whity\Core\Goals\GoalsDailyJob::NAME,
         \Whity\Core\Form\FormUploadsSweepJob::NAME,
+        \Whity\Core\ProblemReports\ProblemReportsCleanupJob::NAME,
         \Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME,
         \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME,
         \Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME,

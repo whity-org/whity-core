@@ -497,12 +497,22 @@ function PayInvoiceDialog({
   const start = async (provider: string) => {
     setBusy(true);
     try {
-      const { data: body, response: res } = await api.POST('/api/v1/billing/invoices/{id}/pay', {
+      const { data: body, error: refused, response: res } = await api.POST('/api/v1/billing/invoices/{id}/pay', {
         params: { path: { id: invoice.id } },
         body: { provider } as never,
       });
       if (!res.ok) {
-        addToast(t('billing.pay.error.start', 'The payment could not be started'), 'error');
+        const code = (refused as { details?: { code?: unknown } } | undefined)?.details?.code;
+        addToast(
+          code === 'invoice_paid'
+            ? t('billing.pay.error.paid', 'This invoice is already paid, so nothing was taken.')
+            : code === 'invoice_not_open'
+              ? t('billing.pay.error.notOpen', 'This invoice can’t be paid now. Load the page again to see how it stands.')
+              : code === 'method_unavailable'
+                ? t('billing.pay.error.method', 'This way of paying can’t be used for this invoice. Choose another one.')
+                : t('billing.pay.error.start', 'The payment could not be started'),
+          'error'
+        );
         return;
       }
 

@@ -36,7 +36,7 @@ abstract class DatedReportSource implements QueryableReportSource
             }
             $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
             if ($parsed === false || $parsed->format('Y-m-d') !== $value) {
-                throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field);
+                throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field, 'date_wrong');
             }
 
             return $value;
@@ -44,7 +44,7 @@ abstract class DatedReportSource implements QueryableReportSource
         $from = $date('from', '0001-01-01');
         $to = $date('to', '9999-12-31');
         if ($from > $to) {
-            throw new InvalidReportQueryException('from is on or before to', 'from');
+            throw new InvalidReportQueryException('from is on or before to', 'from', 'dates_order');
         }
 
         return new static($this->db, $this->labels, $from, $to);

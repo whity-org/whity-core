@@ -20,7 +20,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { GOALS_READ, kpiText, kpisApi, refusalText, type KpiHistoryValue, type KpiRecord } from '@/lib/goals/api';
+import { GOALS_READ, kpiText, kpisApi, type KpiHistoryValue, type KpiRecord } from '@/lib/goals/api';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -29,12 +29,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useGoalErrorText } from '@/components/goals/use-goal-refusal';
 
 type Open = 'edit' | 'targets' | 'enter' | 'show' | null;
 
 export default function KpiPage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
   const t = useTranslation('admin');
+  const whyRefused = useGoalErrorText();
   const localName = useLocalName();
   const dates = useDateDisplay();
   const cadence = useCadenceLabel();
@@ -75,7 +77,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
       await refresh();
       addToast(...message(after));
     } catch (e) {
-      addToast(refusalText(e) ?? t('goals.error.save', 'It could not be saved. Check your connection and try again.'), 'error', 6000);
+      addToast(whyRefused(e), 'error', 6000);
     } finally {
       setBusy(false);
     }

@@ -19,10 +19,11 @@ import { ScopeGrant, type ScopeGrantMode } from '@whity/ui/scope-grant';
 import { Button } from '@whity/ui/button';
 import { EmptyState } from '@whity/ui/empty-state';
 import { Icon } from '@whity/ui/icon';
-import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { apiFetch } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
+import { refusedText } from '@/lib/refused-text';
 import { useToast } from '@/lib/toast-context';
 import {
   grantGroups,
@@ -42,8 +43,8 @@ const NOT_YOURS = 'agent-grant:not-yours';
 
 export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: GrantSubject; backHref: string; backLabel?: string }) {
   const t = useTranslation('admin');
-  const language = useFormattingLocale();
-  const arabic = language === 'ar';
+  const language = useLanguageCode();
+  const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const path = grantPath(subject);
   const [saved, setSaved] = useState<AgentGrant | null>(null);
@@ -80,11 +81,11 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
     approved: '',
     declined: '',
     minute: t('agentGrant.undo.minute', '1 minute'),
-    minutes: t('agentGrant.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('agentGrant.undo.minutes', '{n} minutes', { n }),
     hour: t('agentGrant.undo.hour', '1 hour'),
-    hours: t('agentGrant.undo.hours', '{n} hours'),
+    hours: (n) => t('agentGrant.undo.hours', '{n} hours', { n }),
     day: t('agentGrant.undo.day', '1 day'),
-    days: t('agentGrant.undo.days', '{n} days'),
+    days: (n) => t('agentGrant.undo.days', '{n} days', { n }),
   };
 
   const hint = (row: GrantRow): string | undefined => {
@@ -115,7 +116,7 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
       });
       const body = (await response.json().catch(() => null)) as { data?: GrantResponse; error?: string } | null;
       if (!response.ok || !body?.data) {
-        addToast(body?.error ?? t('agentGrant.error.save', 'That change could not be saved. Try again.'), 'error', 6000);
+        addToast(refusedText(body, language, reasonWords, t('agentGrant.error.save', 'That change could not be saved. Try again.')), 'error', 6000);
         return;
       }
       setSaved(readGrant(body.data, arabic));

@@ -20,7 +20,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { PROPOSALS_READ, hoursText, proposalsErrorText } from '@/lib/proposals/api';
+import { PROPOSALS_READ, hoursText } from '@/lib/proposals/api';
 import { PROPOSALS_RATES, proposalDocumentsApi, type ProposalCalibratedOption } from '@/lib/proposals/documents';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -29,6 +29,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@whity/ui/c
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 export default function CalibrationPage() {
   const t = useTranslation('admin');
@@ -82,6 +83,7 @@ export default function CalibrationPage() {
 
 function CalibratedOption({ option, canDecide, onDecided }: { option: ProposalCalibratedOption; canDecide: boolean; onDecided: () => Promise<unknown> }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const dates = useDateDisplay();
   const toast = useToast();

@@ -409,6 +409,36 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         self::assertSame(1, $this->data($this->show(self::WRITER, $id))['draft_version'], 'a refused save changes nothing');
     }
 
+    /** The editor counts a title the same way before it sends one (WHIT-2315). */
+    public function testATitleIsCountedInCharacters(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note', 'title' => 'Before']));
+        $version = 1;
+        foreach (['a', 'ش', '🎉'] as $one) {
+            $refused = $this->save(self::WRITER, $id, '"' . $version . '"', ['title' => str_repeat($one, 256)]);
+            self::assertSame(422, $refused->getStatusCode(), $one);
+            $details = json_decode($refused->getBody(), true)['details'];
+            self::assertSame('text_long', $details['code']);
+            self::assertSame(255, $details['max']);
+            self::assertSame(200, $this->save(self::WRITER, $id, '"' . $version++ . '"', ['title' => str_repeat($one, 255)])->getStatusCode(), $one);
+        }
+    }
+
+    public function testASaveWithoutATitleKeepsTheOneItHas(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note', 'title' => 'Before']));
+        $blocks = [['id' => 'b1', 'type' => 'paragraph', 'content' => []]];
+        self::assertSame(200, $this->save(self::WRITER, $id, '"1"', ['blocks' => $blocks])->getStatusCode());
+        self::assertSame('Before', $this->data($this->show(self::WRITER, $id))['title']);
+
+        $many = array_map(static fn (int $n): array => ['id' => "b{$n}", 'type' => 'divider'], range(1, 5001));
+        $refused = $this->save(self::WRITER, $id, '"2"', ['blocks' => $many]);
+        self::assertSame(422, $refused->getStatusCode());
+        $details = json_decode($refused->getBody(), true)['details'];
+        self::assertSame('blocks_many', $details['code']);
+        self::assertSame(5000, $details['max']);
+    }
+
     public function testOtherFieldsAreValidated(): void
     {
         self::assertSame(422, $this->create(self::WRITER, ['kind' => 'poem'])->getStatusCode());

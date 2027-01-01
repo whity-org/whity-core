@@ -196,7 +196,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $meeting], 201);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] create failed: ' . $e->getMessage());
 
@@ -248,7 +248,7 @@ final class MeetingsApiHandler
                 'notified' => $result['notified'],
             ]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] schedule failed: ' . $e->getMessage());
 
@@ -281,7 +281,7 @@ final class MeetingsApiHandler
                 'already_invited' => $result['already_invited'],
             ]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] invite failed: ' . $e->getMessage());
 
@@ -334,7 +334,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $result['invitation']]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] respond failed: ' . $e->getMessage());
 
@@ -364,7 +364,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $meeting]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] hold failed: ' . $e->getMessage());
 
@@ -389,7 +389,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $meeting]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] cancel failed: ' . $e->getMessage());
 
@@ -527,7 +527,7 @@ final class MeetingsApiHandler
                 'counted' => self::counted($tenantId, $meetingId, $result['attendance']),
             ]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] recordAttendance failed: ' . $e->getMessage());
 
@@ -655,7 +655,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $this->agenda->find($tenantId, $itemId)], 201);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] addAgendaItem failed: ' . $e->getMessage());
 
@@ -706,7 +706,7 @@ final class MeetingsApiHandler
 
             return Response::json(['data' => $this->agenda->listForMeeting($tenantId, $meetingId)]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] reorderAgenda failed: ' . $e->getMessage());
 
@@ -738,7 +738,7 @@ final class MeetingsApiHandler
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
             // 409: the request is well-formed and the refusal is about the state
             // of the resource (a decision was taken against this item).
-            return Response::error($e->clientMessage, 409);
+            return Response::error($e->clientMessage, 409, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] removeAgendaItem failed: ' . $e->getMessage());
 
@@ -838,10 +838,10 @@ final class MeetingsApiHandler
                 'routing' => $result['routing'],
             ], 201);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (RoutingRejectedException $e) {
             // The engine's own words. See the method docblock.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[MeetingsApiHandler] recordDecision failed: ' . $e->getMessage());
 

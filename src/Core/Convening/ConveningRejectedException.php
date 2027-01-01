@@ -24,13 +24,15 @@ use RuntimeException;
  */
 final class ConveningRejectedException extends RuntimeException
 {
-    private function __construct(public readonly string $clientMessage)
+    /** @param array<string, string|int> $details what a screen words it by: `code`, and the values it needs (#3480) */
+    private function __construct(public readonly string $clientMessage, public readonly array $details = [])
     {
         parent::__construct($clientMessage);
     }
 
-    public static function because(string $clientMessage): self
+    /** @param array<string, string|int> $details {@see $details} */
+    public static function because(string $clientMessage, array $details = []): self
     {
-        return new self($clientMessage);
+        return new self($clientMessage, $details);
     }
 }

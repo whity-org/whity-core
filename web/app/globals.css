@@ -259,6 +259,7 @@
   --radius-dialog: var(--shape-radius-dialog);
   --radius-full: 999px;
   --spacing-inset-control: var(--shape-inset-control);
+  --radius: var(--shape-radius-sm);
   --radius-control-inner: var(--shape-radius-control-inner);
   --radius-control-pressed: var(--shape-radius-control-pressed);
   --radius-control-selected: var(--shape-radius-control-selected);
@@ -681,6 +682,48 @@ body:has([data-whity-focus]) [data-shell-content] {
   }
   [data-shell-root]:has(> nav[hidden]) > [data-phone-search="open"] {
     bottom: max(env(safe-area-inset-bottom), var(--phone-keyboard, 0px));
+  }
+}
+
+/* Chat on a phone (WHIT-2295, UC.13): the list takes the room between the bars,
+   whatever stands above it, and an open conversation takes the whole screen. A
+   screen slides in from the end of the line and back out, one time; the bars it
+   covers can't be reached until it has gone. Reduced motion makes --dur-slow 0. */
+@media (width < 40rem) {
+  main:has([data-chat-phone]) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  main:has([data-chat-phone]) > [data-shell-content] {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    max-width: none;
+  }
+  [data-shell-root]:has([data-chat-screen="still"]) :is([data-shell-chrome] > *, [data-slot="phone-tab-bar"]) {
+    visibility: hidden;
+  }
+  :is([data-chat-screen], [data-chat-pane]) {
+    --chat-aside: 100%;
+  }
+  :is([data-chat-screen], [data-chat-pane]):dir(rtl) {
+    --chat-aside: -100%;
+  }
+  :is([data-chat-screen="in"], [data-chat-pane="in"]) {
+    animation: chat-screen var(--dur-slow) var(--ease-out-whity) both;
+  }
+  :is([data-chat-screen="out"], [data-chat-pane="out"]) {
+    animation: chat-screen var(--dur-slow) var(--ease-out-whity) reverse both;
+  }
+  :root[data-motion="off"] :is([data-chat-screen], [data-chat-pane]) {
+    animation-duration: 0s;
+  }
+}
+@keyframes chat-screen {
+  from {
+    transform: translateX(var(--chat-aside));
   }
 }
 

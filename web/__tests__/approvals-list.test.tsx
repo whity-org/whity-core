@@ -142,9 +142,28 @@ it('helpers: amount in normal units, and how long it waited', () => {
   expect(proposalAmount({ arguments: { amount: '312.5', currency: 'usd' } } as unknown as AgentProposal)).toBe('$312.50');
   expect(proposalMoney({ arguments: { amount: 312.5, currency: 'USD' } } as unknown as AgentProposal)).toEqual({ currency: 'USD', minor: 31250 });
   expect(proposalMoney({ arguments: { amount: 1.005, currency: 'USD' } } as unknown as AgentProposal)).toBeNull();
-  const words = { minutes: '{n} min', hours: '{n} h', days: '{n} d' };
+  const words = { minutes: (n: number) => `${n} min`, hours: (n: number) => `${n} h`, days: (n: number) => `${n} d` };
   const now = Date.parse('2026-11-12T10:00:00Z');
   expect(waitedWords('2026-11-12T09:40:00Z', now, words)).toBe('20 min');
   expect(waitedWords('2026-11-12T05:00:00Z', now, words)).toBe('5 h');
   expect(waitedWords('2026-11-10T09:00:00Z', now, words)).toBe('2 d');
+});
+
+it('says which workspace a request is for, in the list and on its card (WHIT-2304)', async () => {
+  const list = [proposal(1, 1, { workspace: { id: 8, name: 'Olive Grove' } }), proposal(2, 1)];
+  mockApiClient.mockImplementation((url: string) => {
+    if (url === '/api/v1/me/agent-proposals') return jsonResponse(200, { data: list });
+    if (url === '/api/v1/me/agent-actions') return jsonResponse(200, { data: [] });
+    return jsonResponse(404, {});
+  });
+  const named = (_: string, element: Element | null) =>
+    element?.children.length === 0 && /for you in \u2068Olive Grove\u2069$/.test(element.textContent ?? '');
+
+  render(<ApprovalsPage />);
+  expect(await screen.findByText(named)).toBeInTheDocument();
+
+  await userEvent.click(await screen.findByRole('button', { name: 'How to review: One at a time' }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'List' }));
+  expect(await screen.findByText('Payment reminder 2')).toBeInTheDocument();
+  expect(screen.getAllByText(named)).toHaveLength(1);
 });

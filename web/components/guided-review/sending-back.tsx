@@ -15,10 +15,10 @@ import { useChangedSince } from '@/components/documents/route-where';
 import { EasyButton, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
-import { saidBy } from './asking';
 import { FIELD_PART, readingSections, type GuidedForm, type GuidedRoute, type TrailEvent } from './model';
 import { Buttons, EmailCard, Fact, Quoted } from './parts';
 import { SettledSummary, type Settled } from './settled';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Letter = components['schemas']['GuidedReviewSendBackResponse']['data'];
 
@@ -154,6 +154,7 @@ interface CheckProps {
 /** The email word for word, and that it can't be taken back. */
 export function SendBackCheck({ route, page, version, who, text, onSent, onRefused }: CheckProps) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const changedSince = useChangedSince();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -179,7 +180,7 @@ export function SendBackCheck({ route, page, version, who, text, onSent, onRefus
         onSent();
         return;
       }
-      setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
+      setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       onRefused();
     } catch {
       setProblem(failed);

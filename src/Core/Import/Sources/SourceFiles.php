@@ -118,7 +118,7 @@ final class SourceFiles
                 words: [
                     'title' => ['en' => 'Bring in deals from HubSpot', 'ar' => 'إدخال الصفقات من HubSpot'],
                     'create' => ['en' => 'New deals', 'ar' => 'صفقات جديدة'],
-                    'run' => ['en' => 'Bring in {count} deals', 'ar' => 'إدخال {count} صفقة'],
+                    'run' => ['en' => 'Bring in {count} deals', 'ar' => 'إدخال الصفقات ({count})'],
                 ],
                 back: ['href' => '/sales/deals', 'label' => ['en' => 'Go to deals', 'ar' => 'الذهاب إلى الصفقات']],
             ),
@@ -287,7 +287,7 @@ final class SourceFiles
                 words: [
                     'title' => ['en' => 'Bring in your chart of accounts from QuickBooks', 'ar' => 'إدخال دليل الحسابات من QuickBooks'],
                     'create' => ['en' => 'New accounts', 'ar' => 'حسابات جديدة'],
-                    'run' => ['en' => 'Bring in {count} accounts', 'ar' => 'إدخال {count} حساب'],
+                    'run' => ['en' => 'Bring in {count} accounts', 'ar' => 'إدخال الحسابات ({count})'],
                 ],
                 back: ['href' => '/money/accounts', 'label' => ['en' => 'Go to accounts', 'ar' => 'الذهاب إلى الحسابات']],
             ),
@@ -346,7 +346,7 @@ final class SourceFiles
             words: [
                 'title' => ['en' => 'Bring in ' . $what[0] . ' from ' . $tool, 'ar' => 'إدخال ' . $what[1] . ' من ' . $tool],
                 'create' => ['en' => 'New contacts', 'ar' => 'جهات اتصال جديدة'],
-                'run' => ['en' => 'Bring in {count} contacts', 'ar' => 'إدخال {count} جهة اتصال'],
+                'run' => ['en' => 'Bring in {count} contacts', 'ar' => 'إدخال جهات الاتصال ({count})'],
             ],
             back: ['href' => '/contacts', 'label' => ['en' => 'Go to contacts', 'ar' => 'الذهاب إلى جهات الاتصال']],
         );
@@ -408,7 +408,7 @@ final class SourceFiles
         return [
             'title' => ['en' => 'Bring in products from ' . $tool, 'ar' => 'إدخال المنتجات من ' . $tool],
             'create' => ['en' => 'New items', 'ar' => 'أصناف جديدة'],
-            'run' => ['en' => 'Bring in {count} items', 'ar' => 'إدخال {count} صنف'],
+            'run' => ['en' => 'Bring in {count} items', 'ar' => 'إدخال الأصناف ({count})'],
         ];
     }
 
@@ -418,7 +418,7 @@ final class SourceFiles
         return [
             'title' => ['en' => 'Bring in open invoices from ' . $tool, 'ar' => 'إدخال الفواتير المفتوحة من ' . $tool],
             'create' => ['en' => 'New draft invoices', 'ar' => 'مسودات فواتير جديدة'],
-            'run' => ['en' => 'Bring in {count} invoices', 'ar' => 'إدخال {count} فاتورة'],
+            'run' => ['en' => 'Bring in {count} invoices', 'ar' => 'إدخال الفواتير ({count})'],
         ];
     }
 

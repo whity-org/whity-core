@@ -944,16 +944,15 @@ export default function DocumentLibraryPage() {
             // text" group to fill.
             <div className="mb-3 md:hidden" data-testid="search-summary">
               <p className="text-sm text-muted-foreground">
-                {t('organizer.search.results', '{count} results in {folder}')
-                  .replace('{count}', String(pagination.total))
-                  .replace(
-                    '{folder}',
+                {t('organizer.search.results', '{count} results in {folder}', {
+                  count: pagination.total,
+                  folder:
                     openCollection !== null
                       ? openCollection.name
                       : selectedView
                         ? viewLabel(t, selectedView)
-                        : t('organizer.view.all', 'All documents')
-                  )}
+                        : t('organizer.view.all', 'All documents'),
+                })}
               </p>
               <p className="mt-2 text-sm font-semibold">
                 {t('organizer.search.inTitle', 'In the title')}

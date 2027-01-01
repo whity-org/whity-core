@@ -12,12 +12,14 @@ import { IconButton } from '@whity/ui/icon-button';
 import { Input } from '@whity/ui/input';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
-import { chatApi, chatErrorText } from './chat-api';
+import { chatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 const KEYWORD_MAX = 40;
 
 export function ChatKeywords() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [words, setWords] = useState<string[] | null>(null);
   const [adding, setAdding] = useState('');

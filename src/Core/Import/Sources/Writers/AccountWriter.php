@@ -7,6 +7,7 @@ namespace Whity\Core\Import\Sources\Writers;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\ChartOfAccounts;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceWriter;
@@ -71,12 +72,12 @@ final class AccountWriter implements SourceWriter
         $parts = array_values(array_filter(array_map('trim', explode(':', $full)), static fn (string $p): bool => $p !== ''));
         $name = mb_substr($parts === [] ? '' : $parts[count($parts) - 1], 0, 200);
         if ($name === '') {
-            return ['action' => 'skip', 'name' => '', 'reason' => 'No account name'];
+            return ImportWhy::skip('account_no_name') + ['name' => ''];
         }
         $typeWord = mb_strtolower(trim($cells['type'] ?? ''));
         $type = self::TYPES[$typeWord] ?? null;
         if ($type === null) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => $typeWord === '' ? 'No account type' : 'The type ' . $cells['type'] . ' isn’t one Whity knows'];
+            return ($typeWord === '' ? ImportWhy::skip('account_no_type') : ImportWhy::skip('account_type_unknown', ['type' => (string) $cells['type']])) + ['name' => $name];
         }
         $detail = mb_strtolower($cells['detail_type'] ?? '');
         if ($type[0] === 'asset' && str_contains($detail, 'cash on hand')) {
@@ -88,7 +89,7 @@ final class AccountWriter implements SourceWriter
         }
         $number = $cells['number'] ?? '';
         if ($number !== '' && preg_match('/^[0-9A-Za-z][0-9A-Za-z.\-]{0,19}$/', $number) !== 1) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'The account number ' . $number . ' is more than 20 letters, digits, dots or dashes'];
+            return ImportWhy::skip('account_number_wrong', ['number' => $number, 'max' => 20]) + ['name' => $name];
         }
         if (!isset($memory['books'])) {
             $this->chart->list($tenantId); // makes the workspace's books when it has none yet

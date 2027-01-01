@@ -14,4 +14,5 @@ namespace Whity\Core\Exception;
  */
 final class PluginIncompatible extends PluginInstallException
 {
+    protected const CODE = 'plugin_incompatible';
 }

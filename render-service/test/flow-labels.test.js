@@ -6,6 +6,7 @@
  */
 
 const { validateLabelsPayload, buildLabelsHtml, cellsOf, normaliseGrid } = require('../src/flow/labels');
+const { renderBlock } = require('../src/flow/html');
 
 const L7160 = { columns: 3, rows: 7, widthMm: 63.5, heightMm: 38.1, gapXMm: 2.5, gapYMm: 0 };
 
@@ -41,6 +42,26 @@ describe('validateLabelsPayload', () => {
 
   test('refuses a theme colour that is not hex', () => {
     expect(validateLabelsPayload(payload([label('a')], { theme: { accent: 'red' } }))).toMatch(/hex/);
+  });
+});
+
+describe('the band layout', () => {
+  const { partsOf } = require('../src/flow/label-layout');
+  const heading = (text) => ({ type: 'heading', level: 3, text });
+  const qr = { type: 'qr', value: 'NW-1047' };
+
+  test('finds the band, the facts, the codes and the foot', () => {
+    const [name, number, text, due] = [heading('Northwind'), heading('NW-1047'), { type: 'paragraph', text: 'Olive bread' }, { type: 'paragraph', text: 'Friday' }];
+    expect(partsOf([name, number, text, qr, { type: 'divider' }, due])).toEqual({ band: [name, number], facts: [text], codes: [qr], foot: [due] });
+  });
+
+  test('never puts a code in the foot, where it has no room', () => {
+    expect(partsOf([heading('Northwind'), { type: 'divider' }, qr])).toMatchObject({ codes: [qr], foot: [] });
+  });
+
+  test('is refused when unknown, and leaves a plain label as it was', () => {
+    expect(validateLabelsPayload(payload([label('a')], { layout: 'fancy' }))).toMatch(/"layout"/);
+    expect(buildLabelsHtml(payload([label('a')], { layout: 'plain' }))).toBe(buildLabelsHtml(payload([label('a')])));
   });
 });
 
@@ -93,6 +114,29 @@ describe('buildLabelsHtml', () => {
   test('places labels with logical properties, so an Arabic sheet starts at the right', () => {
     const html = buildLabelsHtml(payload([label('a')]));
     expect(html).toMatch(/inset-inline-start:7\.25mm;top:15\.15mm/);
+  });
+});
+
+describe('a label that is too full', () => {
+  const html = (value) => buildLabelsHtml(payload([[{ type: 'qr', value }]]));
+  const smallest = (value) => Number(/--qr-min:([\d.]+)mm/.exec(html(value))[1]);
+
+  test('carries how small its code may go: more squares, less shrinking', () => {
+    expect(smallest('NW-1')).toBeLessThan(smallest(`https://example.com/verify/${'a1b2c3d4'.repeat(12)}`));
+    expect(smallest('x'.repeat(900))).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("a label's QR code", () => {
+  const qr = { type: 'qr', value: 'NW-1' };
+  const side = (html) => Number(/flow-qr-code[^>]*><svg viewBox="0 0 (\d+)/.exec(html)[1]);
+
+  test('brings the four empty squares a scanner needs on every side; a page keeps its margin', () => {
+    const label = buildLabelsHtml(payload([[qr]]));
+    const page = renderBlock(qr, 'ltr');
+    const square = side(page) / 21;
+    expect(side(label)).toBe(side(page) + 8 * square);
+    expect(label).toContain(`<path d="M${4 * square} `);
   });
 });
 

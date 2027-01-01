@@ -14,6 +14,7 @@ import { Button } from '@whity/ui/button';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
 import type { OU } from './types';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface DeleteOuModalProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ interface DeleteOuModalProps {
 export function DeleteOuModal({ isOpen, onClose, onSuccess, ou }: DeleteOuModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleDelete = async () => {
@@ -36,7 +38,7 @@ export function DeleteOuModal({ isOpen, onClose, onSuccess, ou }: DeleteOuModalP
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('ous.delete.error', 'Failed to delete organizational unit')
+          refused(error, t('ous.delete.error', 'Failed to delete organizational unit'))
         );
       }
 

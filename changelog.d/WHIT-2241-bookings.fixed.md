@@ -1,0 +1,1 @@
+- **Bookings say why in the reader's language.** When a booking, a treatment plan or an event is refused, the calendar gives the reason in Arabic too, such as a time that is too soon or a step that is already booked. A customer booking online now sees the reason instead of "Try again". A change refused because the event is a meeting no longer says the time was taken.

@@ -1,0 +1,1 @@
+- **Loyalty and the customer's own pages say why in the reader's language.** When stamps, points, a programme or a referral setting can't be saved, the team reads the reason in Arabic too. So do customers, when a booking can't be moved or a quote can no longer be answered.

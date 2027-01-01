@@ -115,7 +115,9 @@ export class CalendarRequestError extends Error {
     /** Why a time is not free (design 3.5, CV.9): person_busy, room_taken or closed. */
     public readonly reason: string | null = null,
     /** The server's `details.code`, such as `other_currency` (WHIT-1449). */
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    /** The rest of the server's `details`: the values its words need. */
+    public readonly details: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'CalendarRequestError';
@@ -145,6 +147,11 @@ function serverCode(error: unknown): string | null {
   return typeof code === 'string' && code !== '' ? code : null;
 }
 
+function serverDetails(error: unknown): Record<string, unknown> {
+  const details = (error as { details?: unknown } | null | undefined)?.details;
+  return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {};
+}
+
 function serverText(error: unknown): string | null {
   const text = (error as { error?: unknown } | null | undefined)?.error;
   return typeof text === 'string' && text !== '' ? text : null;
@@ -154,14 +161,14 @@ function serverText(error: unknown): string | null {
 function read<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
-    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error));
+    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error), serverDetails(result.error));
   }
   return (result.data as { data: T }).data;
 }
 
 function sendBody<B>(result: Result, fallback: string): B {
   if (!result.response.ok) {
-    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error));
+    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error), serverDetails(result.error));
   }
   return result.data as B;
 }

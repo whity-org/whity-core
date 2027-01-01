@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\CustomFields;
 
 use Whity\Core\Contacts\Import\ImportTargets;
+use Whity\Core\Import\ImportWhy;
 
 /**
  * The workspace's own fields as places a spreadsheet column can go
@@ -77,14 +78,22 @@ final class CustomFieldImportTargets implements ImportTargets
     {
         $def = $this->definition($tenantId, $target);
         if ($def === null) {
-            return ['error' => 'That field is no longer there'];
+            return self::no('own_gone');
         }
         if (!$this->canEdit($def)) {
-            return ['error' => 'You do not have permission to edit this field'];
+            return self::no('own_locked');
         }
         $checked = $this->fields->check($tenantId, $def, $raw);
 
-        return isset($checked['error']) ? ['error' => $checked['error']] : ['value' => $checked['value']];
+        return isset($checked['error']) ? $checked : ['value' => $checked['value']];
+    }
+
+    /** @return array{error: string, why: array<string, int|string>} */
+    private static function no(string $code): array
+    {
+        $no = ImportWhy::skip($code);
+
+        return ['error' => $no['reason'], 'why' => $no['why']];
     }
 
     public function current(int $tenantId, int $contactId, array $targets): array

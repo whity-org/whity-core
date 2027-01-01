@@ -10,6 +10,8 @@ platform_applications.platform_id -> platforms CASCADE
 platform_subscriptions.platform_id -> platforms CASCADE
 platform_vendors.platform_id -> platforms CASCADE
 private_chat_settings.invite_role_id -> roles SET NULL
+problem_report_answers.report_id -> problem_reports CASCADE
+problem_reports.picture_file_id -> stored_files SET NULL
 push_subscriptions.session_id -> sessions CASCADE
 remote_pairings.session_id -> sessions CASCADE
 

@@ -7,6 +7,7 @@ export const EDITOR_LABELS = {
   documentTitle: "Document title",
   untitled: "Untitled",
   saved: "Saved {time}",
+  savedNotTitle: "Saved {time}, but not the title",
   saving: "Saving…",
   offline: "Offline. Changes save when you’re back online",
   saveFailed: "Not saved. Try again",
@@ -253,6 +254,10 @@ export const EDITOR_LABELS = {
   labelHeight: "Label height (mm)",
   labelGapX: "Gap between columns (mm)",
   labelGapY: "Gap between rows (mm)",
+  labelLayout: "Arrangement",
+  labelLayoutPlain: "Plain",
+  labelLayoutBand: "Dark band",
+  labelLayoutBandHint: "Shown when you print: the first heading on a dark band, a second heading at its other end, QR codes beside the text, and what follows the last divider at the foot.",
   labelTooBig: "The labels don’t fit on the sheet.",
   labelOverflow: "Doesn’t fit the label",
   labelsPerSheet: "{n} labels a sheet",
@@ -386,9 +391,18 @@ export const EDITOR_LABELS = {
   pluginNoView: "This block has nothing to show yet.",
 }
 
-export type EditorLabels = typeof EDITOR_LABELS
+/** A label with holes, or a function where the word itself changes with the number, as in Arabic (#3481). */
+export type FilledLabel = string | ((values: Record<string, string | number>) => string)
+
+type CountLabel = "countSuggestions" | "countComments" | "labelsPerSheet" | "replies" | "savedBlockUsedIn"
+
+export type EditorLabels = Omit<typeof EDITOR_LABELS, CountLabel> & Record<CountLabel, FilledLabel>
+
+/** The labels that are plain text, which a screen may look up by name. */
+export type EditorLabelKey = Exclude<keyof EditorLabels, CountLabel>
 
 /** Fill `{name}` placeholders. */
-export function fill(template: string, values: Record<string, string | number>): string {
+export function fill(template: FilledLabel, values: Record<string, string | number>): string {
+  if (typeof template === "function") return template(values)
   return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`))
 }

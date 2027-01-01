@@ -47,16 +47,16 @@ final class KpiAmount
             $value = rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
         }
         if (!is_string($value) || preg_match('/^(-?)(\d{1,16})(?:\.(\d{1,6}))?$/', trim($value), $m) !== 1) {
-            throw GoalsRejectedException::field($field, 'Give a number, such as 1250 or 12.5');
+            throw GoalsRejectedException::field($field, 'Give a number, such as 1250 or 12.5', code: 'number');
         }
         $decimals = self::decimals($unit, $currency);
         $part = rtrim($m[3] ?? '', '0');
         if (strlen($part) > $decimals) {
-            throw GoalsRejectedException::field($field, $decimals === 0 ? 'This number has no decimals' : "Use at most {$decimals} decimals");
+            throw GoalsRejectedException::field($field, $decimals === 0 ? 'This number has no decimals' : "Use at most {$decimals} decimals", code: $decimals === 0 ? 'no_decimals' : 'fewer_decimals', values: ['max' => $decimals]);
         }
         $amount = (int) $m[2] * (10 ** $decimals) + ($decimals === 0 ? 0 : (int) str_pad($part, $decimals, '0'));
         if ((int) $m[2] > self::MAX || $amount > self::MAX) {
-            throw GoalsRejectedException::field($field, 'This number is too large');
+            throw GoalsRejectedException::field($field, 'This number is too large', code: 'number_large');
         }
 
         return $m[1] === '-' ? -$amount : $amount;

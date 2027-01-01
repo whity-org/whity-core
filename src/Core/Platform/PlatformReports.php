@@ -53,7 +53,7 @@ final class PlatformReports
         $last = self::day($until, 'until') ?? $today;
         $first = self::day($from, 'from') ?? $last->modify('-1 year')->modify('+1 day');
         if ($first > $last || $first->diff($last)->days > self::MOST_DAYS) {
-            throw PlatformRejectedException::field('from', 'Choose a period of up to two years');
+            throw PlatformRejectedException::field('from', 'Choose a period of up to two years', code: 'period_wrong');
         }
         $columns = $report->columns();
         try {
@@ -61,7 +61,7 @@ final class PlatformReports
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[platform] the report ' . $key . ' failed', $e);
 
-            throw new PlatformRejectedException('This report could not be made. Try again.', 503);
+            throw new PlatformRejectedException('This report could not be made. Try again.', 503, ['code' => 'report_failed']);
         }
         $keys = array_column($columns, 'key');
 
@@ -88,7 +88,7 @@ final class PlatformReports
         }
         $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
         if ($day === false || $day->format('Y-m-d') !== $value) {
-            throw PlatformRejectedException::field($field, "{$field} is a day such as 2027-01-31");
+            throw PlatformRejectedException::field($field, "{$field} is a day such as 2027-01-31", code: 'day_wrong');
         }
 
         return $day;

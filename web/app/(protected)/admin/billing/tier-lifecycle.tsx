@@ -5,6 +5,7 @@ import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import {
@@ -78,6 +79,7 @@ export function TierLifecycle({
 }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const [moving, setMoving] = useState(false);
   const [destination, setDestination] = useState<string>('');
@@ -109,13 +111,8 @@ export function TierLifecycle({
         params: { path: { id: plan.id } },
       });
       if (!res.ok) {
-        // The server's own words. It names the counts and the remedy, and no
-        // rewording here would be more accurate than that.
-        const body = (failure ?? null) as { error?: string; details?: Record<string, string> } | null;
         addToast(
-          Object.values(body?.details ?? {})[0] ??
-            body?.error ??
-            t('tier.delete.failed', 'Could not delete this tier.'),
+          refusal(failure, t('tier.delete.failed', 'Could not delete this tier.')),
           'error'
         );
         return;
@@ -159,11 +156,8 @@ export function TierLifecycle({
         body: { to_plan_id: Number(destination) },
       });
       if (!res.ok) {
-        const body = (failure ?? null) as { error?: string; details?: Record<string, string> } | null;
         addToast(
-          Object.values(body?.details ?? {})[0] ??
-            body?.error ??
-            t('tier.move.failed', 'Could not move these workspaces.'),
+          refusal(failure, t('tier.move.failed', 'Could not move these workspaces.')),
           'error'
         );
         return;
@@ -181,6 +175,17 @@ export function TierLifecycle({
     }
   };
 
+  const whyNoDelete = refusal(
+    {
+      error: usage.refusal_reason,
+      details: {
+        reason: usage.subscribers > 0 ? 'tier_in_use_and_billed' : 'tier_was_billed',
+        workspaces: usage.subscribers,
+        invoices: usage.invoices,
+      },
+    },
+    ''
+  );
   const elsewhere = allPlans.filter((p) => p.id !== plan.id);
 
   return (
@@ -195,7 +200,7 @@ export function TierLifecycle({
       </span>
 
       {usage.permanently_undeletable && (
-        <Badge variant="outline" title={usage.refusal_reason ?? undefined}>
+        <Badge variant="outline" title={whyNoDelete}>
           {t('tier.retireOnly', 'Retire only')}
         </Badge>
       )}

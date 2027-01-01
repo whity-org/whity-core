@@ -20,6 +20,7 @@ import { permissionInWords } from './permission-words';
 import type { Delegation, UserOption } from './types';
 import { AwayCard, type AwayPeriod, type AwayPerson } from './away-card';
 import { fetchAllPagesTyped } from '@/lib/api/fetch-all-pages';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 /**
  * Row view-model for the delegations table. Display strings are precomputed so
@@ -48,6 +49,7 @@ interface DelegationRow {
 export default function DelegationsPage() {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const roleLabel = useRoleLabel();
 
   const [delegations, setDelegations] = useState<Delegation[]>([]);
@@ -291,7 +293,7 @@ export default function DelegationsPage() {
       params: { path: { id: delegation.id } },
     });
     if (error !== undefined || !response.ok) {
-      addToast(error?.error ?? t('delegations.revoke.error', 'Failed to revoke delegation'), 'error');
+      addToast(refused(error, t('delegations.revoke.error', 'Failed to revoke delegation')), 'error');
       return;
     }
     addToast(t('delegations.revoked', 'Delegation revoked. They lost this access straight away.'), 'success', 10000, {

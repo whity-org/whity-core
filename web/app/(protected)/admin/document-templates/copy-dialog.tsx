@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -36,6 +37,7 @@ export function CopyDialog({
   onCopied: (id: number) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
   // A starter's copy is the person's first invoice, not a copy of one: its
   // title prints on every document issued from it, so "(copy)" would too.
   const fromStarter = row.starter_key !== null;
@@ -49,7 +51,7 @@ export function CopyDialog({
     setError(null);
     setSubmitting(true);
     try {
-      const id = await copyTemplate(row.id, title, t('documentTemplates.copy.failed', 'The copy wasn’t made. Try again.'));
+      const id = await copyTemplate(row.id, title, (answer, status) => refused(answer, t('documentTemplates.copy.failed', 'The copy wasn’t made. Try again.'), status));
       onCopied(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('documentTemplates.copy.failed', 'The copy wasn’t made. Try again.'));

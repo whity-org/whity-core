@@ -36,7 +36,7 @@ final class DocumentRenderRejectedException extends \RuntimeException
     /** Text written to be shown to the caller, never a wrapped internal error. */
     public readonly string $clientMessage;
 
-    private function __construct(string $clientMessage)
+    private function __construct(string $clientMessage, /** For screens with words of their own for it. */ public readonly string $reason)
     {
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
@@ -48,8 +48,8 @@ final class DocumentRenderRejectedException extends \RuntimeException
      * The named constructor is the only way in, so there is no path that fills
      * {@see $clientMessage} with text nobody wrote for a client.
      */
-    public static function because(string $clientMessage): self
+    public static function because(string $clientMessage, string $reason = 'print_rejected'): self
     {
-        return new self($clientMessage);
+        return new self($clientMessage, $reason);
     }
 }

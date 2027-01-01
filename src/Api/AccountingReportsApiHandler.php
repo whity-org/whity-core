@@ -222,7 +222,7 @@ final class AccountingReportsApiHandler
             $from = Periods::date($q['from'] ?? gmdate('Y-m-01'), 'from');
             $to = Periods::date($q['to'] ?? gmdate('Y-m-d'), 'to');
             if ($from > $to) {
-                throw AccountingRejectedException::field('from', 'from is on or before to');
+                throw AccountingRejectedException::field('from', 'from is on or before to')->because('dates_order');
             }
             $scope = $this->readable($tenantId, $actor, $q);
             $this->workspace->ensure($tenantId);
@@ -240,7 +240,7 @@ final class AccountingReportsApiHandler
                 [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to]
             );
             if (count($rows) > self::MAX_EXPORT_LINES) {
-                throw AccountingRejectedException::field('to', 'More than ' . self::MAX_EXPORT_LINES . ' lines: export a shorter period');
+                throw AccountingRejectedException::field('to', 'More than ' . self::MAX_EXPORT_LINES . ' lines: export a shorter period')->because('export_long', ['limit' => self::MAX_EXPORT_LINES]);
             }
             $out = self::csvStart(['date', 'entry', 'journal', 'account_code', 'account_name', 'debit', 'credit', 'currency', 'line_note', 'entry_note', 'source', 'source_id']);
             foreach ($rows as $r) {

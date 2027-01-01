@@ -92,7 +92,7 @@ final class UnusedFiles
     }
 
     /** The row and the bytes go together: when the bytes can't, the row stays and says where they are. */
-    private function delete(int $tenantId, int $id): bool
+    public function delete(int $tenantId, int $id): bool
     {
         $this->db->beginTransaction();
         try {

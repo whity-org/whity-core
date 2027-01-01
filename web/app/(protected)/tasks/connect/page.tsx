@@ -9,6 +9,7 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { api } from '@/lib/api/client';
+import { useTasksRefusal } from '@/components/tasks/use-tasks-refusal';
 
 /**
  * Where Taskaat returns a person who pressed "Connect Taskaat" (WHIT-962). The code and state go
@@ -17,6 +18,7 @@ import { api } from '@/lib/api/client';
  */
 function TaskaatConnectInner() {
   const t = useTranslation('tasks');
+  const refusal = useTasksRefusal();
   const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -45,12 +47,12 @@ function TaskaatConnectInner() {
         body: { code, state },
       });
       if (completeError) {
-        setError(completeError.error || t('return.failed', 'Taskaat did not connect this workspace.'));
+        setError(refusal(completeError, t('return.failed', 'Taskaat did not connect this workspace.')));
         return;
       }
       router.replace('/tasks');
     })();
-  }, [params, router, t]);
+  }, [params, refusal, router, t]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pb-16 md:px-0">

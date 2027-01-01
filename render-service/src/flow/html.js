@@ -251,6 +251,9 @@ function renderFigure(block, direction) {
   );
 }
 
+/** The empty border of a QR code (ISO 18004), in squares. bwip-js counts a square as two units. */
+const QR_QUIET_SQUARES = 4;
+
 /**
  * The platform's verification code: a QR, and the reference printed beneath it.
  *
@@ -280,6 +283,9 @@ function renderQr(block, direction) {
       eclevel: 'M',
       scale: 3,
       includetext: false,
+      // On a label the code can reach the edge of the print, so it brings the
+      // four empty squares a scanner needs on every side; a page has its margin.
+      ...(block.quiet ? { padding: QR_QUIET_SQUARES * 2 } : {}),
     });
   } catch (err) {
     // eslint-disable-next-line no-console
@@ -726,4 +732,4 @@ ${body}
 </html>`;
 }
 
-module.exports = { buildFlowHtml, renderBlock, mm, FLOW_CSS, isolateForeignRuns, escapeHtml, DEFAULT_FONT_STACK };
+module.exports = { buildFlowHtml, renderBlock, mm, FLOW_CSS, isolateForeignRuns, escapeHtml, DEFAULT_FONT_STACK, QR_QUIET_SQUARES };

@@ -22,14 +22,14 @@ export function useDecideProposal(onDecided: () => void) {
   const refusal = useProposalRefusal();
 
   const undo = async (action: AgentAction) => {
-    const { response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
+    const { error, response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
       params: { path: { id: action.id } },
       body: {} as never,
     });
     addToast(
       response.ok
         ? t('dashboard.waiting.undone', 'Undone: {summary}').replace('{summary}', action.summary)
-        : t('dashboard.waiting.undoFailed', 'That could not be undone.'),
+        : refusal(error, t('dashboard.waiting.undoFailed', 'That could not be undone.')),
       response.ok ? 'info' : 'error',
       response.ok ? 3000 : 8000
     );

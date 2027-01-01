@@ -5,6 +5,9 @@ import { LanguageContext } from '@whity/features/i18n';
 import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTextsReady } from '@/hooks/use-texts-ready';
 
+let mayReadPlugins = true;
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => mayReadPlugins }) }));
+
 type Languages = NonNullable<React.ContextType<typeof LanguageContext>>;
 
 const within = (value: Partial<Languages>) =>
@@ -16,6 +19,12 @@ test('a plugin is named, and Whity itself is not', () => {
   const { result } = renderHook(() => useProvidedBy());
   expect(result.current('Bakery')).toBe('Provided by the Bakery plugin.');
   expect(result.current('core')).toBeUndefined();
+});
+
+test('someone who doesn’t look after plugins isn’t told which one a page comes from', () => {
+  mayReadPlugins = false;
+  expect(renderHook(() => useProvidedBy()).result.current('Bakery')).toBeUndefined();
+  mayReadPlugins = true;
 });
 
 test('English needs no wait, and Arabic waits for its texts', () => {

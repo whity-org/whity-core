@@ -182,7 +182,7 @@ final class LooksApiHandler
 
             return $work($tenantId, is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null);
         } catch (LookRefused $e) {
-            return Response::error($e->clientMessage, $e->status, $e->fields === [] ? [] : ['fields' => $e->fields]);
+            return Response::error($e->clientMessage, $e->status, ($e->fields === [] ? [] : ['fields' => $e->fields]) + ($e->why() === null ? [] : ['code' => $e->why()]));
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[LooksApiHandler]', $e);
 

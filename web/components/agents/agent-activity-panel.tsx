@@ -19,6 +19,7 @@ import {
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { useProposalRefusal } from './use-proposal-refusal';
 
 /**
  * What agents did for this person and what they asked (A23, AgentActivity,
@@ -33,6 +34,7 @@ export function AgentActivityPanel() {
   const language = useFormattingLocale();
   const dates = useDateDisplay();
   const { addToast } = useToast();
+  const refused = useProposalRefusal();
   const [undoingId, setUndoingId] = useState<number | null>(null);
 
   // The undo meters count down without a request: the window's end is known.
@@ -58,11 +60,11 @@ export function AgentActivityPanel() {
     arabic: language === 'ar',
     unknownAgent: t('agentActivity.agent.unknown', 'An agent'),
     minute: t('agentActivity.undo.minute', '1 minute'),
-    minutes: t('agentActivity.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('agentActivity.undo.minutes', '{n} minutes', { n }),
     hour: t('agentActivity.undo.hour', '1 hour'),
-    hours: t('agentActivity.undo.hours', '{n} hours'),
+    hours: (n) => t('agentActivity.undo.hours', '{n} hours', { n }),
     day: t('agentActivity.undo.day', '1 day'),
-    days: t('agentActivity.undo.days', '{n} days'),
+    days: (n) => t('agentActivity.undo.days', '{n} days', { n }),
     acted: t('agentActivity.acted', '{summary}'),
     asked: t('agentActivity.asked', 'Asked: {summary}'),
     approved: t('agentActivity.approved', 'Approved: {summary}'),
@@ -85,9 +87,8 @@ export function AgentActivityPanel() {
         params: { path: { id: action.id } },
         body: {} as never,
       });
-      const body = (error ?? null) as { error?: string } | null;
       if (!response.ok) {
-        addToast(body?.error ?? t('agentActivity.error.undo', 'That could not be undone.'), 'error', 8000);
+        addToast(refused(error, t('agentActivity.error.undo', 'That could not be undone.')), 'error', 8000);
       } else {
         addToast(t('agentActivity.toast.undone', 'Undone: {summary}', { summary: action.summary }), 'info');
       }

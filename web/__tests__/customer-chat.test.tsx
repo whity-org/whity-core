@@ -38,7 +38,7 @@ let canReply = true;
 let canManage = true;
 const onRead = jest.fn();
 
-function Chat({ unread = 0, details = false }: { unread?: number; details?: boolean }) {
+function Chat({ unread = 0, details = false, at = null }: { unread?: number; details?: boolean; at?: number | null }) {
   return (
     <CustomerChat
       id={42}
@@ -52,6 +52,7 @@ function Chat({ unread = 0, details = false }: { unread?: number; details?: bool
       onBack={() => undefined}
       onChanged={() => undefined}
       onRead={onRead}
+      toMessage={at}
     />
   );
 }
@@ -128,6 +129,23 @@ beforeEach(() => {
   mockApiClient.mockReset();
   mockApiClient.mockImplementation(routes);
   addToast.mockReset();
+});
+
+it('opens at the message a search found, and goes to another one of the same conversation', async () => {
+  const shown: string[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    shown.push(this.id);
+  };
+  try {
+    const { rerender } = render(<Chat at={1} />);
+    await screen.findByText('Two cakes please');
+    await waitFor(() => expect(shown).toEqual(['chat-msg-1']));
+    rerender(<Chat at={3} />);
+    expect(shown).toEqual(['chat-msg-1', 'chat-msg-3']);
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
 });
 
 test('an answer from somebody the thread was copied to shows their address', async () => {

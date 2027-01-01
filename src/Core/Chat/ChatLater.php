@@ -96,13 +96,13 @@ final class ChatLater
         self::personOnly($viewer);
         $message = $this->chat->readable($tenantId, $viewer, $messageId);
         if ($message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         $at = $remindAt !== null ? $this->later($remindAt) : null;
         $count = $this->db->prepare('SELECT COUNT(*) FROM chat_saved WHERE tenant_id = :tid AND profile_id = :pid AND message_id <> :mid');
         $count->execute([':tid' => $tenantId, ':pid' => $viewer->profileId, ':mid' => $messageId]);
         if ((int) $count->fetchColumn() >= self::MAX_SAVED) {
-            throw new ChatException('You can keep up to ' . self::MAX_SAVED . ' messages for later. Mark some as done first.');
+            throw new ChatException('You can keep up to ' . self::MAX_SAVED . ' messages for later. Mark some as done first.', reason: 'later_full', values: ['max' => self::MAX_SAVED]);
         }
         $this->db->prepare(
             'INSERT INTO chat_saved (tenant_id, profile_id, message_id, remind_at, created_at) VALUES (:tid, :pid, :mid, :at, :now)
@@ -176,16 +176,16 @@ final class ChatLater
         $this->chat->assertMember($tenantId, $viewer, $chatId);
         $body = trim($body);
         if ($body === '') {
-            throw new ChatException('Write what to be reminded of.');
+            throw new ChatException('Write what to be reminded of.', reason: 'reminder_empty');
         }
         if (mb_strlen($body) > self::MAX_REMINDER) {
-            throw new ChatException('The reminder is too long (' . self::MAX_REMINDER . ' characters at most).');
+            throw new ChatException('The reminder is too long (' . self::MAX_REMINDER . ' characters at most).', reason: 'reminder_long', values: ['max' => self::MAX_REMINDER]);
         }
         $when = $this->later($at);
         $count = $this->db->prepare('SELECT COUNT(*) FROM chat_reminders WHERE tenant_id = :tid AND profile_id = :pid');
         $count->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
         if ((int) $count->fetchColumn() >= self::MAX_REMINDERS) {
-            throw new ChatException('You can have up to ' . self::MAX_REMINDERS . ' reminders. Mark some as done first.');
+            throw new ChatException('You can have up to ' . self::MAX_REMINDERS . ' reminders. Mark some as done first.', reason: 'reminders_full', values: ['max' => self::MAX_REMINDERS]);
         }
         $stmt = $this->db->prepare('INSERT INTO chat_reminders (tenant_id, profile_id, conversation_id, body, remind_at, created_at) VALUES (:tid, :pid, :cid, :body, :at, :now) RETURNING id');
         $stmt->execute([':tid' => $tenantId, ':pid' => $viewer->profileId, ':cid' => $chatId, ':body' => $body, ':at' => $when, ':now' => $this->stamp()]);
@@ -200,7 +200,7 @@ final class ChatLater
         $stmt = $this->db->prepare('UPDATE chat_reminders SET remind_at = :at, reminded_at = NULL WHERE tenant_id = :tid AND profile_id = :pid AND id = :id');
         $stmt->execute([':at' => $this->later($at), ':tid' => $tenantId, ':pid' => $viewer->profileId, ':id' => $id]);
         if ($stmt->rowCount() === 0) {
-            throw new ChatException('This reminder is not there any more.', 404);
+            throw new ChatException('This reminder is not there any more.', 404, reason: 'reminder_gone');
         }
     }
 
@@ -256,7 +256,7 @@ final class ChatLater
         $count = $this->db->prepare('SELECT COUNT(*) FROM chat_scheduled WHERE tenant_id = :tid AND profile_id = :pid');
         $count->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
         if ((int) $count->fetchColumn() >= self::MAX_SCHEDULED) {
-            throw new ChatException('You can have up to ' . self::MAX_SCHEDULED . ' messages waiting to be sent.');
+            throw new ChatException('You can have up to ' . self::MAX_SCHEDULED . ' messages waiting to be sent.', reason: 'scheduled_full', values: ['max' => self::MAX_SCHEDULED]);
         }
         $stmt = $this->db->prepare(
             'INSERT INTO chat_scheduled (tenant_id, profile_id, conversation_id, thread_root_id, also_to_chat, body, mentions, attachments, send_at, created_at)
@@ -283,10 +283,10 @@ final class ChatLater
         $row = $this->own($tenantId, $viewer, $id);
         $body = $body !== null ? trim($body) : (string) $row['body'];
         if ($body === '' && self::decode($row['attachments']) === []) {
-            throw new ChatException('The message is empty.');
+            throw new ChatException('The message is empty.', reason: 'message_empty');
         }
         if (mb_strlen($body) > ChatService::MAX_BODY) {
-            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => ChatService::MAX_BODY]);
         }
         $this->db->prepare('UPDATE chat_scheduled SET body = :body, send_at = :at, failed_reason = :failed WHERE tenant_id = :tid AND id = :id')->execute([
             ':body' => $body,
@@ -341,7 +341,7 @@ final class ChatLater
         $stmt->execute([':tid' => $tenantId, ':id' => $id, ':pid' => $viewer->profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
-            throw new ChatException('This message was already sent or deleted.', 404);
+            throw new ChatException('This message was already sent or deleted.', 404, reason: 'already_sent');
         }
 
         return $row;
@@ -636,7 +636,7 @@ final class ChatLater
     {
         $ts = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d/', $at) === 1 ? strtotime($at) : false;
         if ($ts === false || $ts <= $this->now() || $ts > $this->now() + 366 * 86400) {
-            throw new ChatException('Choose a later time, within a year.');
+            throw new ChatException('Choose a later time, within a year.', reason: 'later_time');
         }
 
         return gmdate('Y-m-d H:i:s', $ts);
@@ -677,7 +677,7 @@ final class ChatLater
     private static function personOnly(ChatViewer $viewer): void
     {
         if ($viewer->isAgent()) {
-            throw new ChatException('Only people put messages off.', 403);
+            throw new ChatException('Only people put messages off.', 403, reason: 'people_only');
         }
     }
 

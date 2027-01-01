@@ -309,7 +309,7 @@ final class SharedCalendarApiHandler
     private function assertManages(Request $request, int $tenantId, ?int $actor): void
     {
         if ($actor === null || !$this->callerHas($request, $tenantId, $actor, CorePermissions::CALENDAR_SHARED_MANAGE, false)) {
-            throw new CalendarRejectedException('You need permission to change the shared calendars\' categories.', 403, ['required' => CorePermissions::CALENDAR_SHARED_MANAGE]);
+            throw new CalendarRejectedException('You need permission to change the shared calendars\' categories.', 403, ['code' => 'may_not_sort', 'required' => CorePermissions::CALENDAR_SHARED_MANAGE]);
         }
     }
 

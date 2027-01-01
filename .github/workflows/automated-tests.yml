@@ -265,7 +265,9 @@ jobs:
             render_service:
               - 'render-service/**'
               - 'src/Core/CoreVersion.php'
-              - 'src/Core/Document/Render/RenderContract.php'
+              # The whole folder: the app's rule about which renderers it accepts
+              # is run against an older one (WHIT-2326).
+              - 'src/Core/Document/Render/**'
               - 'packages/tokens/fonts/**'
               - '.github/workflows/automated-tests.yml'
             # The English catalogue is derived from the t() calls in the
@@ -357,7 +359,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_sqlite
+          extensions: mbstring, pdo, pdo_sqlite, gd
           # pcov only where the coverage floor is judged; otherwise the shards
           # run the same tests uninstrumented, which is several times faster.
           coverage: ${{ needs.changes.outputs.coverage == 'true' && 'pcov' || 'none' }}
@@ -457,7 +459,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_sqlite
+          extensions: mbstring, pdo, pdo_sqlite, gd
           coverage: pcov
 
       - name: Cache Composer dependencies
@@ -539,7 +541,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_sqlite
+          extensions: mbstring, pdo, pdo_sqlite, gd
           coverage: none
 
       - name: Cache Composer dependencies
@@ -1008,7 +1010,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_pgsql, pgsql
+          extensions: mbstring, pdo, pdo_pgsql, pgsql, gd
           coverage: none
 
       - name: Cache Composer dependencies
@@ -1188,7 +1190,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_pgsql, pgsql
+          extensions: mbstring, pdo, pdo_pgsql, pgsql, gd
           coverage: none
 
       - name: Cache Composer dependencies
@@ -1379,7 +1381,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_pgsql, pgsql
+          extensions: mbstring, pdo, pdo_pgsql, pgsql, gd
           coverage: none
 
       - name: Cache Composer dependencies
@@ -1626,7 +1628,7 @@ jobs:
           docker run -d --name whity_render_ci \
             --cap-drop ALL --security-opt no-new-privileges:true \
             -e RENDER_SHARED_SECRET=ci_render_shared_secret_min_32_chars_zz \
-            -e RENDER_SHARED_SECRETS=northwind:ci_render_second_app_secret_32_chars_zz \
+            -e RENDER_SHARED_SECRETS=northwind:ci_render_second_app_secret_32_chars_zz,orbit:ci_render_third_app_secret_min_32_chars_z \
             -p 18130:8130 \
             whity-render:ci
 
@@ -1660,6 +1662,47 @@ jobs:
           RENDER_SHARED_SECRET: ci_render_second_app_secret_32_chars_zz
         run: |
           node scripts/check-render-layout.js --url http://127.0.0.1:18130
+
+      # WHIT-2326: an app and its print service are not updated in the same
+      # minute. Raising the contract must not stop ordinary printing for whoever
+      # has only one of the two, so both mixes print for real. The older app's
+      # own code and payloads come from the commit its image was built from.
+      - name: Setup PHP for the app's side of the next check
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: An app and a print service of different ages still print
+        shell: bash
+        env:
+          RENDER_SHARED_SECRET: ci_render_third_app_secret_min_32_chars_z
+        run: |
+          set -euo pipefail
+          pin() { jq -er ".$1" render-service/test/older-print-service.json; }
+          older="${RUNNER_TEMP}/older-app"
+          mkdir -p "${older}"
+          git fetch --no-tags --depth=1 origin "$(pin commit)"
+          git archive "$(pin commit)" src/Core render-service/scripts render-service/test | tar -x -C "${older}"
+
+          docker run -d --name whity_render_older \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e RENDER_SHARED_SECRET="${RENDER_SHARED_SECRET}" -p 18131:8130 "$(pin image)"
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:18131/health > /dev/null 2>&1 && break; sleep 1; done
+          served=$(curl -fsS http://127.0.0.1:18131/health | jq -r .render_contract)
+          [ "${served}" = "$(pin contract)" ] || { echo "the pinned image serves contract ${served}, not $(pin contract)"; exit 1; }
+
+          check=render-service/scripts
+          mix() {
+            node "${check}/check-across-contracts.js" payloads "$1" \
+              | php "${check}/print-as-app.php" "$1" "$2" \
+              | node "${check}/check-across-contracts.js" compare "$1"
+          }
+          failed=0
+          mix "${PWD}" http://127.0.0.1:18131 || failed=1
+          mix "${older}" http://127.0.0.1:18130 || failed=1
+          docker rm -f whity_render_older > /dev/null
+          exit "${failed}"
 
       # The image installs `chromium` unpinned, so the browser can move without
       # this repository moving (#1134). Two things have to hold on every build:
@@ -1998,6 +2041,16 @@ jobs:
           done
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-tall-blocks.js
+
+      # WHIT-2317: a label that is too full shrinks, and never loses its code.
+      - name: Labels always keep their code
+        run: docker exec whity_render_ci node scripts/check-labels-fit.js
+
+      # WHIT-2329: a printed code is no use unless a phone reads it, also from a
+      # label that came out 1 mm to the right on a dark box. The container
+      # draws the labels; the runner has the reader (`npm ci` above).
+      - name: Label codes can be read
+        run: docker exec whity_render_ci node scripts/draw-label-codes.js | node render-service/scripts/read-label-codes.js
 
       # A running band may share its width by content, and a question's note may
       # print under its text; both off by default.

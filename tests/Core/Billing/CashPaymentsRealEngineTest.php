@@ -156,7 +156,9 @@ final class CashPaymentsRealEngineTest extends TestCase
         $this->assertNotFalse($count);
         $this->assertSame(1, (int) $count->fetchColumn());
 
-        $this->assertSame(422, $api->record($this->request(['amount' => '1.2345'] + $body))->getStatusCode());
+        $refused = $api->record($this->request(['amount' => '1.2345'] + $body));
+        $this->assertSame(422, $refused->getStatusCode());
+        $this->assertSame(['reason' => 'invalid_cash_payment', 'code' => 'amount_wrong', 'max' => 3, 'currency' => 'JOD'], json_decode($refused->getBody(), true)['details']);
         $this->assertSame(1500, CashPaymentsApiHandler::minor('15', 'USD'));
     }
 

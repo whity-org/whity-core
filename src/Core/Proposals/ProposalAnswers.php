@@ -175,7 +175,7 @@ final class ProposalAnswers
     {
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 200) {
-            throw ProposalsRejectedException::field('name', 'Type the name of who signed');
+            throw ProposalsRejectedException::field('name', 'Type the name of who signed', code: 'signer_name');
         }
         $p = $this->proposals->get($tenantId, $id);
         $phase = self::phase($p, $phaseId);
@@ -183,13 +183,13 @@ final class ProposalAnswers
             throw new ProposalsRejectedException('Files can\'t be kept here right now.', 503, ['code' => 'no_storage']);
         }
         if ($file['bytes'] === '' || strlen($file['bytes']) > self::MAX_BYTES) {
-            throw ProposalsRejectedException::field('file', 'The scan can be up to 20 MB');
+            throw ProposalsRejectedException::field('file', 'The scan can be up to 20 MB', code: 'file_large');
         }
         [$type, $extension] = match (true) {
             str_starts_with($file['bytes'], '%PDF') => ['application/pdf', 'pdf'],
             str_starts_with($file['bytes'], "\xFF\xD8\xFF") => ['image/jpeg', 'jpg'],
             str_starts_with($file['bytes'], "\x89PNG") => ['image/png', 'png'],
-            default => throw ProposalsRejectedException::field('file', 'Add the scan as a PDF, a JPG or a PNG'),
+            default => throw ProposalsRejectedException::field('file', 'Add the scan as a PDF, a JPG or a PNG', code: 'file_kind'),
         };
         if ($phase['status'] !== 'sent') {
             throw ProposalsRejectedException::conflict('This phase is already ' . str_replace('_', ' ', (string) $phase['status']), (string) $phase['status']);

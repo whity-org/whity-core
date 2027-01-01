@@ -17,6 +17,7 @@ import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute } from './model';
 import { Buttons, EmailCard, Fact, PickOne, PickPerson, Quoted, SentPage, useNames } from './parts';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type AskPage = components['schemas']['GuidedAskResponse']['data'];
 type Invited = AskPage['invited'][number];
@@ -34,12 +35,6 @@ export interface Asking {
   message: string;
 }
 export const NOTHING_ASKED: Asking = { people: [], days: null, message: '' };
-
-/** The server's own sentence, which says what is in the way. */
-export function saidBy(error: unknown, otherwise: string): string {
-  const said = (error as { error?: unknown } | null | undefined)?.error;
-  return typeof said === 'string' && said !== '' ? said : otherwise;
-}
 
 function useAskPage(routeId: number, days: number | null, version: number) {
   return useFetch<AskPage>(async () => {
@@ -192,12 +187,13 @@ const ROW = 'grid gap-3 rounded-card border border-border bg-card px-5 py-3.5';
 /** Asked already: nothing more to choose, but it can be taken back. */
 function Asked({ name, opinionId, onChanged }: { name: string; opinionId: number | null; onChanged: () => void }) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   async function run(id: number) {
     setBusy(true);
-    setProblem(await cancelAsk(id, t('easyReview.ask.takeBackFailed', 'It could not be taken back. Try again.')));
+    setProblem(await cancelAsk(id, refused, t('easyReview.ask.takeBackFailed', 'It could not be taken back. Try again.')));
     setBusy(false);
     onChanged();
   }
@@ -216,11 +212,13 @@ function Asked({ name, opinionId, onChanged }: { name: string; opinionId: number
   );
 }
 
+type Refused = ReturnType<typeof useRoutingRefusal>;
+
 /** What went wrong, or null when nobody has to answer any more. */
-async function cancelAsk(id: number, otherwise: string): Promise<string | null> {
+async function cancelAsk(id: number, refused: Refused, otherwise: string): Promise<string | null> {
   try {
     const { response, error } = await api.POST('/api/v1/route-opinions/{id}/cancel', { params: { path: { id } } });
-    return response.ok ? null : saidBy(error, otherwise);
+    return response.ok ? null : refused(error, otherwise);
   } catch {
     return otherwise;
   }
@@ -229,6 +227,7 @@ async function cancelAsk(id: number, otherwise: string): Promise<string | null> 
 /** Invited to be a reviewer, and not here yet. */
 function NotJoined({ routeId, invited }: { routeId: number; invited: Invited }) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const { date } = useDateDisplay();
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
   const [problem, setProblem] = useState<string | null>(null);
@@ -240,7 +239,7 @@ function NotJoined({ routeId, invited }: { routeId: number; invited: Invited }) 
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/ask/invitations/{id}/remind', { params: { path: { routeId, id: invited.id } } });
       setState(response.ok ? 'done' : 'idle');
-      if (!response.ok) setProblem(saidBy(error, failed));
+      if (!response.ok) setProblem(refused(error, failed));
     } catch {
       setState('idle');
       setProblem(failed);
@@ -276,6 +275,7 @@ export interface AskedOf {
 /** Who is asked, the email word for word, and what they can and can't see. */
 export function AskCheck({ route, page, version, asking, onSent, onRefused }: Props & { onSent: (asked: AskedOf) => void; onRefused: () => void }) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const names = useNames();
   const { date } = useDateDisplay();
   const [busy, setBusy] = useState(false);
@@ -306,7 +306,7 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
         onSent({ who, ids: (data?.data.opinions ?? []).filter((one) => one.can_cancel && ids.includes(one.reviewer.profile_id)).map((one) => one.id) });
         return;
       }
-      setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
+      setProblem(changedSince(response.status, error) ?? refused(error, failed));
       onRefused();
     } catch {
       setProblem(failed);
@@ -365,6 +365,7 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
 /** After asking: it stays with whoever asked, who may still take it back. */
 export function AskSent({ route, page, asked, onTakenBack }: Pick<Props, 'route' | 'page'> & { asked: AskedOf; onTakenBack: () => void }) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -372,7 +373,7 @@ export function AskSent({ route, page, asked, onTakenBack }: Pick<Props, 'route'
     setBusy(true);
     const failed = t('easyReview.ask.takeBackFailed', 'It could not be taken back. Try again.');
     let wrong: string | null = null;
-    for (const id of asked.ids) wrong = (await cancelAsk(id, failed)) ?? wrong;
+    for (const id of asked.ids) wrong = (await cancelAsk(id, refused, failed)) ?? wrong;
     setBusy(false);
     if (wrong === null) onTakenBack();
     else setProblem(wrong);

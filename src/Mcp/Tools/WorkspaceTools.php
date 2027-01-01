@@ -6,6 +6,7 @@ namespace Whity\Mcp\Tools;
 
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Mcp\Auth\AskFirst;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\OAuth\WorkspaceChoices;
 use Whity\Mcp\JsonRpc\ErrorCode;
@@ -39,8 +40,9 @@ use Whity\Mcp\Tools\Discovery\QuestionTools;
  * may say in a request's own `_meta` which workspace the call is for: one that
  * would act in another is refused before anything runs.
  *
- * Everyone who shares a sign-in shares that choice. So a question to the person can
- * name its own workspace (WHIT-2304, {@see self::namedIn()}): it works there and moves nobody.
+ * Everyone who shares a sign-in shares that choice. So a call can name its own
+ * workspace (WHIT-2304, {@see self::namedIn()}): it works there and moves nobody. And
+ * where the connection covers several, a change must: the choice serves only reading.
  *
  * Wraps the tools/list, tools/call and resources/read handlers of every tool
  * surface (full, default, discover), so a surface cannot miss it.
@@ -56,8 +58,15 @@ final class WorkspaceTools
     public const LIST   = 'list_workspaces';
     public const CHOOSE = 'choose_workspace';
 
-    /** The tools that may name the workspace they are for. */
-    private const NAMING = [QuestionTools::ASK, QuestionTools::READ];
+    /** The argument in which a call names the workspace it is for, and its name where the operation has a `workspace` of its own. */
+    private const NAME = 'workspace';
+    private const IN   = 'in_workspace';
+
+    /** Whity's own tools: their `workspace` always means this one. */
+    private const OWN = [
+        DiscoveryTools::INIT, DiscoveryTools::SEARCH, DiscoveryTools::GET_PROPOSAL, DiscoveryTools::CALL_LIST,
+        QuestionTools::ASK, QuestionTools::READ,
+    ];
 
     /**
      * Where a tool result names the workspace it acted in, and where a request
@@ -69,6 +78,8 @@ final class WorkspaceTools
         private readonly TokenValidator $tokenValidator,
         private readonly WorkspaceChoices $choices,
         private readonly ?AuditLoggerInterface $auditLogger = null,
+        /** @var (\Closure(string): (array<string, mixed>|null))|null the tool of that name as it is listed; null: no change is asked where it goes */
+        private readonly ?\Closure $toolNamed = null,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -78,14 +89,14 @@ final class WorkspaceTools
             [
                 'name'        => self::LIST,
                 'title'       => 'List workspaces',
-                'description' => 'List the Whity workspaces you can work in through this connection, and which one you are working in now. Call this first, then choose_workspace.',
+                'description' => 'List the Whity workspaces you can work in through this connection, and which one you read in now. Call this first. A change names the workspace it is for.',
                 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass(), 'additionalProperties' => false],
                 'annotations' => ['title' => 'List workspaces', 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
             ],
             [
                 'name'        => self::CHOOSE,
                 'title'       => 'Choose workspace',
-                'description' => 'Choose the Whity workspace to work in. Every other tool then works there, and this app remembers the choice next time. It moves every session that shares this sign-in, so change it only when the person asks. Ask the person which one when it is not clear.',
+                'description' => 'Choose the Whity workspace to read in when a call names none, and this app remembers the choice next time. A change still names its own. It moves every session that shares this sign-in, so change it only when the person asks. Ask the person which one when it is not clear.',
                 'inputSchema' => [
                     'type'       => 'object',
                     'properties' => [
@@ -112,10 +123,11 @@ final class WorkspaceTools
             public function __invoke(?array $params, ?string $bearerToken): mixed
             {
                 $result = ($this->inner)($params, $bearerToken);
-                if ($this->tools->principalFor($bearerToken)?->allWorkspaces !== true || !is_array($result) || !is_array($result['tools'] ?? null)) {
+                $principal = $this->tools->principalFor($bearerToken);
+                if ($principal?->allWorkspaces !== true || !is_array($result) || !is_array($result['tools'] ?? null)) {
                     return $result;
                 }
-                $result['tools'] = [...WorkspaceTools::definitions(), ...$result['tools']];
+                $result['tools'] = [...WorkspaceTools::definitions(), ...$this->tools->withName($principal, $result['tools'])];
                 return $result;
             }
         };
@@ -207,52 +219,174 @@ final class WorkspaceTools
     }
 
     /**
-     * The workspace a call names for itself in its `workspace` argument, or null when it names
-     * none. Only for the tools in {@see self::NAMING}, by their own name or through call_operation.
-     * `workspace` is null when this connection may not work there, whether or not it exists.
+     * The workspace a call names for itself, or null when it names none: `workspace` beside the
+     * operation for call_operation, among the arguments for any other tool. An operation with a
+     * `workspace` argument of its own keeps it, and is told with {@see self::IN} instead.
+     * `refusal` is the answer when it may not work there, whether or not that workspace exists.
      *
      * @param array<string, mixed>|null $params
-     * @return array{workspace: ?int, params: array<string, mixed>}|null `params` is the call without the name
+     * @return array{workspace: ?int, params: array<string, mixed>, refusal: ?array<string, mixed>}|null `params` is the call without the name
      */
     public function namedIn(McpPrincipal $principal, ?array $params): ?array
     {
         $params  ??= [];
-        $arguments = $params['arguments'] ?? null;
-        $through   = ($params['name'] ?? null) === DiscoveryTools::CALL && is_array($arguments);
-        $tool      = $through ? ($arguments['operationId'] ?? null) : ($params['name'] ?? null);
-        $given     = $through ? ($arguments['arguments'] ?? null) : $arguments;
-        if (!in_array($tool, self::NAMING, true) || !is_array($given) || !array_key_exists('workspace', $given)) {
+        [$tool, $through] = self::calledTool($params);
+        if ($tool === self::CHOOSE || $tool === self::LIST) {
             return null;
         }
-        $wanted = $given['workspace'];
-        unset($given['workspace']);
+        $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+        // A connection to one workspace passes an operation's own arguments on as they are.
+        $reads  = $tool !== null && ($principal->allWorkspaces || in_array($tool, self::OWN, true));
+        $wanted = [];
         if ($through) {
-            $params['arguments']['arguments'] = $given;
-        } else {
-            $params['arguments'] = $given;
+            if (array_key_exists(self::NAME, $arguments)) {
+                $wanted[] = $arguments[self::NAME];
+                unset($arguments[self::NAME]);
+            }
+            $inner = $arguments['arguments'] ?? null;
+            if ($reads && is_array($inner) && array_key_exists(self::NAME, $inner) && !$this->hasItsOwn($tool)) {
+                $wanted[] = $inner[self::NAME];
+                unset($inner[self::NAME]);
+                $arguments['arguments'] = $inner;
+            }
+        } elseif ($reads) {
+            $key = $this->hasItsOwn($tool) ? self::IN : self::NAME;
+            if (array_key_exists($key, $arguments)) {
+                $wanted[] = $arguments[$key];
+                unset($arguments[$key]);
+            }
         }
+        if ($wanted === []) {
+            return null;
+        }
+        $params['arguments'] = $arguments;
 
         $available = $principal->allWorkspaces
             ? $this->choices->available($principal->profileId, $principal->onlyWorkspaces)
             : array_filter([$this->choices->named($principal->tenantId)]);
-        $workspace = self::match($available, $wanted)['id'] ?? null;
-        if ($workspace === null) {
-            $this->auditLogger?->record('mcp.workspace.refused', [
-                'tenant_id'     => $principal->tenantId,
-                'actor_user_id' => $principal->userId,
-                'target_type'   => 'workspace',
-                'target_id'     => $principal->tenantId,
-                'metadata'      => ['principal_kind' => $principal->principalKind, 'meant_for' => is_int($wanted) ? $wanted : null, 'tool' => $tool],
-            ]);
+        $ids = array_values(array_unique(array_map(static fn (mixed $one): ?int => self::match($available, $one)['id'] ?? null, $wanted), SORT_REGULAR));
+        if (count($ids) === 1 && $ids[0] !== null) {
+            return ['workspace' => $ids[0], 'params' => $params, 'refusal' => null];
         }
+        $this->auditLogger?->record('mcp.workspace.refused', [
+            'tenant_id'     => $principal->tenantId,
+            'actor_user_id' => $principal->userId,
+            'target_type'   => 'workspace',
+            'target_id'     => $principal->tenantId,
+            'metadata'      => [
+                'principal_kind' => $principal->principalKind,
+                'meant_for'      => is_int($wanted[0]) ? $wanted[0] : null,
+                'tool'           => $tool !== null && preg_match('/^[A-Za-z0-9_.-]{1,128}$/', $tool) === 1 ? $tool : null,
+            ],
+        ]);
 
-        return ['workspace' => $workspace, 'params' => $params];
+        return ['workspace' => null, 'params' => $params, 'refusal' => in_array(null, $ids, true)
+            ? self::error('That is not one of the workspaces this connection can work in. Nothing was read or changed. If it covers several, list_workspaces shows them.', [])
+            : self::error('This call names two different workspaces. Nothing was read or changed. Name the one it is for once.', [])];
     }
 
-    /** @return array<string, mixed> what a call gets that names a workspace this connection may not work in */
-    public static function notYours(): array
+    /**
+     * What a call is really for: the tool itself, or the operation it goes through to.
+     *
+     * @param array<string, mixed>|null $params
+     * @return array{0: ?string, 1: bool} the name, and whether call_operation carries it
+     */
+    private static function calledTool(?array $params): array
     {
-        return self::error('That is not one of the workspaces this connection can work in. Nothing was read or changed. If it covers several, list_workspaces shows them.', []);
+        $name    = $params['name'] ?? null;
+        $through = $name === DiscoveryTools::CALL || $name === DiscoveryTools::LEGACY_CALL;
+        if ($through) {
+            $name = is_array($params['arguments'] ?? null) ? $params['arguments'][$name === DiscoveryTools::CALL ? 'operationId' : 'name'] ?? null : null;
+        }
+
+        return [is_string($name) ? $name : null, $through];
+    }
+
+    /** Whether the operation has a `workspace` argument that means something else. */
+    private function hasItsOwn(string $tool): bool
+    {
+        $schema = in_array($tool, self::OWN, true) || $this->toolNamed === null ? null : ($this->toolNamed)($tool)['inputSchema'] ?? null;
+
+        return is_array($schema) && array_key_exists(self::NAME, (array) ($schema['properties'] ?? []));
+    }
+
+    /**
+     * Whether the call may change something, so it must say where. A tool nobody
+     * knows is left to the answer it gets anyway.
+     *
+     * @param array<string, mixed>|null $params
+     */
+    private function changes(?array $params): bool
+    {
+        [$name] = self::calledTool($params);
+        $tool   = $name === null || $this->toolNamed === null ? null : ($this->toolNamed)($name);
+
+        return $tool !== null && self::isChange($tool);
+    }
+
+    /** @param array<string, mixed> $tool */
+    private static function isChange(array $tool): bool
+    {
+        // Reading an answer only marks it as read.
+        return AskFirst::changes($tool) && !ToolSurface::readsOnly($tool) && ($tool['name'] ?? null) !== QuestionTools::READ;
+    }
+
+    /**
+     * A connection that covers several shares its chosen workspace with everyone who
+     * uses it, so a change says itself where it goes (WHIT-2304). The answer is enough
+     * to put the call right, for an assistant that knows only the old way.
+     *
+     * @param list<array{id: int, name: string, slug: ?string}> $available
+     * @param array<string, mixed>|null $params
+     * @return array<string, mixed>
+     */
+    private function sayWhere(array $available, ?array $params): array
+    {
+        [$tool, $through] = self::calledTool($params);
+        $how = $through
+            ? '"workspace" beside "operationId"'
+            : sprintf('"%s" among its arguments', $tool !== null && $this->hasItsOwn($tool) ? self::IN : self::NAME);
+
+        return self::error(
+            "Nothing was changed. This connection covers several workspaces, so a change must say which one it is for. "
+            . "Send the same call again with {$how}, set to the id of the workspace the person meant. If you are not sure which, ask them; never guess.\n"
+            . self::describe($available, null),
+            ['workspaces' => array_map(self::metaOf(...), $available)],
+        );
+    }
+
+    /**
+     * The tools of a connection that covers several workspaces, each with a place to name one.
+     *
+     * @internal for the wrapped handler
+     * @param array<array-key, mixed> $tools
+     * @return array<array-key, mixed>
+     */
+    public function withName(McpPrincipal $principal, array $tools): array
+    {
+        if (count($this->choices->available($principal->profileId, $principal->onlyWorkspaces)) < 2) {
+            return $tools;
+        }
+
+        return array_map(static function (mixed $tool): mixed {
+            if (!is_array($tool) || in_array($tool['name'] ?? null, [QuestionTools::ASK, QuestionTools::READ], true)) {
+                return $tool;
+            }
+            $schema     = is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : ['type' => 'object'];
+            $properties = (array) ($schema['properties'] ?? []);
+            $key        = array_key_exists(self::NAME, $properties) ? self::IN : self::NAME;
+            $carries    = ($tool['name'] ?? null) === DiscoveryTools::CALL;
+            $change     = self::isChange($tool);
+            $schema['properties'] = $properties + [$key => ['type' => ['integer', 'string'], 'description' => $carries
+                ? 'The workspace this is for, by id or @handle. Needed for anything that changes data. Never guess it.'
+                : 'Workspace id or @handle.' . ($change ? '' : ' Without it, the chosen one.')]];
+            if ($change && !$carries) {
+                $schema['required'] = [...(is_array($schema['required'] ?? null) ? $schema['required'] : []), $key];
+            }
+            $tool['inputSchema'] = $schema;
+
+            return $tool;
+        }, $tools);
     }
 
     /**
@@ -302,9 +436,13 @@ final class WorkspaceTools
         if ($name === self::CHOOSE) {
             return $this->choose($principal, $available, $arguments['workspace'] ?? null);
         }
+        $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        if (count($available) > 1 && !$this->tokenValidator->isWorkingIn() && !array_key_exists(self::META_WORKSPACE, $meta) && $this->changes($params)) {
+            return $this->sayWhere($available, $params);
+        }
         if ($current === null) {
             return self::error(
-                "Choose which workspace to work in first. Ask the person if it is not clear, then call choose_workspace.\n"
+                "Choose which workspace to work in first. Ask the person if it is not clear, then name it with \"workspace\" in the call, or call choose_workspace.\n"
                 . self::describe($available, null),
                 ['workspaces' => self::rows($available, null), 'current' => null],
             );
@@ -317,7 +455,6 @@ final class WorkspaceTools
         if (!is_array($result) || !is_array($result['content'] ?? null) || $workspace === null) {
             return $result;
         }
-        $meta    = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
         $version = is_string($meta[McpProtocol::META_VERSION] ?? null) ? $meta[McpProtocol::META_VERSION] : '';
         $result  = McpProtocol::withStructuredContentFor($result, $version);
         $result['content'][] = ['type' => 'text', 'text' => sprintf('Workspace: %s', self::label($workspace))];
@@ -350,7 +487,8 @@ final class WorkspaceTools
             'metadata'      => ['principal_kind' => $principal->principalKind],
         ]);
 
-        $text = sprintf('Now working in %s. Every tool works there until you choose another, and this app will remember it.', self::label($workspace));
+        $text = sprintf('Now working in %s until you choose another, and this app will remember it.', self::label($workspace))
+            . (count($available) > 1 ? ' A change still says itself which workspace it is for, with "workspace".' : '');
         return [
             'content'           => [['type' => 'text', 'text' => $text]],
             'structuredContent' => ['current' => self::row($workspace, $workspace['id'])],
@@ -366,7 +504,7 @@ final class WorkspaceTools
     {
         $intro = $current === null
             ? 'No workspace is chosen yet. Ask the person which one to work in, then call choose_workspace.'
-            : sprintf('Working in %s now. Call choose_workspace to work in another.', self::label((array) self::find($available, $current)));
+            : sprintf('Working in %s now. To work in another, name it with "workspace" in the call. choose_workspace moves everyone who shares this sign-in.', self::label((array) self::find($available, $current)));
         return [
             'content'           => [['type' => 'text', 'text' => $intro . "\n" . self::describe($available, $current)]],
             'structuredContent' => ['workspaces' => self::rows($available, $current), 'current' => $current],

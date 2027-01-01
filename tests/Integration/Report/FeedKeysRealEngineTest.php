@@ -240,6 +240,7 @@ final class FeedKeysRealEngineTest extends TestCase
 
         $never = $api->create($this->session(self::AMRO, 'POST', '/api/feed/keys', ['name' => 'Forever', 'expiry' => 'never']));
         self::assertSame(422, $never->getStatusCode(), 'never expires is for owners and admins');
+        self::assertSame('key_forever', json_decode($never->getBody(), true)['details']['code']);
         $made = $api->create($this->session(self::AMRO, 'POST', '/api/feed/keys', ['name' => 'Finance Power BI', 'datasets' => ['Invoices']]));
         self::assertSame(201, $made->getStatusCode());
         $key = json_decode($made->getBody(), true)['data'];

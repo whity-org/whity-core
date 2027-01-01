@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Chat;
 
 use Psr\Log\LoggerInterface;
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Notification\Push\PushSubscriptionRepository;
 use Whity\Core\Store\SharedStoreInterface;
@@ -190,9 +191,11 @@ final class ChatPushNotifier
                 : ["{$author} mentioned you", "{$author} أشار إليك"];
         }
         if ($unread > 1) {
+            $new = NumberForms::fill('{n: one رسالة جديدة | two رسالتان جديدتان | few # رسائل جديدة | other # رسالة جديدة}', ['n' => $unread], 'ar');
+
             return $group && $where !== ''
-                ? ["{$unread} new messages in {$where}", "{$unread} رسائل جديدة في {$where}"]
-                : ["{$unread} new messages from {$author}", "{$unread} رسائل جديدة من {$author}"];
+                ? ["{$unread} new messages in {$where}", "{$new} في {$where}"]
+                : ["{$unread} new messages from {$author}", "{$new} من {$author}"];
         }
 
         return $group && $where !== ''

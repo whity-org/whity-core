@@ -21,6 +21,7 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { fetchAllPagesTyped } from '@/lib/api/fetch-all-pages';
 import { configuredProfileIds } from '@/components/documents/routing-wire';
+import { useRouteRefusal } from '../use-route-refusal';
 
 type T = ReturnType<typeof useTranslation>;
 
@@ -40,12 +41,12 @@ interface PeopleCatalogue {
  * soft into a reason, never an empty search box.
  */
 function usePeople(t: T): { data: PeopleCatalogue | null } {
+  const refused = useRouteRefusal();
   return useFetch<PeopleCatalogue>(async () => {
     const { error: probeError, response: probe } = await api.GET('/api/v1/users', {
       params: { query: { page: 1 } },
     });
     if (!probe.ok) {
-      const body = (probeError ?? null) as { error?: string } | null;
       return {
         items: [],
         incomplete: null,
@@ -55,7 +56,7 @@ function usePeople(t: T): { data: PeopleCatalogue | null } {
                 'routeTemplates.inspector.peopleForbidden',
                 'You cannot list people here, so this stage cannot name anyone. An administrator would need to give you permission to read people.'
               )
-            : (body?.error ?? t('routeTemplates.inspector.peopleError', 'People could not be loaded.')),
+            : refused(probeError, t('routeTemplates.inspector.peopleError', 'People could not be loaded.'), probe.status),
       };
     }
     const all = await fetchAllPagesTyped<{ id: number; name: string; email?: string | null }>(

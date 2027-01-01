@@ -170,7 +170,8 @@ final class ContactInviteRealEngineTest extends TestCase
         self::assertSame(409, $noEmail['status'], 'no email');
         // WHIT-1534: each refusal says why, so the screen can say it in the reader's language.
         self::assertSame('no_email', $noEmail['body']['details']['reason'] ?? null);
-        self::assertSame(404, $this->invite($handler, 999)['status']);
+        $gone = $this->invite($handler, 999);
+        self::assertSame([404, 'contact_gone'], [$gone['status'], $gone['body']['details']['reason'] ?? null]);
 
         $this->settings->setTenant(1, 'customer_area.enabled', 'false');
         $off = $this->invite($handler, 61);

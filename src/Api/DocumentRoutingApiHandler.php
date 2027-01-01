@@ -504,7 +504,7 @@ final class DocumentRoutingApiHandler
         $routeId = (int) ($params['routeId'] ?? 0);
         $route = $routeId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
         if ($route === null || (int) $route['document_id'] !== (int) $document['id']) {
-            return Response::error('Route not found', 404);
+            return Response::error('Route not found', 404, ['code' => 'route_not_here']);
         }
 
         $parsed = self::parseAct($request);
@@ -669,7 +669,7 @@ final class DocumentRoutingApiHandler
         $document = $this->documents->findById((int) ($params['id'] ?? 0), $tenantId);
         if ($document === null
             || !$this->visibility->canView($document, $callerId, $this->permissionResolver($callerId, $tenantId))) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'document_gone']);
         }
 
         return [$tenantId, $callerId, $document];

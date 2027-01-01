@@ -19,6 +19,29 @@ test('a menu puts its entries first, keeps everything else reachable and Setting
   expect(out[0].items[0].label).toBe('اللاعبون');
 });
 
+test('a menu keeps the heading of a plugin group it keeps together', () => {
+  const own = [...groups, { id: 'lab', label: 'Lab', items: [item('cases'), item('trays')] }];
+  const menu = { roles: ['*'], items: ['dashboard', 'contacts', 'cases', 'trays', 'inbox'].map((id) => ({ id })) };
+  const out = applySkinMenu(own, menu, 'en', 'More');
+  expect(out.map((group) => [group.label, group.items.map((entry) => entry.id)])).toEqual([
+    [undefined, ['dashboard', 'contacts']],
+    ['Lab', ['cases', 'trays']],
+    [undefined, ['inbox']],
+    ['Operations', ['stock']],
+    [undefined, ['settings-area']],
+  ]);
+  expect(new Set(out.map((group) => group.id)).size).toBe(out.length);
+});
+
+test('a page inside Settings that the menu names gets its own place, and lights up only there', () => {
+  const open = groups.map((group) => (group.id === 'settings' ? { ...group, items: [{ ...item('settings-area'), active: true }] } : group));
+  const pages = [{ ...item('notifications'), active: true }, item('plugins')];
+  const out = applySkinMenu(open, { roles: ['*'], items: [{ id: 'notifications' }] }, 'en', 'More', pages);
+  expect(out[0].items).toEqual([expect.objectContaining({ id: 'notifications', active: true })]);
+  expect(out.at(-1)!.items).toEqual([expect.objectContaining({ id: 'settings-area', active: false })]);
+  expect(out.flatMap((group) => group.items).map((entry) => entry.id)).not.toContain('plugins');
+});
+
 test('without a menu the groups are untouched', () => {
   expect(applySkinMenu(groups, null, 'en', 'More')).toBe(groups);
 });
@@ -63,6 +86,25 @@ describe('a public page of another workspace', () => {
     expect(styles()).toContain('#ff5a1f');
     unmount();
     expect(root.dataset.skin).toBeUndefined();
+  });
+
+  // WHIT-2312: a theme names only what it changes, so an outer one would show through the gaps.
+  test('nothing of a theme without a skin around it stays either', () => {
+    const themed = (brand: object | null) => (
+      <BrandingProvider initial={{ ...host, skin: null }} initialThemeCss=":root{--font-sans:var(--font-cairo);}">
+        {brand ? <WorkspaceBrandProvider brand={{ ...other, ...brand }}>page</WorkspaceBrandProvider> : 'page'}
+      </BrandingProvider>
+    );
+    const { rerender } = render(themed({ theme: { light: { primary: '#1f6f43' }, dark: {} } }));
+    expect(styles()).toContain('#1f6f43');
+    expect(styles()).not.toContain('--font-sans');
+    rerender(themed(null));
+    expect(styles()).toContain('--font-sans');
+  });
+
+  test('the reader’s Higher contrast is in the page’s own colours', () => {
+    render(page({ theme: { light: { primary: '#1f6f43' }, dark: {} }, theme_high: { light: { primary: '#0f3f23' }, dark: {} } }));
+    expect(styles()).toContain('[data-contrast="high"]{--primary:#0f3f23;}');
   });
 
   test('with its own skin it shows that one', () => {

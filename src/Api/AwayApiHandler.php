@@ -60,7 +60,7 @@ final class AwayApiHandler
         }
         [$tenantId, $profileId] = $caller;
         if (!$this->away->mayHandOver($tenantId, $profileId)) {
-            return Response::error('Handing over is for the people who work here.', 403);
+            return Response::error('Handing over is for the people who work here.', 403, ['code' => 'away_staff_only']);
         }
 
         $body = JsonBody::parsed($request);
@@ -84,7 +84,7 @@ final class AwayApiHandler
                 'delegate' => 'That person isn\'t in this workspace.',
                 'covers'   => 'Choose at least one thing to hand over.',
                 default    => 'Choose a start day and a later day you\'re back, within a year.',
-            }, 422, ['reason' => $result]);
+            }, 422, ['code' => 'away_' . (in_array($result, ['self', 'delegate', 'covers'], true) ? $result : 'dates'), 'reason' => $result]);
         }
 
         $this->audit?->record('away.started', [

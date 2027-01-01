@@ -200,6 +200,7 @@ final class CoreApiSchemas
             TimeLogApiSchemas::routes(),
             RemoteApiSchemas::routes(),
             PrintingApiSchemas::routes(),
+            ProblemReportsApiSchemas::routes(),
             self::privateChatSafetyRoutes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
@@ -8702,6 +8703,7 @@ final class CoreApiSchemas
                 'reads_from' => self::str(true),
                 'actions' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'enum' => ['off', 'ask', 'allowed']], 'description' => 'What the agent may do here, per action.'],
                 'added_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
+                'started' => self::bool() + ['description' => 'This person started the chat (people only, in an opened chat).'],
                 'joined_at' => self::str(true),
             ], ['member_id', 'type', 'name']),
             'ChatWebhook' => self::object([
@@ -9035,6 +9037,7 @@ final class CoreApiSchemas
                 'root' => SchemaBuilder::ref('ChatMessage'),
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                 'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
+                'read_to' => self::int(true) + ['description' => 'The last message you read in it. Null when you do not follow it.'],
             ], ['root', 'replies', 'following'])),
             'ChatLaterSummary' => self::object([
                 'due' => self::int() + ['description' => 'Reminders that came and are not done.'],
@@ -9912,7 +9915,11 @@ final class CoreApiSchemas
                 'label' => SchemaBuilder::ref('SearchLabel'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('SearchHit')],
             ], ['type', 'label', 'results']),
-            'SearchResponse' => self::listEnvelope('SearchGroup'),
+            'SearchResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SearchGroup')],
+                'times' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Search\SearchQuery::times()], 'description' => 'What to pass as `time` to be left with some of these results, not all'],
+                'incomplete' => ['type' => 'boolean', 'description' => 'Sent as true when there was no time to look everywhere: there may be more, and no result doesn\'t mean there is none'],
+            ], ['data']),
             'SearchType' => self::object([
                 'type' => self::str(),
                 'label' => SchemaBuilder::ref('SearchLabel'),
@@ -9963,6 +9970,8 @@ final class CoreApiSchemas
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
+                // WHIT-2304
+                'workspace' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']) + ['description' => 'The workspace it was asked for, and the only one it can be decided in'],
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
                 // languages; its credential's otherwise (nameAr null), and null once that credential is gone.
                 'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
@@ -13861,6 +13870,14 @@ final class CoreApiSchemas
                     ],
                     'required' => ['light', 'dark'],
                 ],
+                'theme_high' => [
+                    'type' => 'object',
+                    'description' => 'The tokens a person\'s Higher contrast changes (TH.12), per mode. Absent when it changes none.',
+                    'properties' => [
+                        'light' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                        'dark' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                    ],
+                ],
                 'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
                 'country' => ['type' => 'string', 'nullable' => true, 'description' => 'The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown.'],
                 'arabic_months' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],
@@ -15531,6 +15548,7 @@ final class CoreApiSchemas
                 'order' => self::int(),
                 'requiredRole' => self::str(true),
                 'requiredPermission' => self::str(true),
+                'countPath' => ['type' => 'string', 'description' => 'On a plugin\'s entry that counts what waits: the plugin\'s GET route, which answers `{"data": {"count": 3, "urgent": true}}` for the caller.'],
             ], ['id', 'label', 'href', 'icon', 'group', 'order']),
             'NavigationListResponse' => self::listEnvelope('NavigationItem'),
             // GET /api/navigation/hidden (#2386)
@@ -16857,7 +16875,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LooksApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + PrintingApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LooksApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + PrintingApiSchemas::components() + ProblemReportsApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -23171,6 +23189,7 @@ final class CoreApiSchemas
                     'parameters' => [
                         self::queryParam('q', 'string', 'REQUIRED. Words to look for, at least 2 characters after folding, at most 200', true),
                         self::queryParam('types', 'string', 'Comma-separated types to search (document, form, person, ou, or a plugin data-type key). Default: all you may list'),
+                        self::queryParam('time', 'string', 'Only records of this time: ' . implode(', ', \Whity\Core\Search\SearchQuery::times()) . '. Types whose records have no date give none'),
                         self::queryParam('limit', 'integer', 'Most results per type (default 5, max 20)'),
                     ],
                     'responses' => [

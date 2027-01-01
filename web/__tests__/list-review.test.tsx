@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { ListReview } from '@/app/(protected)/admin/approvals/list-review';
+import { DisplayPreferencesContextProvider } from '@whity/ui/display-preferences';
 import { readChoices } from '@/lib/list-review-choices';
 import type { AgentProposal, ProposalWords } from '@/components/agents/proposals';
 
@@ -14,7 +15,7 @@ jest.mock('@whity/features/i18n', () => ({
 }));
 jest.mock('@/components/agents/date-words', () => ({ useDateWords: () => () => null }));
 
-const words = { arabic: false, unknownAgent: 'An agent', minute: '1 minute', minutes: '{n} minutes', hour: '1 hour', hours: '{n} hours', day: '1 day', days: '{n} days' } as ProposalWords;
+const words = { arabic: false, unknownAgent: 'An agent', minute: '1 minute', minutes: (n: number) => `${n} minutes`, hour: '1 hour', hours: (n: number) => `${n} hours`, day: '1 day', days: (n: number) => `${n} days` } as ProposalWords;
 const LONG = 'Compare the price with last year and agree on the delivery day before paying. '.repeat(6).trim();
 
 type Effects = { money?: string; message?: string; deletes?: string; highPriority?: boolean };
@@ -114,6 +115,58 @@ describe('A list an AI app asks for, one thing at a time', () => {
     press('Keep');
     press('Approve 1');
     expect(approve).toHaveBeenCalledWith([1]);
+  });
+
+  /** A new task as the server answers it: its preview names the project when that is known. */
+  const task = (sent: Record<string, unknown>, project: string | null, effects: Effects = {}) => {
+    const proposal = list(1, () => effects, { tier: 2, undoWindowSeconds: null });
+    proposal.items![0] = {
+      ...proposal.items![0],
+      name: 'Order the shop sign',
+      arguments: { project_id: 'SHOP', text: 'Order the shop sign', detail: LONG, priority: 'high', ...sent },
+      diff: [{ label: 'title', after: 'Order the shop sign' }, ...(project === null ? [] : [{ label: 'project', after: project }])],
+    };
+    return proposal;
+  };
+  const readAll = () => {
+    press('Go through them');
+    press('Read all of it');
+  };
+
+  it('says nothing twice, and keeps the id for Show technical details', () => {
+    const { unmount } = render(show(task({}, 'Shop opening', { highPriority: true })));
+    readAll();
+    expect(screen.getAllByText('Order the shop sign')).toHaveLength(1);
+    expect(screen.getByText('High priority.')).toBeInTheDocument();
+    expect(screen.queryByText('Priority')).not.toBeInTheDocument();
+    expect(screen.getByText('Shop opening')).toBeInTheDocument();
+    expect(screen.queryByText('SHOP')).not.toBeInTheDocument();
+    expect(screen.getByText(LONG)).toBeInTheDocument();
+    unmount();
+    window.localStorage.clear();
+
+    render(
+      <DisplayPreferencesContextProvider value={{ textSize: 'standard', showTechnicalDetails: true, animations: 'full', contrast: 'standard', update: () => {} }}>
+        {show(task({}, 'Shop opening', { highPriority: true }))}
+      </DisplayPreferencesContextProvider>,
+    );
+    press('Go through them');
+    expect(screen.getByText('SHOP')).toBeInTheDocument();
+  });
+
+  it('shows whatever differs, and an id with no known name', () => {
+    render(show(task({ text: 'Order the shop sign ', priority: 'urgent', category: 'Order the shop sign' }, null, { highPriority: true })));
+    readAll();
+    expect(screen.getByText('SHOP')).toBeInTheDocument();
+    expect(screen.getByText('urgent')).toBeInTheDocument();
+    // The heading, the title that differs by a space, and a field that is not a title.
+    expect(screen.getAllByText('Order the shop sign')).toHaveLength(3);
+  });
+
+  it('shows the priority when nothing on the card says it is high', () => {
+    render(show(task({}, 'Shop opening')));
+    readAll();
+    expect(screen.getByText('high')).toBeInTheDocument();
   });
 
   it('remembers the choices of somebody who stopped halfway', () => {

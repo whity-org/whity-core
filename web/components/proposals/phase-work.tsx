@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { INVOICES_WRITE } from '@/lib/accounting/api';
-import { percentText, proposalsErrorText } from '@/lib/proposals/api';
+import { percentText } from '@/lib/proposals/api';
 import { proposalDocumentsApi, type Proposal, type ProposalContract, type ProposalHours } from '@/lib/proposals/documents';
 import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
 import { QUOTES_WRITE, salesApi, SalesRequestError } from '@/lib/sales/api';
@@ -26,6 +26,7 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 export interface ProposalWork {
   data: ProposalHours | null;
@@ -50,6 +51,7 @@ export function useProposalWork(proposalId: number, on: boolean): ProposalWork {
 /** Runs one change at a time, keeping what went wrong. */
 function useAct() {
   const refused = useSalesRefusal();
+  const proposalsErrorText = useProposalsErrorText();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const act = async (what: string, change: () => Promise<void>) => {

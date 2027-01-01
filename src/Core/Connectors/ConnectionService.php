@@ -88,7 +88,7 @@ final class ConnectionService
         }
         $started = $this->oauth->start($signIn, $this->redirectUri);
         $this->store->startSignIn($tenantId, $connectionId, $profileId, $started['state'], $started['verifier'], $this->now());
-        $connection = $this->store->get($tenantId, $connectionId) ?? throw new ConnectionRefused('Not found', 404);
+        $connection = $this->store->get($tenantId, $connectionId) ?? throw new ConnectionRefused('Not found', 404, 'connection_gone');
 
         return ['connection' => $connection, 'url' => $started['url']];
     }
@@ -102,7 +102,7 @@ final class ConnectionService
     {
         $pending = $this->store->finishSignIn($tenantId, $profileId, $state, $this->now());
         if ($pending === null) {
-            throw new ConnectionRefused('This sign-in has run out or was already used. Start it again from Settings › Connections.', 410);
+            throw new ConnectionRefused('This sign-in has run out or was already used. Start it again from Settings › Connections.', 410, 'sign_in_old');
         }
         $connection = $pending['connection'];
         $connector = $this->offered($tenantId, $connection['provider']);
@@ -113,7 +113,7 @@ final class ConnectionService
         try {
             $tokens = $this->oauth->exchange($signIn, $code, $pending['verifier'], $this->redirectUri, $this->clock());
         } catch (ConnectorException $e) {
-            throw new ConnectionRefused($e->getMessage(), 502);
+            throw new ConnectionRefused($e->getMessage(), 502, 'product_' . $e->reason);
         }
 
         return $this->checkAndSave(
@@ -151,7 +151,7 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if ($connection['status'] !== ConnectionStore::PREVIEW) {
-            throw new ConnectionRefused('There is no first sync waiting to be accepted.', 409);
+            throw new ConnectionRefused('There is no first sync waiting to be accepted.', 409, 'nothing_to_accept');
         }
         $now = $this->now();
         $this->store->setStatus($tenantId, $id, ConnectionStore::ACTIVE, null, $now);
@@ -168,7 +168,7 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
-            throw new ConnectionRefused('Only a working connection syncs.', 409);
+            throw new ConnectionRefused('Only a working connection syncs.', 409, 'not_working');
         }
         $this->store->runSoon($tenantId, $id, $this->now());
         $this->queueAll($tenantId, $id);
@@ -186,11 +186,11 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
-            throw new ConnectionRefused('Only a working connection syncs.', 409);
+            throw new ConnectionRefused('Only a working connection syncs.', 409, 'not_working');
         }
         $whityId = (new SendingRecords($this->store->pdo()))->askedAgain($tenantId, $id, $sendingId, $this->now());
         if ($whityId === null) {
-            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409, 'record_settled');
         }
         $this->record('connection.record_sent_again', $profileId, $connection, ['record' => $whityId]);
 
@@ -207,33 +207,33 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
-            throw new ConnectionRefused('Only a working connection syncs.', 409);
+            throw new ConnectionRefused('Only a working connection syncs.', 409, 'not_working');
         }
         $sending = new SendingRecords($this->store->pdo());
         $held = $sending->unsureOne($tenantId, $id, $sendingId);
         $connector = $this->offered($tenantId, $connection['provider']);
         $job = $held === null ? null : Connectors::job($connector, $held['job']);
         if ($held === null || $job === null || $externalId === '' || $held['found_id'] !== $externalId || !$connector instanceof FindsRecord) {
-            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409, 'record_settled');
         }
         try {
             $this->sync->take($connector, $id);
             $there = $connector->find($this->sync->connection($connection, $connector), $job, $externalId);
         } catch (Waiting) {
-            throw new ConnectionRefused('Whity couldn\'t check: the other product is busy. Try again in a minute.', 409);
+            throw new ConnectionRefused('Whity couldn\'t check: the other product is busy. Try again in a minute.', 409, 'product_rate_limited');
         } catch (ConnectorException $e) {
             // No answer never means that it is gone: the line stays as it is.
-            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. ' . $e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502);
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. ' . $e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502, 'product_' . $e->reason);
         } catch (\Throwable) {
             // No detail: a message can carry a token.
-            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. Try again.', 502);
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. Try again.', 502, 'product_temporary');
         }
         if ($there === null || $there->gone || $there->id !== $externalId) {
             $sending->notFound($tenantId, $id, $held['record_type'], $externalId);
-            throw new ConnectionRefused('The other product doesn\'t have that record any more.', 409);
+            throw new ConnectionRefused('The other product doesn\'t have that record any more.', 409, 'record_gone');
         }
         if (!$this->sync->linkFound($tenantId, $id, $held, $there)) {
-            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409, 'record_settled');
         }
         $this->record('connection.record_linked', $profileId, $connection, ['record' => $held['whity_id'], 'external' => $externalId]);
 
@@ -250,7 +250,7 @@ final class ConnectionService
         $connection = $this->get($tenantId, $id);
         $whityId = (new SendingRecords($this->store->pdo()))->leave($tenantId, $id, $sendingId, $this->now());
         if ($whityId === null) {
-            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409, 'record_settled');
         }
         $this->record('connection.record_left', $profileId, $connection, ['record' => $whityId]);
 
@@ -262,7 +262,7 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
-            throw new ConnectionRefused('Only a working connection can be paused.', 409);
+            throw new ConnectionRefused('Only a working connection can be paused.', 409, 'not_working');
         }
         $this->store->setStatus($tenantId, $id, ConnectionStore::PAUSED, null, $this->now());
         $this->store->log($tenantId, $id, null, 'paused', 'info', 'Paused.', $this->now());
@@ -276,7 +276,7 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if ($connection['status'] !== ConnectionStore::PAUSED) {
-            throw new ConnectionRefused('This connection isn\'t paused.', 409);
+            throw new ConnectionRefused('This connection isn\'t paused.', 409, 'not_paused');
         }
         $this->store->setStatus($tenantId, $id, ConnectionStore::ACTIVE, null, $this->now());
         $this->store->runSoon($tenantId, $id, $this->now());
@@ -293,7 +293,7 @@ final class ConnectionService
         $connection = $this->get($tenantId, $id);
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 120) {
-            throw new ConnectionRefused('A name is 1 to 120 characters.');
+            throw new ConnectionRefused('A name is 1 to 120 characters.', why: 'connection_name');
         }
         $this->store->rename($tenantId, $id, $name, $this->now());
         $this->record('connection.changed', $profileId, $connection, ['name' => $name]);
@@ -334,7 +334,7 @@ final class ConnectionService
     {
         $connection = $this->get($tenantId, $id);
         if (!in_array($connection['status'], [ConnectionStore::DISCONNECTED, ConnectionStore::CONNECTING], true)) {
-            throw new ConnectionRefused('Disconnect it first.', 409);
+            throw new ConnectionRefused('Disconnect it first.', 409, 'disconnect_first');
         }
         $this->store->delete($tenantId, $id);
         $this->record('connection.deleted', $profileId, $connection);
@@ -343,7 +343,7 @@ final class ConnectionService
     /** @return Connection */
     public function get(int $tenantId, int $id): array
     {
-        return $this->store->get($tenantId, $id) ?? throw new ConnectionRefused('Not found', 404);
+        return $this->store->get($tenantId, $id) ?? throw new ConnectionRefused('Not found', 404, 'connection_gone');
     }
 
     /**
@@ -364,16 +364,16 @@ final class ConnectionService
             if (!$first) {
                 $this->store->log($tenantId, $id, null, 'sign_in', 'error', $e->getMessage(), $now);
             }
-            throw new ConnectionRefused($e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502);
+            throw new ConnectionRefused($e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502, 'product_' . $e->reason);
         } catch (\Throwable) {
-            throw new ConnectionRefused('The product\'s answer couldn\'t be read. Try again in a minute.', 502);
+            throw new ConnectionRefused('The product\'s answer couldn\'t be read. Try again in a minute.', 502, 'product_temporary');
         }
         $other = $this->store->sameAccount($tenantId, $connection['provider'], $account->id, $id);
         if ($other !== null) {
-            throw new ConnectionRefused('This workspace is already connected to that account.', 409);
+            throw new ConnectionRefused('This workspace is already connected to that account.', 409, 'account_connected');
         }
         if (!$first && $connection['account_id'] !== null && $connection['account_id'] !== $account->id) {
-            throw new ConnectionRefused('That is another account. Sign in to ' . ($connection['account_label'] ?? 'the same account') . ', or connect the other one separately.', 409);
+            throw new ConnectionRefused('That is another account. Sign in to ' . ($connection['account_label'] ?? 'the same account') . ', or connect the other one separately.', 409, 'account_other', ['name' => (string) ($connection['account_label'] ?? '')]);
         }
         $this->store->saveSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now);
         // A new connection shows its first sync before anything is written;
@@ -404,13 +404,13 @@ final class ConnectionService
     private function offered(int $tenantId, string $provider): Connector
     {
         return $this->connectors->usable($tenantId, $provider)
-            ?? throw new ConnectionRefused('This product can\'t be connected in this workspace. Turn its plugin on first.', 404);
+            ?? throw new ConnectionRefused('This product can\'t be connected in this workspace. Turn its plugin on first.', 404, 'product_off');
     }
 
     private function room(int $tenantId): void
     {
         if ($this->store->count($tenantId) >= self::MOST) {
-            throw new ConnectionRefused('A workspace can have ' . self::MOST . ' connections. Disconnect one you no longer use first.', 409);
+            throw new ConnectionRefused('A workspace can have ' . self::MOST . ' connections. Disconnect one you no longer use first.', 409, 'connections_many', ['max' => self::MOST]);
         }
     }
 
@@ -424,16 +424,30 @@ final class ConnectionService
         foreach ($signIn->fields as $field) {
             $value = $values[$field['key']] ?? null;
             if (!is_string($value) || trim($value) === '' || strlen($value) > 2000) {
-                throw new ConnectionRefused('Fill in ' . ($field['label']['en'] ?? $field['key']) . '.');
+                throw new ConnectionRefused('Fill in ' . ($field['label']['en'] ?? $field['key']) . '.', why: 'field_needed', values: self::labels($field));
             }
             $value = trim($value);
             if (($field['url'] ?? false) && (!str_starts_with($value, 'https://') || filter_var($value, FILTER_VALIDATE_URL) === false)) {
-                throw new ConnectionRefused(($field['label']['en'] ?? $field['key']) . ' must be an https address.');
+                throw new ConnectionRefused(($field['label']['en'] ?? $field['key']) . ' must be an https address.', why: 'field_address', values: self::labels($field));
             }
             $fields[$field['key']] = $value;
         }
 
         return $fields;
+    }
+
+    /**
+     * What a field is called, in each language a screen may be in.
+     *
+     * @param array<string, mixed> $field
+     * @return array<string, string>
+     */
+    private static function labels(array $field): array
+    {
+        $label = is_array($field['label'] ?? null) ? $field['label'] : [];
+        $en = (string) ($label['en'] ?? $field['key'] ?? '');
+
+        return ['name' => $en, 'name_ar' => (string) ($label['ar'] ?? $en)];
     }
 
     private static function name(Connector $connector, ?string $name): string

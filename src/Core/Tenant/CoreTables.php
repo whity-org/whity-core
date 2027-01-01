@@ -197,6 +197,9 @@ final class CoreTables
         'print_jobs' => '517_create_print_jobs.php',
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
+        // Problem reports (WHIT-2180).
+        'problem_reports' => '536_create_problem_reports.php',
+        'problem_report_answers' => '536_create_problem_reports.php',
         // Customers' payments (WHIT-1518, design section 45 §7.1).
         'pay_events' => '405_create_payment_intents.php',
         'pay_gateways' => '405_create_payment_intents.php',

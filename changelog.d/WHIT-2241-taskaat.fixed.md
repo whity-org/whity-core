@@ -1,0 +1,1 @@
+- **Taskaat and the agent screens say why something didn't work in your language.** Connecting Taskaat, opening or making a task, and saving an agent now give the reason in Arabic, such as a task title already open on the board or instructions that are too long.

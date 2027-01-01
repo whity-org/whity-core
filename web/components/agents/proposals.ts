@@ -17,18 +17,20 @@ export type AgentAction = components['schemas']['AgentAction'];
  * words rather than a translate function because the catalogue extractor
  * reads `t()` calls only where `useTranslation` names their domain.
  */
+/** Words for a count, handed the number so a language can change the word with it (#3481). */
+export type CountWords = (n: number) => string;
+
 export interface ProposalWords {
   /** Show a workspace agent's Arabic name when it has one. */
   arabic?: boolean;
   /** For an agent whose credential is gone. */
   unknownAgent: string;
   minute: string;
-  /** `{n}` minutes. */
-  minutes: string;
+  minutes: CountWords;
   hour: string;
-  hours: string;
+  hours: CountWords;
   day: string;
-  days: string;
+  days: CountWords;
   /** `{summary}`: what an agent did by itself, or an approved proposal running. */
   acted: string;
   /** `{summary}`. */
@@ -137,14 +139,14 @@ export function undoWindowWords(seconds: number | null | undefined, words: Propo
   if (!seconds || seconds <= 0) return undefined;
   if (seconds < 3600) {
     const n = Math.max(1, Math.round(seconds / 60));
-    return n === 1 ? words.minute : words.minutes.replace('{n}', String(n));
+    return n === 1 ? words.minute : words.minutes(n);
   }
   if (seconds < 86400) {
     const n = Math.round(seconds / 3600);
-    return n === 1 ? words.hour : words.hours.replace('{n}', String(n));
+    return n === 1 ? words.hour : words.hours(n);
   }
   const n = Math.round(seconds / 86400);
-  return n === 1 ? words.day : words.days.replace('{n}', String(n));
+  return n === 1 ? words.day : words.days(n);
 }
 
 /** The agent's name, or a plain word when its credential is gone. */

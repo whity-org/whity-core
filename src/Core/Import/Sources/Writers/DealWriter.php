@@ -9,8 +9,10 @@ use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceValues;
+use Whity\Core\Import\Sources\UnreadableValue;
 use Whity\Core\Import\Sources\SourceWriter;
 
 /**
@@ -40,14 +42,14 @@ final class DealWriter implements SourceWriter
     {
         $title = mb_substr($cells['title'] ?? '', 0, 200);
         if ($title === '') {
-            return ['action' => 'skip', 'name' => '', 'reason' => 'No deal name'];
+            return ImportWhy::skip('deal_no_name') + ['name' => ''];
         }
         $stage = self::word($cells['stage'] ?? '');
         if (str_contains($stage, 'won')) {
-            return ['action' => 'skip', 'name' => $title, 'reason' => 'Won already; only open deals come in'];
+            return ImportWhy::skip('deal_won') + ['name' => $title];
         }
         if (str_contains($stage, 'lost')) {
-            return ['action' => 'skip', 'name' => $title, 'reason' => 'Lost already; only open deals come in'];
+            return ImportWhy::skip('deal_lost') + ['name' => $title];
         }
         if (!isset($memory['pipeline'])) {
             $pipeline = $this->pipelines->get($tenantId, $this->pipelines->defaultId($tenantId));
@@ -70,7 +72,7 @@ final class DealWriter implements SourceWriter
 
         $currency = strtoupper($cells['currency'] ?? '');
         if ($currency !== '' && preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            return ['action' => 'skip', 'name' => $title, 'reason' => 'The currency ' . $cells['currency'] . ' isn’t a currency code such as USD'];
+            return ImportWhy::skip('currency_wrong') + ['name' => $title];
         }
         $currency = $currency !== '' ? $currency : (is_string($memory['pipeline']['currency']) ? $memory['pipeline']['currency'] : null);
         $data = ['title' => $title, 'pipeline_id' => $memory['pipeline']['id'], 'stage_id' => $stageId];
@@ -78,13 +80,13 @@ final class DealWriter implements SourceWriter
             if (($cells['amount'] ?? '') !== '') {
                 $value = SourceValues::amount($cells['amount'], $currency ?? ($this->defaultCurrency)($tenantId));
                 if ($value !== null && $value < 0) {
-                    return ['action' => 'skip', 'name' => $title, 'reason' => 'The amount is below zero'];
+                    return ImportWhy::skip('amount_below_zero', ['field' => 'amount'], 'The amount') + ['name' => $title];
                 }
                 $data['value_minor'] = $value ?? 0;
             }
             $close = SourceValues::date($cells['close_date'] ?? '', (string) ($options['dates'] ?? 'mdy'));
-        } catch (\InvalidArgumentException $e) {
-            return ['action' => 'skip', 'name' => $title, 'reason' => $e->getMessage()];
+        } catch (UnreadableValue $e) {
+            return $e->skip + ['name' => $title];
         }
         if ($currency !== null) {
             $data['currency'] = $currency;

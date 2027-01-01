@@ -18,7 +18,7 @@ final class SkinCompiler
 {
     /** The variants of each family; the first is Whity's own. */
     private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint',
-        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line'];
+        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line', 'featured' => 'brand'];
 
     /** How icons are drawn (SDK 1.257); the first is Whity's own. */
     private const ICONS = ['weight' => 'standard', 'ends' => 'round', 'fill' => 'outline', 'container' => 'none', 'open' => 'plain'];
@@ -118,7 +118,8 @@ final class SkinCompiler
         }
 
         // A heading font's own 700 is used without asking, in headings only (docs/design/50-skins.md, question 6).
-        $headingWeight = $type['headingWeight'] ?? (in_array(700, SkinValidator::weights($skin, 'heading'), true) ? 700 : 600);
+        // A weight the brand names is used as it is, 600 too; "standard" is Whity's own, lighter on card titles.
+        $headingWeight = $type['headingWeight'] ?? (in_array(700, SkinValidator::weights($skin, 'heading'), true) ? 700 : 'standard');
 
         // Half a marker leaves letters half on the page: they must read on both, or the whole line is marked.
         $light = [...ThemeCompiler::base('light'), ...$compiled['light']];
@@ -145,9 +146,7 @@ final class SkinCompiler
                     'tone' => $shell['tone'],
                     'heading-case' => $type['headingCase'] ?? 'normal',
                     'heading-scale' => $type['headingScale'] ?? 'standard',
-                    'heading-weight' => match ($headingWeight) {
-                        600 => 'standard', 700 => 'bold', default => (string) $headingWeight,
-                    },
+                    'heading-weight' => $headingWeight === 700 ? 'bold' : (string) $headingWeight,
                     'numbers' => $type['numbers'] ?? 'mono',
                     'label-weight' => (string) ($type['labelWeight'] ?? 'standard'),
                     'heading-mark' => $mark,

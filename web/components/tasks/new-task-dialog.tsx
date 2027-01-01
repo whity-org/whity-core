@@ -15,7 +15,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useFetch } from '@/hooks/useFetch';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
-import { tasksResult } from './task-types';
+import { useTasksResult } from './use-tasks-refusal';
 
 interface AgentOption {
   id: number;
@@ -45,9 +45,10 @@ export function NewTaskDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const tasksResult = useTasksResult();
   const boards = useFetch(async () =>
     tasksResult(await api.GET('/api/v1/tasks/boards'), t('error.boards', 'Could not load the boards. Try again.')).boards,
-  [t]);
+  [t, tasksResult]);
   const agents = useFetch<AgentOption[]>(async () => {
     // Agents are optional here: someone who can't see them can still give a task to themselves.
     const { data } = await api.GET('/api/v1/agents');
