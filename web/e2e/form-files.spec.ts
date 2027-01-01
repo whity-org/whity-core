@@ -97,6 +97,7 @@ async function stranger(browser: Browser, baseURL: string, options: BrowserConte
 async function lineTo(baseURL: string) {
   const to = new URL(baseURL);
   const stored: string[] = [];
+  const answers: string[] = [];
   let lose = false;
   let down = false;
   const between = createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
@@ -126,6 +127,11 @@ async function lineTo(baseURL: string) {
     });
     onward.on('error', () => outgoing.destroy());
     incoming.on('error', () => onward.destroy());
+    if (incoming.method === 'POST' && incoming.url?.endsWith('/submissions')) {
+      const parts: Buffer[] = [];
+      incoming.on('data', (part: Buffer) => parts.push(part));
+      incoming.on('end', () => answers.push(Buffer.concat(parts).toString()));
+    }
     incoming.pipe(onward);
   });
   between.on('connection', (socket) => {
@@ -136,6 +142,8 @@ async function lineTo(baseURL: string) {
     address: `http://localhost:${(between.address() as AddressInfo).port}`,
     /** The references the server gave out, also in an answer that was lost. */
     stored,
+    /** The answers that were sent. */
+    answers,
     loseAnAnswer: () => void (lose = true),
     cut: () => {
       down = true;
@@ -208,12 +216,13 @@ test('a connection that drops in the middle keeps what has arrived, and the rest
   // They press Send all the same. It goes when the files are in, and nobody presses anything again.
   await page.getByRole('button', { name: WORDS.en.send, exact: true }).click();
   await expect(page.getByTestId('files-on-the-way')).toContainText(WORDS.en.waits);
-  const sent = page.waitForRequest((request) => request.url().endsWith('/submissions') && request.method() === 'POST', { timeout: 60_000 });
+  const sent = page.waitForResponse((response) => response.url().endsWith('/submissions') && response.request().method() === 'POST', { timeout: 60_000 });
   await speed.back();
-  const body = (await sent).postDataJSON() as { data: { papers: string[] } };
-  expect(body.data.papers).toHaveLength(5);
-  expect(new Set(body.data.papers).size).toBe(5);
-  expect((await (await sent).response())!.status()).toBe(201);
+  expect((await sent).status()).toBe(201);
+  expect(line.answers).toHaveLength(1);
+  const { papers } = (JSON.parse(line.answers[0]!) as { data: { papers: string[] } }).data;
+  expect(papers).toHaveLength(5);
+  expect(new Set(papers).size).toBe(5);
   await context.close();
   line.close();
 });
