@@ -55,6 +55,25 @@ function labels() {
   };
 }
 
+/** A box label: a dark band, the code beside the facts, and a line at the foot (contract 9). */
+function bandLabels(direction) {
+  const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
+  return {
+    direction,
+    layout: 'band',
+    sheet: { widthMm: 80, heightMm: 50 },
+    grid: { columns: 1, rows: 1, widthMm: 80, heightMm: 50, gapXMm: 0, gapYMm: 0 },
+    labels: [[
+      { type: 'heading', level: 3, text: t('مخبز المثال', 'Example Bakery') },
+      { type: 'heading', level: 3, text: 'EXB-1047' },
+      { type: 'facts', items: [{ label: t('الزبون', 'Customer'), value: 'Northwind' }, { label: t('الصنف', 'Item'), value: t('خبز الشعير', 'Sourdough') }] },
+      { type: 'qr', value: 'https://example.com/EXB-1047' },
+      { type: 'divider' },
+      { type: 'paragraph', text: t('التسليم الجمعة', 'Due Friday') },
+    ]],
+  };
+}
+
 const WORDS = {
   ltr: {
     title: 'Delivery agreement', section: 'Terms', sub: 'Payment', item: 'Item', amount: 'Amount', page: 'Page {{page}} of {{pages}}',
@@ -271,6 +290,8 @@ module.exports = {
   PAYLOADS: {
     'machine-read-sheet': flow(machineReadSheet()),
     labels: { route: '/render/labels', payload: labels() },
+    'labels-band-en': { route: '/render/labels', payload: bandLabels('ltr') },
+    'labels-band-ar': { route: '/render/labels', payload: bandLabels('rtl') },
     'document-en': flow(document('ltr')),
     'document-ar': flow(document('rtl')),
     'form-response': flow(formResponse()),
