@@ -75,7 +75,7 @@ it('says what fits before anything is chosen, and answers with the reference', a
   const upload = takes();
   show(spec(), upload);
   expect(screen.getByRole('group', { name: 'Published paper' })).toHaveTextContent('Required');
-  expect(screen.getByRole('button', { name: 'Choose a file' })).toHaveAccessibleDescription('PDF, Word, PNG or JPG One file, up to 10 MB');
+  expect(screen.getByRole('button', { name: 'Choose a file' })).toHaveAccessibleDescription(/^PDF, Word, PNG or JPG One file, up to 10\sMB$/);
 
   const file = pdf();
   choose(file);
