@@ -50,10 +50,14 @@ RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
     && apt-get install -y \
     libpq-dev \
     libzip-dev \
+    libpng-dev \
+    libjpeg62-turbo-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# PostgreSQL and zip; pcntl so a worker hears `docker stop` and finishes its job (WHIT-2033)
-RUN docker-php-ext-install pgsql pdo_pgsql zip pcntl
+# PostgreSQL and zip; pcntl so a worker hears `docker stop` and finishes its job (WHIT-2033);
+# gd redraws the picture of a problem report, so nothing a camera added is kept (WHIT-2180)
+RUN docker-php-ext-configure gd --with-jpeg \
+    && docker-php-ext-install pgsql pdo_pgsql zip pcntl gd
 
 # Upload limits, raised ABOVE the application's own ceilings on purpose.
 #
@@ -198,17 +202,19 @@ FROM base AS release
 # the extensions are already compiled. Left in, they were most of the image's
 # Trivy findings: libc6-dev pulls linux-libc-dev, the kernel headers, and every
 # kernel CVE is reported against that package whether or not a header is ever
-# read. The shared libraries the two extensions link (libpq5, libzip5) are
+# read. The shared libraries the extensions link (libpq5, libzip5,
+# libpng16-16t64, libjpeg62-turbo) are
 # marked manual first so the purge keeps them. libc6-dev is named on its own
 # because the base image marks it manual, so auto-remove would leave it. The
 # base stage is untouched: dev and staging composes build it and may still
 # install extensions there.
-RUN apt-mark manual libpq5 libzip5 \
-    && apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev libpq-dev libzip-dev \
+RUN apt-mark manual libpq5 libzip5 libpng16-16t64 libjpeg62-turbo \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev \
     && rm -rf /var/lib/apt/lists/* \
     && php -m | grep -qx pgsql \
     && php -m | grep -qx pdo_pgsql \
-    && php -m | grep -qx zip
+    && php -m | grep -qx zip \
+    && php -r 'exit(function_exists("imagecreatefromjpeg") && function_exists("imagepng") ? 0 : 1);'
 
 COPY --from=release-build /app /app
 

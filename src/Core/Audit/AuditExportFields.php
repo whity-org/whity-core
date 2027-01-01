@@ -219,6 +219,8 @@ final class AuditExportFields
         'private_chat.invites_asked' => ['count', 'again'],
         'private_chat.invites_stopped' => ['count'],
         'private_chat.report_decided' => ['outcome'],
+        'problem_report.passed_on' => ['picture'],
+        'problem_report.status_changed' => ['from', 'to'],
         'route.opinion_answered' => self::OPINION,
         'route.opinion_cancelled' => self::OPINION,
         'route.opinion_note_edited' => self::OPINION,

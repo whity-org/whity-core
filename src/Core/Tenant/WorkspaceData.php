@@ -123,7 +123,7 @@ final class WorkspaceData
         // The files of all of these, pictures kept for link previews, and what
         // is left of a document or form that was deleted.
         'stored_files' => "(t.kind = 'chat_link_picture'"
-            . " OR (t.kind IN ('document_source', 'form_upload', 'form_banner') AND {unused:t})"
+            . " OR (t.kind IN ('document_source', 'form_upload', 'form_banner', 'problem_picture') AND {unused:t})"
             . ' OR EXISTS (SELECT 1 FROM form_uploads pu WHERE pu.stored_file_id = t.id AND pu.tenant_id = t.tenant_id AND pu.submission_id IS NULL)'
             . ' OR EXISTS (SELECT 1 FROM chat_attachments pa WHERE pa.stored_file_id = t.id AND pa.tenant_id = t.tenant_id AND {chat:pa.conversation_id})'
             // A file can be in several documents: private only while every one of them is.

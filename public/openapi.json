@@ -112261,6 +112261,624 @@
                 }
             }
         },
+        "/api/v1/me/problem-reports": {
+            "post": {
+                "operationId": "post_api_v1_me_problem_reports",
+                "summary": "Report a problem",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: `words_too_long`, `words_not_text`, `picture_too_large`, `picture_wrong_type`, `picture_too_many_pixels`, `picture_unreadable`, `picture_unavailable`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProblemReportRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "report": {
+                                        "type": "string",
+                                        "description": "The same JSON, as text."
+                                    },
+                                    "picture": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "required": [
+                                    "report"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many in an hour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Pictures can't be taken right now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/problem-reports/{number}": {
+            "delete": {
+                "operationId": "delete_api_v1_me_problem_reports_number",
+                "summary": "Delete a problem you reported",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "For everybody, with its picture and answers. It can't be undone.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_me_problem_reports_number",
+                "summary": "Read a problem you reported",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report and its answers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/problem-reports/{number}/answers": {
+            "post": {
+                "operationId": "post_api_v1_me_problem_reports_number_answers",
+                "summary": "Write back",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Writing on a closed report opens it again. Codes: `words_empty`, `words_too_long`, `words_not_text`.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProblemReportAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many in an hour",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/problem-reports/{number}/close": {
+            "post": {
+                "operationId": "post_api_v1_me_problem_reports_number_close",
+                "summary": "Say that it works now",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Closes the report.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MyProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/problem-reports/{number}/picture": {
+            "get": {
+                "operationId": "get_api_v1_me_problem_reports_number_picture",
+                "summary": "The picture you sent",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture, drawn again without what a camera adds",
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/push-devices": {
             "delete": {
                 "operationId": "delete_api_v1_me_push_devices",
@@ -123131,6 +123749,313 @@
                     },
                     "404": {
                         "description": "Assignment not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/passed-on-problem-reports": {
+            "get": {
+                "operationId": "get_api_v1_passed_on_problem_reports",
+                "summary": "List the problem reports passed on to you",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "For the platform administrators, in the system workspace. Newest first.",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "From 1",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "description": "Up to 100; 25 if left out",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The reports",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PassedOnProblemReportWithId"
+                                            }
+                                        },
+                                        "page": {
+                                            "type": "integer"
+                                        },
+                                        "per_page": {
+                                            "type": "integer"
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "page",
+                                        "per_page",
+                                        "total"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/passed-on-problem-reports/{id}": {
+            "get": {
+                "operationId": "get_api_v1_passed_on_problem_reports_id",
+                "summary": "Read a problem report passed on to you",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PassedOnProblemReportWithId"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/passed-on-problem-reports/{id}/picture": {
+            "get": {
+                "operationId": "get_api_v1_passed_on_problem_reports_id_picture",
+                "summary": "The picture of a report passed on to you",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture, drawn again without what a camera adds",
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -137010,6 +137935,918 @@
                 }
             }
         },
+        "/api/v1/problem-reports": {
+            "get": {
+                "operationId": "get_api_v1_problem_reports",
+                "summary": "List the problems people reported",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Of this workspace, newest first.",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "Open is new and being looked at",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "open",
+                                "closed"
+                            ],
+                            "default": "open"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "From 1",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "description": "Up to 100; 25 if left out",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The reports",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProblemReportSummary"
+                                            }
+                                        },
+                                        "counts": {
+                                            "$ref": "#/components/schemas/ProblemReportCounts"
+                                        },
+                                        "page": {
+                                            "type": "integer"
+                                        },
+                                        "per_page": {
+                                            "type": "integer"
+                                        },
+                                        "total": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "counts",
+                                        "page",
+                                        "per_page",
+                                        "total"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/problem-reports/count": {
+            "get": {
+                "operationId": "get_api_v1_problem_reports_count",
+                "summary": "How many reports there are",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "`new` is the number beside the menu: reports nobody looked at yet.",
+                "responses": {
+                    "200": {
+                        "description": "The counts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProblemReportCounts"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/problem-reports/{number}": {
+            "get": {
+                "operationId": "get_api_v1_problem_reports_number",
+                "summary": "Read one report",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_problem_reports_number",
+                "summary": "Change the status of a report",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Code: `status_unknown`.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProblemReportStatusRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/problem-reports/{number}/answers": {
+            "post": {
+                "operationId": "post_api_v1_problem_reports_number_answers",
+                "summary": "Answer a report",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Somebody signed in hears of it in their Inbox and by email. A visitor gets the answer by email, if they gave an address. Codes: `words_empty`, `words_too_long`, `words_not_text`, `no_way_to_answer`.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProblemReportAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProblemReport"
+                                        },
+                                        "emailed": {
+                                            "type": "boolean",
+                                            "nullable": true,
+                                            "description": "For a visitor: whether the email went. Null for somebody signed in."
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "emailed"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A visitor who gave no address can't be answered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/problem-reports/{number}/passing-on": {
+            "get": {
+                "operationId": "get_api_v1_problem_reports_number_passing_on",
+                "summary": "See what the platform administrators would read",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "Exactly what they read once it is passed on. Nothing is passed on by reading this.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "picture",
+                        "in": "query",
+                        "required": false,
+                        "description": "False to leave the picture out",
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What they would read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PassedOnProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_problem_reports_number_passing_on",
+                "summary": "Pass a report on to the platform administrators",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "They can read it from then on, and nothing else: not who reported it, nor the answers. A second time changes nothing. Code: `picture_choice_missing`.",
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProblemReportPassOnRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProblemReport"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/problem-reports/{number}/picture": {
+            "get": {
+                "operationId": "get_api_v1_problem_reports_number_picture",
+                "summary": "The picture of a report",
+                "tags": [
+                    "problem reports"
+                ],
+                "parameters": [
+                    {
+                        "name": "number",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The picture, drawn again without what a camera adds",
+                        "content": {
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed, or not a person",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such report here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/profiles/{id}/relations": {
             "get": {
                 "operationId": "get_api_v1_profiles_id_relations",
@@ -149102,6 +150939,312 @@
                     },
                     "503": {
                         "description": "Temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/problem-reports": {
+            "post": {
+                "operationId": "post_api_v1_public_problem_reports",
+                "summary": "Report a problem on a workspace's own site",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "For a page that only the site's address names, such as its sign-in. No sign-in. Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: those of a signed-in report, and `no_workspace`, `email_invalid`, `bot_check_needed` (with `provider` and `site_key`), `bot_check_failed`, `bot_check_unavailable`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublicProblemReportRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "report": {
+                                        "type": "string",
+                                        "description": "The same JSON, as text."
+                                    },
+                                    "picture": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "required": [
+                                    "report"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Received",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "number": {
+                                                    "type": "integer"
+                                                },
+                                                "label": {
+                                                    "type": "string"
+                                                },
+                                                "answer_by_email": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "number",
+                                                "label",
+                                                "answer_by_email"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many from one address in an hour, or to one workspace in a day",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Reports, or pictures, can't be taken right now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/problem-reports/{page}/{key}": {
+            "post": {
+                "operationId": "post_api_v1_public_problem_reports_page_key",
+                "summary": "Report a problem on a public page",
+                "tags": [
+                    "problem reports"
+                ],
+                "description": "`page` and the `key` in that page's address: `form`, `verify`, `manage-booking`, `waitlist-offer`, `quote`, `proposal`, `proposal-scope` and `proposal-questions` with the code of the link; `booking`, `menu`, `chat`, `join` and `customer-area` with the workspace's handle. No sign-in. Send JSON, or a form with the JSON in `report` and a PNG or JPG of up to 5 MB in `picture`. A field that is not listed, or a fact in another form, is left out and the report is still taken. Codes: those of a signed-in report, and `no_workspace`, `email_invalid`, `bot_check_needed` (with `provider` and `site_key`), `bot_check_failed`, `bot_check_unavailable`.",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PublicProblemReportRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "report": {
+                                        "type": "string",
+                                        "description": "The same JSON, as text."
+                                    },
+                                    "picture": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                },
+                                "required": [
+                                    "report"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Received",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "number": {
+                                                    "type": "integer"
+                                                },
+                                                "label": {
+                                                    "type": "string"
+                                                },
+                                                "answer_by_email": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "number",
+                                                "label",
+                                                "answer_by_email"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something to put right: `details.code` says what",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many from one address in an hour, or to one workspace in a day",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Reports, or pictures, can't be taken right now",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -234389,6 +236532,110 @@
                     "share"
                 ]
             },
+            "MyProblemReport": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "As people say it: P-1041."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "looking",
+                            "closed"
+                        ]
+                    },
+                    "words": {
+                        "type": "string"
+                    },
+                    "picture": {
+                        "type": "boolean"
+                    },
+                    "answers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "by": {
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer",
+                                            "nullable": true
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name"
+                                    ],
+                                    "nullable": true,
+                                    "description": "Null when the name of the team's person is not for you."
+                                },
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "from_team": {
+                                    "type": "boolean"
+                                },
+                                "body": {
+                                    "type": "string"
+                                },
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                }
+                            },
+                            "required": [
+                                "by",
+                                "id",
+                                "from_team",
+                                "body",
+                                "at"
+                            ]
+                        }
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "closed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "passed_on_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "When an admin passed it on to the platform administrators."
+                    },
+                    "goes_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it is deleted by itself, as things stand."
+                    }
+                },
+                "required": [
+                    "number",
+                    "label",
+                    "status",
+                    "words",
+                    "picture",
+                    "answers",
+                    "sent_at",
+                    "closed_at",
+                    "passed_on_at",
+                    "goes_at"
+                ]
+            },
             "MyRouteOpinion": {
                 "type": "object",
                 "properties": {
@@ -236527,6 +238774,224 @@
                     "perPage",
                     "total",
                     "totalPages"
+                ]
+            },
+            "PassedOnProblemReport": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "integer"
+                    },
+                    "words": {
+                        "type": "string"
+                    },
+                    "picture": {
+                        "type": "boolean"
+                    },
+                    "passed_on": {
+                        "type": "object",
+                        "properties": {
+                            "workspace": {
+                                "type": "string"
+                            },
+                            "by": {
+                                "type": "string"
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "required": [
+                            "workspace",
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "doing": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the person was doing, as `domain:key` of a text."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "maxItems": 30,
+                        "items": {
+                            "$ref": "#/components/schemas/ProblemReportStep"
+                        }
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "browser": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "device": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "screen": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "integer"
+                            },
+                            "height": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height"
+                        ],
+                        "nullable": true
+                    },
+                    "version": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "number",
+                    "words",
+                    "picture",
+                    "passed_on",
+                    "page",
+                    "doing",
+                    "steps",
+                    "language",
+                    "browser",
+                    "device",
+                    "screen",
+                    "version",
+                    "sent_at"
+                ]
+            },
+            "PassedOnProblemReportWithId": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "number": {
+                        "type": "integer"
+                    },
+                    "words": {
+                        "type": "string"
+                    },
+                    "picture": {
+                        "type": "boolean"
+                    },
+                    "passed_on": {
+                        "type": "object",
+                        "properties": {
+                            "workspace": {
+                                "type": "string"
+                            },
+                            "by": {
+                                "type": "string"
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            }
+                        },
+                        "required": [
+                            "workspace",
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "doing": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the person was doing, as `domain:key` of a text."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "maxItems": 30,
+                        "items": {
+                            "$ref": "#/components/schemas/ProblemReportStep"
+                        }
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "browser": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "device": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "screen": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "integer"
+                            },
+                            "height": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height"
+                        ],
+                        "nullable": true
+                    },
+                    "version": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "id",
+                    "number",
+                    "words",
+                    "picture",
+                    "passed_on",
+                    "page",
+                    "doing",
+                    "steps",
+                    "language",
+                    "browser",
+                    "device",
+                    "screen",
+                    "version",
+                    "sent_at"
                 ]
             },
             "PasswordResetApproverCoverageResponse": {
@@ -243603,6 +246068,514 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "ProblemReport": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "As people say it: P-1041."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "looking",
+                            "closed"
+                        ]
+                    },
+                    "words": {
+                        "type": "string"
+                    },
+                    "picture": {
+                        "type": "boolean"
+                    },
+                    "reporter": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "member",
+                                    "customer",
+                                    "visitor"
+                                ],
+                                "description": "A visitor was not signed in."
+                            },
+                            "profile_id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "email": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "profile_id",
+                            "name",
+                            "email"
+                        ]
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "closed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "doing": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the person was doing, as `domain:key` of a text."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "maxItems": 30,
+                        "items": {
+                            "$ref": "#/components/schemas/ProblemReportStep"
+                        }
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "browser": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "device": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "screen": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "integer"
+                            },
+                            "height": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height"
+                        ],
+                        "nullable": true
+                    },
+                    "version": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "answers": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "from_team": {
+                                    "type": "boolean"
+                                },
+                                "by": {
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer",
+                                            "nullable": true
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name"
+                                    ]
+                                },
+                                "body": {
+                                    "type": "string"
+                                },
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "from_team",
+                                "by",
+                                "body",
+                                "at"
+                            ]
+                        }
+                    },
+                    "can_answer": {
+                        "type": "boolean",
+                        "description": "False for a visitor who gave no address."
+                    },
+                    "passed_on": {
+                        "type": "object",
+                        "properties": {
+                            "by": {
+                                "type": "object",
+                                "properties": {
+                                    "profile_id": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "profile_id",
+                                    "name"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "picture": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "by",
+                            "at",
+                            "picture"
+                        ],
+                        "nullable": true
+                    },
+                    "goes_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When it is deleted by itself, as things stand."
+                    }
+                },
+                "required": [
+                    "number",
+                    "label",
+                    "status",
+                    "words",
+                    "picture",
+                    "reporter",
+                    "page",
+                    "sent_at",
+                    "closed_at",
+                    "doing",
+                    "steps",
+                    "language",
+                    "browser",
+                    "device",
+                    "screen",
+                    "version",
+                    "answers",
+                    "can_answer",
+                    "passed_on",
+                    "goes_at"
+                ]
+            },
+            "ProblemReportAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "body": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                    }
+                },
+                "required": [
+                    "body"
+                ]
+            },
+            "ProblemReportCounts": {
+                "type": "object",
+                "properties": {
+                    "new": {
+                        "type": "integer"
+                    },
+                    "open": {
+                        "type": "integer"
+                    },
+                    "closed": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "new",
+                    "open",
+                    "closed"
+                ]
+            },
+            "ProblemReportPassOnRequest": {
+                "type": "object",
+                "properties": {
+                    "picture": {
+                        "type": "boolean",
+                        "description": "Whether the picture goes along."
+                    }
+                },
+                "required": [
+                    "picture"
+                ]
+            },
+            "ProblemReportRequest": {
+                "type": "object",
+                "properties": {
+                    "words": {
+                        "type": "string",
+                        "maxLength": 4000
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "doing": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the person was doing, as `domain:key` of a text."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "opened",
+                                        "pressed",
+                                        "failed"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "nullable": true,
+                                    "description": "A key of Whity's own texts, as `domain:key`."
+                                },
+                                "count": {
+                                    "type": "integer"
+                                },
+                                "status": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "For a failure: the HTTP status."
+                                },
+                                "reference": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "For a failure: the error reference, such as 7f3a-91c2."
+                                }
+                            },
+                            "required": [
+                                "at",
+                                "kind"
+                            ]
+                        },
+                        "description": "The newest 30 are kept."
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "screen": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "integer"
+                            },
+                            "height": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height"
+                        ]
+                    },
+                    "version": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ProblemReportStatusRequest": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "looking",
+                            "closed"
+                        ]
+                    }
+                },
+                "required": [
+                    "status"
+                ]
+            },
+            "ProblemReportStep": {
+                "type": "object",
+                "properties": {
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "opened",
+                            "pressed",
+                            "failed"
+                        ]
+                    },
+                    "label": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A key of Whity's own texts, as `domain:key`."
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For a failure: the HTTP status."
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "For a failure: the error reference, such as 7f3a-91c2."
+                    }
+                },
+                "required": [
+                    "at",
+                    "kind",
+                    "label",
+                    "count",
+                    "status",
+                    "reference"
+                ]
+            },
+            "ProblemReportSummary": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "integer"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "As people say it: P-1041."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "looking",
+                            "closed"
+                        ]
+                    },
+                    "words": {
+                        "type": "string"
+                    },
+                    "picture": {
+                        "type": "boolean"
+                    },
+                    "reporter": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "member",
+                                    "customer",
+                                    "visitor"
+                                ],
+                                "description": "A visitor was not signed in."
+                            },
+                            "profile_id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "email": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "profile_id",
+                            "name",
+                            "email"
+                        ]
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "sent_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "closed_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "number",
+                    "label",
+                    "status",
+                    "words",
+                    "picture",
+                    "reporter",
+                    "page",
+                    "sent_at",
+                    "closed_at"
                 ]
             },
             "ProductConnection": {
@@ -251099,6 +254072,108 @@
                     "categories",
                     "brand"
                 ]
+            },
+            "PublicProblemReportRequest": {
+                "type": "object",
+                "properties": {
+                    "words": {
+                        "type": "string",
+                        "maxLength": 4000
+                    },
+                    "page": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "A route such as /documents/[id], or `domain:key` of a text."
+                    },
+                    "doing": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "nullable": true,
+                        "description": "What the person was doing, as `domain:key` of a text."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "opened",
+                                        "pressed",
+                                        "failed"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "nullable": true,
+                                    "description": "A key of Whity's own texts, as `domain:key`."
+                                },
+                                "count": {
+                                    "type": "integer"
+                                },
+                                "status": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "For a failure: the HTTP status."
+                                },
+                                "reference": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "For a failure: the error reference, such as 7f3a-91c2."
+                                }
+                            },
+                            "required": [
+                                "at",
+                                "kind"
+                            ]
+                        },
+                        "description": "The newest 30 are kept."
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ]
+                    },
+                    "screen": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "integer"
+                            },
+                            "height": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height"
+                        ]
+                    },
+                    "version": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "maxLength": 254,
+                        "description": "Only to get an answer."
+                    },
+                    "website": {
+                        "type": "string",
+                        "description": "Hidden from people. Send it empty."
+                    },
+                    "bot_token": {
+                        "type": "string"
+                    }
+                }
             },
             "PublicProposal": {
                 "type": "object",

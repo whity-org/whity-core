@@ -53,7 +53,10 @@ final class StoredFiles
     /** WHIT-2041: the picture on top of a form that was deleted. Recorded only then; a form in use names it itself. */
     public const FORM_BANNER = 'form_banner';
 
-    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO, self::FORM_BANNER];
+    /** WHIT-2180: the picture of a problem report, redrawn without what a camera adds. */
+    public const PROBLEM_PICTURE = 'problem_picture';
+
+    public const KINDS = [self::FORM_UPLOAD, self::DOCUMENT_SOURCE, self::DOCUMENT_ARTIFACT, self::CHAT_ATTACHMENT, self::VISIT_FILE, self::PROPOSAL_PAPER, self::CHAT_LINK_PICTURE, self::CATALOGUE_PHOTO, self::FORM_BANNER, self::PROBLEM_PICTURE];
 
     /** Every column that points at a file: a file one of them names is in use. */
     public const POINTERS = [
@@ -66,6 +69,7 @@ final class StoredFiles
         'document_source_files' => 'stored_file_id',
         'form_uploads' => 'stored_file_id',
         'inv_items' => 'image_file_id',
+        'problem_reports' => 'picture_file_id',
         'prop_phase_quotes' => 'paper_file_id',
     ];
 
