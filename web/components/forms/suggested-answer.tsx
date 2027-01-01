@@ -91,7 +91,7 @@ export function QuickAnswers({
   }
 
   return (
-    <div role="group" aria-label={t('suggest.quick', 'Quick answers: {question}', { question: label })} className="flex flex-wrap gap-2" data-testid="quick-answers">
+    <div data-private="" role="group" aria-label={t('suggest.quick', 'Quick answers: {question}', { question: label })} className="flex flex-wrap gap-2" data-testid="quick-answers">
       {choices.map((choice) => (
         <button
           key={choice.words}

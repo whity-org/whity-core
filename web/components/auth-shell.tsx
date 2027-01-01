@@ -19,6 +19,7 @@ import { TenantLogo } from '@whity/ui/tenant-logo';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
+import { ReportAtFoot } from '@/components/problem-reports/report-problem';
 import { useBranding } from '@/lib/branding-context';
 import type { Branding } from '@/lib/branding';
 import { SkinSignIn } from '@/components/skin/skin-sign-in';
@@ -57,6 +58,7 @@ export function AuthShell({
     return (
       <SkinSignIn title={title} subtitle={subtitle} icon={icon} verify={Boolean(aside)} skin={branding.skin}>
         {children}
+        <ReportAtFoot known={false} className="mt-6" />
       </SkinSignIn>
     );
   }
@@ -108,6 +110,7 @@ export function AuthShell({
               <OperatorCreditLine credit={branding.credit} />
             </footer>
           ) : null}
+          <ReportAtFoot known={false} className="mt-3 self-center" />
         </main>
         {aside}
       </div>
@@ -115,7 +118,7 @@ export function AuthShell({
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-4">
       <div className="w-full max-w-md space-y-5 rounded-card border border-border bg-card p-6 shadow-sm sm:p-8">
         <div className="flex flex-col items-center gap-4 text-center">
           {branding.logoWideUrl ? (
@@ -140,6 +143,7 @@ export function AuthShell({
         </div>
         {children}
       </div>
+      <ReportAtFoot known={false} />
     </div>
   );
 }

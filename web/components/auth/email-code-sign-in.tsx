@@ -15,6 +15,7 @@ import { Button } from '@whity/ui/button';
 import { OtpInput } from '@whity/ui/otp-input';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Input } from '@/components/ui/input';
+import { ReportOffer } from '@/components/problem-reports/report-problem';
 import { NothingCame } from '@/components/auth/nothing-came';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { api } from '@/lib/api/client';
@@ -304,6 +305,7 @@ export function EmailCodeSignIn({
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   );
+  const offer = <ReportOffer message={error} />;
 
   function changeEmail() {
     setChallenge(null);
@@ -386,6 +388,7 @@ export function EmailCodeSignIn({
           </Button>
         </div>
         {notSent && password}
+        {offer}
       </form>
     );
   }
@@ -492,6 +495,7 @@ export function EmailCodeSignIn({
         !done && <NothingCame />
       )}
       {!done && password}
+      {offer}
     </form>
   );
 }

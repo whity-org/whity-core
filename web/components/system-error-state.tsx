@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { SystemState } from '@whity/ui/system-state';
@@ -15,7 +15,7 @@ import { latestErrorReference } from '@/lib/api/client';
  * gave its last failed call. With neither the copy button is left out: a value only
  * this browser knows would find nothing in the server's log.
  */
-export function SystemErrorState({ digest: givenDigest, onRetry }: { digest?: string; onRetry: () => void }) {
+export function SystemErrorState({ digest: givenDigest, onRetry, report }: { digest?: string; onRetry: () => void; /** Report a problem, where the page around still stands. */ report?: ReactNode }) {
   const t = useTranslation('common');
   const own = useSkinSystemState('alert');
   const [copied, setCopied] = useState(false);
@@ -56,6 +56,7 @@ export function SystemErrorState({ digest: givenDigest, onRetry }: { digest?: st
               {copied ? t('system.error.copied', 'Copied') : t('system.error.copy', 'Copy reference')}
             </Button>
           ) : null}
+          {report}
         </>
       }
     />

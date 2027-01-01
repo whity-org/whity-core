@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '@whity/ui/dialog';
 import { useTranslation } from '@whity/features/i18n';
+import { ReportOffer } from '@/components/problem-reports/report-problem';
 import { api } from '@/lib/api/client';
 
 /** What the server said the approver confirms with. */
@@ -327,6 +328,7 @@ export function ConfirmItsYouDialog({
           disabled={busy}
           autoFocus
         />
+        <ReportOffer message={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>
             {t('twoStep.identity.cancel', 'Cancel')}

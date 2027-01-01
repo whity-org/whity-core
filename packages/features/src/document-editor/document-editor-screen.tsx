@@ -100,6 +100,7 @@ export function DocumentEditorScreen({
   canComment = false,
   canManageLibrary = false,
   me,
+  headerActions,
 }: {
   id: string;
   adapter: DocumentEditorAdapter;
@@ -113,6 +114,8 @@ export function DocumentEditorScreen({
   /** The person at the keyboard, for their own cards. */
   me?: Actor & { kind: 'person' };
   onBack?: () => void;
+  /** The host's own buttons in the header; on a phone they are under More. */
+  headerActions?: React.ReactNode;
   path?: string;
   onCommandPalette?: () => void;
   /** Open in issuing mode (M4c). */
@@ -795,15 +798,18 @@ export function DocumentEditorScreen({
           services={editorServices}
           theme={theme?.tokens ?? null}
           headerActions={
-            // WHIT-785: the theme picker, on printed kinds the person may edit, not while issuing.
-            printed && editCapable && !issuingMode && themeChoices.length > 0 ? (
-              <ThemePicker
-                value={doc.theme}
-                themes={themeChoices}
-                disabled={conflict}
-                onChange={(next) => onChange({ ...doc, theme: next })}
-              />
-            ) : undefined
+            <>
+              {/* WHIT-785: the theme picker, on printed kinds the person may edit, not while issuing. */}
+              {printed && editCapable && !issuingMode && themeChoices.length > 0 && (
+                <ThemePicker
+                  value={doc.theme}
+                  themes={themeChoices}
+                  disabled={conflict}
+                  onChange={(next) => onChange({ ...doc, theme: next })}
+                />
+              )}
+              {headerActions}
+            </>
           }
           {...(printed && template
             ? {

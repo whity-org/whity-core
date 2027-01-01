@@ -17,6 +17,8 @@
  *    ({@link latestErrorReference}).
  * 5. "This needs a workspace" announces {@link WORKSPACE_NEEDED_EVENT}, so the
  *    plugin's screen can say it instead of showing an error.
+ * 6. A failure's status and reference, and nothing else of it, are kept among
+ *    the last steps of a problem report (`lib/problem-reports/steps.ts`).
  *
  * Responses are never thrown; callers branch on `{ data, error, response }`.
  * {@link apiFetch} is the same path for the few URLs the spec can't name
@@ -27,6 +29,7 @@
  */
 
 import { createApiClient as createPackageClient } from '@whity/api-client';
+import { noteFailed } from '@/lib/problem-reports/steps';
 import { refreshSession } from '@/lib/session-refresh';
 
 export type { paths, components, operations } from '@whity/api-client';
@@ -127,9 +130,21 @@ function appFetch(send: Transport): Transport {
       return new Response(null, { status: 204 });
     }
 
-    const response = await send(request);
+    let response: Response;
+    try {
+      response = await send(request);
+    } catch (error) {
+      // No answer at all. A request the page itself gave up is not a failure.
+      if (!request.signal?.aborted) noteFailed(request.method, null);
+      throw error;
+    }
+    const reference = response.headers?.get?.('X-Error-Reference') ?? null;
     if (response.status >= 500) {
-      lastErrorReference = response.headers?.get?.('X-Error-Reference') ?? lastErrorReference;
+      lastErrorReference = reference ?? lastErrorReference;
+    }
+    // WHIT-2180: for a problem report. A 401 is usually only a session being renewed.
+    if (response.status !== 401 || response.headers?.has?.(CREDENTIAL_REFUSAL_HEADER)) {
+      noteFailed(request.method, response.status, reference);
     }
     if (response.status === 409 && response.headers?.has?.(WORKSPACE_NEEDED_HEADER) && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(WORKSPACE_NEEDED_EVENT));

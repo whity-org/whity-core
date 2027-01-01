@@ -33,6 +33,7 @@ import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
+import { ReportAtFoot } from '@/components/problem-reports/report-problem';
 import { useBranding } from '@/lib/branding-context';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
@@ -400,10 +401,13 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
             </>
           )}
         </div>
-        <LanguageSwitcher
-          variant="dropdown"
-          className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <LanguageSwitcher
+            variant="dropdown"
+            className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          />
+          <ReportAtFoot known={form !== null} />
+        </div>
       </footer>
     </main>
   );

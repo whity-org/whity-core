@@ -586,6 +586,8 @@ function TextRenderer({ block }: { block: TextBlock }) {
   const value = useBoundText(block.value, block.valueFrom);
   return (
     <p
+      // A value of a record, not words of the page.
+      data-private={block.valueFrom === undefined ? undefined : ''}
       className={cn(
         'text-xs/relaxed',
         block.tone === 'muted' ? 'text-muted-foreground' : 'text-foreground'

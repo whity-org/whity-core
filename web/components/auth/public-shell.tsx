@@ -6,6 +6,7 @@ import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { SkinBrand } from '@/components/skin/skin-brand';
+import { ReportAtFoot } from '@/components/problem-reports/report-problem';
 import { useBranding, WorkspaceBrandProvider, type WorkspaceBrand } from '@/lib/branding-context';
 
 /**
@@ -26,12 +27,12 @@ export function PublicShell({
   /** The workspace's own brand when the page's API sent it (WHIT-1014); else the host's. */
   brand?: WorkspaceBrand | null;
 }) {
-  const frame = <ShellFrame wide={wide}>{children}</ShellFrame>;
+  const frame = <ShellFrame wide={wide} known={Boolean(brand)}>{children}</ShellFrame>;
   return brand ? <WorkspaceBrandProvider brand={brand}>{frame}</WorkspaceBrandProvider> : frame;
 }
 
 /** Inside the brand provider, so the logo is the workspace's when one was given. */
-function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) {
+function ShellFrame({ children, wide, known }: { children: ReactNode; wide: boolean; known: boolean }) {
   const branding = useBranding();
   const t = useTranslation('auth');
   const width = wide ? 'max-w-2xl' : 'max-w-md';
@@ -61,10 +62,13 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
           {branding.builtOnWhity && <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />}
           {branding.builtOnWhity && <OperatorCreditLine credit={branding.credit} />}
         </div>
-        <LanguageSwitcher
-          variant="dropdown"
-          className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <LanguageSwitcher
+            variant="dropdown"
+            className="h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          />
+          <ReportAtFoot known={known} />
+        </div>
       </footer>
     </main>
   );

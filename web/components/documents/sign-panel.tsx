@@ -22,6 +22,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { ReportOffer } from '@/components/problem-reports/report-problem';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useChangedSince } from './route-where';
@@ -283,6 +284,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
           <AlertDescription>{refusal}</AlertDescription>
         </Alert>
       )}
+      <ReportOffer message={refusal} />
 
       {!declining && (
         <>

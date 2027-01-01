@@ -10,6 +10,7 @@ import { api } from '@/lib/api/client';
 import { DOCUMENTS_COMMENT, DOCUMENTS_ISSUE, DOCUMENTS_PUBLISH, DOCUMENTS_SUGGEST, DOCUMENTS_WRITE } from '@/lib/capabilities';
 import { issueHref } from '@/lib/documents/issue';
 import { documentSourcesSaying } from '@/lib/documents/sources';
+import { ReportInEditor } from '@/components/problem-reports/report-problem';
 import { usePaperRefusal } from '@/components/documents/use-paper-refusal';
 
 /**
@@ -77,6 +78,7 @@ export default function DocumentSourcePage({
       // E.22: the workspace library is managed with documents:publish until documents:library:manage exists.
       canManageLibrary={hasPermission(DOCUMENTS_PUBLISH)}
       me={me}
+      headerActions={<ReportInEditor />}
       onBack={() => (issuing ? router.push('/admin/document-library') : router.push(isTemplate ? '/admin/document-templates' : '/admin/document-sources'))}
       path={
         issuing

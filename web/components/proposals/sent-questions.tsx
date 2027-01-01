@@ -136,7 +136,7 @@ export function SetupAnswers({ setup }: { setup: NonNullable<Proposal['setup']> 
             <dt className="text-sm text-muted-foreground">
               <UserText>{words(question.text)}</UserText>
             </dt>
-            <dd className="font-medium">
+            <dd data-private="" className="font-medium">
               {question.answers.length === 0 ? (
                 <span className="font-normal text-muted-foreground">{t('proposals.answers.none', 'No answer')}</span>
               ) : (
@@ -152,7 +152,7 @@ export function SetupAnswers({ setup }: { setup: NonNullable<Proposal['setup']> 
         {setup.note !== '' && (
           <div className="sm:col-span-2">
             <dt className="text-sm text-muted-foreground">{t('proposals.answers.note', 'They also wrote')}</dt>
-            <dd>
+            <dd data-private="">
               <UserText className="whitespace-pre-line">{setup.note}</UserText>
             </dd>
           </div>

@@ -132,7 +132,7 @@ export function ReportFactsList({ facts, who }: { facts: ReportFacts; who?: stri
       ),
     ],
     [t('problemReport.fact.version', 'Version'), facts.version === null ? null : <bdi dir="ltr">{t('problemReport.fact.productVersion', '{product} {version}', { version: facts.version })}</bdi>],
-    [t('problemReport.fact.time', 'Time'), facts.sent_at === undefined ? null : dates.dateTime(facts.sent_at)],
+    [t('problemReport.fact.time', 'Time'), facts.sent_at === undefined ? t('problemReport.fact.onSend', 'When you press Send') : dates.dateTime(facts.sent_at)],
   ];
 
   return (

@@ -18,6 +18,7 @@ let mockItems: { href: string }[] = [];
 let mockMemberships: Membership[] = [];
 const mockT = (_key: string, text: string) => text;
 const mockRouter = { replace: mockReplace, push: jest.fn() };
+jest.mock('@/components/problem-reports/report-problem', () => ({ ReportInBar: () => null, ReportInEditor: () => null, ReportOffer: () => null }));
 jest.mock('next/navigation', () => ({ usePathname: () => '/admin/x/lab/7', useRouter: () => mockRouter }));
 jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: mockSession, memberships: mockMemberships, user: { tenant_id: 1 } }) }));

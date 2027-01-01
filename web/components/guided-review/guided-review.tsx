@@ -464,11 +464,11 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
               <dl className="grid gap-3.5">
                 <div className="grid">
                   <dt className="text-sm font-medium">{t('easyReview.before', 'Before')}</dt>
-                  <dd className="min-w-0 break-words whitespace-pre-line">{line(change.before)}</dd>
+                  <dd data-private="" className="min-w-0 break-words whitespace-pre-line">{line(change.before)}</dd>
                 </div>
                 <div className="grid rounded-control bg-success-tint px-4 py-3.5">
                   <dt className="text-sm font-medium">{t('easyReview.now', 'Now')}</dt>
-                  <dd className="min-w-0 font-semibold break-words whitespace-pre-line">{line(change.after)}</dd>
+                  <dd data-private="" className="min-w-0 font-semibold break-words whitespace-pre-line">{line(change.after)}</dd>
                 </div>
               </dl>
             </section>

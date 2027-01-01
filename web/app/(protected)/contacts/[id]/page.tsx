@@ -371,7 +371,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
               {fields.map((field) => (
                 <div key={field.key} className="grid grid-cols-[10rem_1fr] gap-3 py-2.5 text-sm">
                   <dt className="text-muted-foreground">{fieldLabel(field, language)}</dt>
-                  <dd>{fieldText(field, values[field.key], t('contacts.yes', 'Yes'), t('contacts.no', 'No')) || '–'}</dd>
+                  <dd data-private="">{fieldText(field, values[field.key], t('contacts.yes', 'Yes'), t('contacts.no', 'No')) || '–'}</dd>
                 </div>
               ))}
             </dl>
