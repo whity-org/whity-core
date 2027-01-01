@@ -62,7 +62,7 @@ export default function LoyaltyReportsPage() {
       try {
         return { asked, data: await workspaceReportsApi.table(report, range), refused: null };
       } catch (e) {
-        if (e instanceof ReportRequestError && e.serverMessage !== null) return { asked, data: null, refused: e.serverMessage };
+        if (e instanceof ReportRequestError && e.serverMessage !== null) return { asked, data: null, refused: e };
         throw e;
       }
     },
@@ -180,7 +180,7 @@ export default function LoyaltyReportsPage() {
           <LoadProblem forbidden={table.forbidden} message={t('reports.error', 'The report could not be loaded.')} onRetry={table.refetch} area={t('loyalty.area', 'loyalty')} />
         ) : shown?.refused ? (
           <Alert variant="destructive" role="alert">
-            <AlertDescription>{t('loyalty.report.dates', 'Choose dates at most a year apart, the first one before the last.')}</AlertDescription>
+            <AlertDescription>{typeof shown.refused.details.code === 'string' ? saveError(shown.refused) : t('loyalty.report.dates', 'Choose dates at most a year apart, the first one before the last.')}</AlertDescription>
           </Alert>
         ) : (
           <DataTable

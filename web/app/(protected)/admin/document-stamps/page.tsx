@@ -15,6 +15,7 @@
  * by restoring, so it asks nothing first (section 21: confirm by how undoable).
  */
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useCallback, useState } from 'react';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
@@ -40,6 +41,7 @@ type Editing = { stamp: CompanyStamp | null } | null;
 
 export default function DocumentStampsPage() {
   const t = useTranslation('documents');
+  const refused = useAdminRefusal();
   const { addToast } = useToast();
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const canWrite = hasPermission(DOCUMENTS_STAMPS);
@@ -134,7 +136,7 @@ export default function DocumentStampsPage() {
             } as never,
           });
           if (!response.ok) {
-            setProblem(refusalOf(err, failed));
+            setProblem(refusalOf(err, refused(err, failed, response.status)));
             return;
           }
           addToast(t('stamps.added', 'Stamp added'), 'success');
@@ -149,7 +151,7 @@ export default function DocumentStampsPage() {
               body: changes as never,
             });
             if (!response.ok) {
-              setProblem(refusalOf(err, failed));
+              setProblem(refusalOf(err, refused(err, failed, response.status)));
               return;
             }
           }
@@ -159,7 +161,7 @@ export default function DocumentStampsPage() {
               body: { people: draft.people, roles: draft.roles } as never,
             });
             if (!response.ok) {
-              setProblem(refusalOf(err, failed));
+              setProblem(refusalOf(err, refused(err, failed, response.status)));
               return;
             }
           }
@@ -173,7 +175,7 @@ export default function DocumentStampsPage() {
         setSaving(false);
       }
     },
-    [editing, addToast, refetch, t]
+    [editing, addToast, refetch, refused, t]
   );
 
   const setArchived = async (stamp: CompanyStamp, archive: boolean) => {
@@ -184,12 +186,13 @@ export default function DocumentStampsPage() {
         : await api.POST('/api/v1/document-stamps/{id}/restore', { params: { path: { id: stamp.id } } });
       if (!response.ok) {
         addToast(
-          refusalOf(
+          refused(
             err,
             archive
               ? t('stamps.archiveFailed', 'The stamp could not be archived. Try again.')
-              : t('stamps.restoreFailed', 'The stamp could not be restored. Try again.')
-          ).message,
+              : t('stamps.restoreFailed', 'The stamp could not be restored. Try again.'),
+            response.status
+          ),
           'error'
         );
         return;

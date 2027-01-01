@@ -109,18 +109,18 @@ final class TenantEmailDomainApiHandler
 
         $domain = isset($body['domain']) ? trim((string) $body['domain']) : '';
         if ($domain === '') {
-            return Response::error('domain is required', 422);
+            return Response::error('domain is required', 422, ['code' => 'domain_wrong']);
         }
         if (!$this->isValidDomain($domain)) {
-            return Response::error('domain must be a valid hostname (no scheme or path)', 422);
+            return Response::error('domain must be a valid hostname (no scheme or path)', 422, ['code' => 'domain_wrong']);
         }
 
         $defaultRoleId = isset($body['default_role_id']) ? (int) $body['default_role_id'] : 0;
         if ($defaultRoleId <= 0) {
-            return Response::error('default_role_id is required and must be a positive integer', 422);
+            return Response::error('default_role_id is required and must be a positive integer', 422, ['code' => 'role_needed']);
         }
         if (!$this->assignableRole->isAssignable($defaultRoleId, $tenantId)) {
-            return Response::error(self::FOREIGN_ROLE_MESSAGE, 422);
+            return Response::error(self::FOREIGN_ROLE_MESSAGE, 422, ['code' => 'role_gone']);
         }
         if (($refused = $this->refuseRoleGrant($request, $defaultRoleId, $tenantId)) !== null) {
             return $refused;
@@ -132,7 +132,7 @@ final class TenantEmailDomainApiHandler
             $id = $this->repo->insert($tenantId, $domain, $defaultRoleId, $autoProvision);
         } catch (\PDOException $e) {
             if (str_contains($e->getMessage(), 'UNIQUE') || str_contains($e->getMessage(), 'unique')) {
-                return Response::error('This domain is already registered for your tenant', 409);
+                return Response::error('This domain is already registered for your tenant', 409, ['code' => 'domain_exists']);
             }
             return Response::error('Failed to register domain', 500);
         }
@@ -173,7 +173,7 @@ final class TenantEmailDomainApiHandler
         // error further down.
         $existing = $this->repo->findById($id, $tenantId);
         if ($existing === null) {
-            return Response::error('Domain not found', 404);
+            return Response::error('Domain not found', 404, ['code' => 'domain_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -182,10 +182,10 @@ final class TenantEmailDomainApiHandler
         if (array_key_exists('default_role_id', $body)) {
             $defaultRoleId = (int) $body['default_role_id'];
             if ($defaultRoleId <= 0) {
-                return Response::error('default_role_id must be a positive integer', 422);
+                return Response::error('default_role_id must be a positive integer', 422, ['code' => 'role_needed']);
             }
             if (!$this->assignableRole->isAssignable($defaultRoleId, $tenantId)) {
-                return Response::error(self::FOREIGN_ROLE_MESSAGE, 422);
+                return Response::error(self::FOREIGN_ROLE_MESSAGE, 422, ['code' => 'role_gone']);
             }
         }
 
@@ -237,7 +237,7 @@ final class TenantEmailDomainApiHandler
 
         $row = $this->repo->findById($id, $tenantId);
         if ($row === null) {
-            return Response::error('Domain registration not found', 404);
+            return Response::error('Domain registration not found', 404, ['code' => 'domain_gone']);
         }
         if (($row['verified_at'] ?? null) !== null) {
             return Response::json(['data' => $this->withChallenge($row)]);
@@ -247,7 +247,7 @@ final class TenantEmailDomainApiHandler
         // then check DNS for the challenge record.
         $token = $this->repo->ensureToken($id, $tenantId);
         if ($token === null) {
-            return Response::error('Domain registration not found', 404);
+            return Response::error('Domain registration not found', 404, ['code' => 'domain_gone']);
         }
 
         $domain = (string) $row['domain'];
@@ -255,6 +255,7 @@ final class TenantEmailDomainApiHandler
             // Not proven — tell the admin exactly what to publish (no internal error).
             return Response::json([
                 'error'        => 'Domain ownership not verified. Publish the TXT record below, then try again.',
+                'details'      => ['code' => 'domain_unproven'],
                 'verification' => $this->challengeFor($domain, $token),
             ], 422);
         }
@@ -283,7 +284,7 @@ final class TenantEmailDomainApiHandler
 
         $affected = $this->repo->delete($id, $tenantId);
         if ($affected === 0) {
-            return Response::error('Domain registration not found', 404);
+            return Response::error('Domain registration not found', 404, ['code' => 'domain_gone']);
         }
 
         return Response::json([], 204);

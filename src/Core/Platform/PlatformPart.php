@@ -114,7 +114,14 @@ final class PlatformPart
             $value = is_string($value) ? trim($value) : $value;
             $problem = $field->problem($value);
             if ($problem !== null) {
-                throw PlatformRejectedException::field($in . '.' . $key, $problem);
+                [$code, $values] = match (true) {
+                    $value === null || $value === '' => ['answer_needed', []],
+                    $field->type === PlatformField::NUMBER => ['number_wrong', []],
+                    !is_string($value) || !in_array($field->type, [PlatformField::TEXT, PlatformField::LONG_TEXT], true) => ['choice_wrong', []],
+                    // The most a text holds is the SDK's own; its sentence is the one place that says it.
+                    default => ['text_long', ['max' => (int) preg_replace('/\D+/', '', $problem)]],
+                };
+                throw PlatformRejectedException::field($in . '.' . $key, $problem, code: $code, values: $values);
             }
             if ($value !== null && $value !== '') {
                 $out[$key] = $value;

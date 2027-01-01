@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
@@ -50,15 +51,6 @@ interface Role {
   name: string;
 }
 
-/** Read the `{ error }` / `{ error, details }` envelope from a failed response's parsed body. */
-function readError(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object' && 'error' in body) {
-    const value = (body as { error?: unknown }).error;
-    if (typeof value === 'string' && value !== '') return value;
-  }
-  return fallback;
-}
-
 /**
  * Tenant email-domain policy admin — WC-ac35b6cf.
  *
@@ -74,6 +66,7 @@ export default function EmailDomainsPage() {
   const { addToast } = useToast();
   const { has, loading: capabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const readError = useAdminRefusal();
 
   const [addingOpen, setAddingOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
@@ -122,18 +115,15 @@ export default function EmailDomainsPage() {
   }
 
   const handleVerify = async (domain: EmailDomain) => {
-    const { response: res, data, error } = await api.POST('/api/v1/email-domains/{id}/verify', {
+    const { response: res, error } = await api.POST('/api/v1/email-domains/{id}/verify', {
       params: { path: { id: domain.id } },
     });
-    const body: unknown = (res.ok ? data : error) ?? {};
     if (!res.ok) {
       // 422 still returns a body with the challenge instructions — refresh so
       // the card shows the (possibly regenerated) TXT record instead of just
       // toasting an error and leaving the admin stuck.
       addToast(
-        body && typeof body === 'object' && 'error' in body
-          ? String((body as { error: unknown }).error)
-          : t('settings.emailDomains.verify.notYet', 'Domain ownership not verified yet.'),
+        readError(error, t('settings.emailDomains.verify.notYet', 'Domain ownership not verified yet.')),
         'error'
       );
       refetch();
@@ -405,6 +395,7 @@ function DomainFormCard({
   addToast: (m: string, t: 'success' | 'error' | 'info' | 'warning') => void;
 }) {
   const t = useTranslation('admin');
+  const readError = useAdminRefusal();
   const [domain, setDomain] = useState('');
   const [defaultRoleId, setDefaultRoleId] = useState<number | ''>(
     editing?.default_role_id ?? roles[0]?.id ?? ''

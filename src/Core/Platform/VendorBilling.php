@@ -171,7 +171,7 @@ final class VendorBilling
             throw match (true) {
                 $e->isTransient() => self::unreachable(),
                 $e->reason === BillingPortalException::REASON_REFUSED => PlatformRejectedException::conflict('not_sold', 'This platform can\'t take this payment yet. Ask the platform how to pay.'),
-                default => new PlatformRejectedException('The payment could not be started. Try again.', 502),
+                default => new PlatformRejectedException('The payment could not be started. Try again.', 502, ['code' => 'payment_failed']),
             };
         }
     }
@@ -510,7 +510,7 @@ final class VendorBilling
 
     private static function unreachable(): PlatformRejectedException
     {
-        return new PlatformRejectedException('Payments can\'t be reached right now. Try again in a few minutes.', 503);
+        return new PlatformRejectedException('Payments can\'t be reached right now. Try again in a few minutes.', 503, ['code' => 'payments_away']);
     }
 
     /** @param array<string, int> $at */

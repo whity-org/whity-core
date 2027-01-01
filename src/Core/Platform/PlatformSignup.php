@@ -53,7 +53,7 @@ final class PlatformSignup
             $this->membership->mayApply($ownerTenantId, $tenantId);
             $form = $this->form($platform);
         } catch (PlatformRejectedException $e) {
-            $code = $e->extra['code'] ?? 'not_open';
+            $code = $e->status === 404 ? 'not_open' : $e->extra['code'] ?? 'not_open';
             $why = ['code' => is_string($code) ? $code : 'not_open', 'message' => $e->clientMessage];
         }
 
@@ -116,7 +116,7 @@ final class PlatformSignup
         $this->membership->mayApply($ownerTenantId, $tenantId);
         $form = $this->form($platform);
         if ($form === null || !in_array(FieldType::FILE, array_column($form['fields'], 'field_type'), true)) {
-            throw new PlatformRejectedException('This platform does not ask for a file');
+            throw new PlatformRejectedException('This platform does not ask for a file', extra: ['code' => 'no_file']);
         }
         try {
             $type = FormUploadPolicy::assertAcceptable($file['bytes'], $file['media_type'], FormUploadPolicy::PUBLIC_MAX_BYTES);

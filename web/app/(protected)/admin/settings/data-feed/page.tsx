@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
@@ -21,7 +22,7 @@ import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { NewKeySheet } from './new-key-sheet';
-import { datasetsText, errorText, expiryText, lastUsed, type FeedKey, type FeedOverview } from './feed-shared';
+import { datasetsText, expiryText, lastUsed, type FeedKey, type FeedOverview } from './feed-shared';
 
 /**
  * Settings › Connect a tool (WHIT-1470, design section 43 §7.1, DF.16): the
@@ -33,6 +34,7 @@ import { datasetsText, errorText, expiryText, lastUsed, type FeedKey, type FeedO
  */
 export default function DataFeedPage() {
   const t = useTranslation('admin');
+  const errorText = useAdminResponseRefusal();
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const { has, loading: capabilitiesLoading } = useCapabilities();

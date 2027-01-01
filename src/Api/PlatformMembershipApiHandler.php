@@ -133,7 +133,7 @@ final class PlatformMembershipApiHandler
             try {
                 $file = UploadedFilePart::read($request, 'file');
             } catch (UploadedFilePartException $e) {
-                return Response::error($e->clientMessage, $e->status);
+                return Response::error($e->clientMessage, $e->status, $e->status === 422 ? ['code' => 'upload_big'] : []);
             }
 
             return $this->signup->upload($owner, $tenantId, $profileId, $file);

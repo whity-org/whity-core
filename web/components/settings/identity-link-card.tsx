@@ -1,5 +1,6 @@
 'use client';
 
+import { useAccountRefusal } from '@/components/use-account-refusal';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api/client';
@@ -32,6 +33,7 @@ interface LinkedIdentity {
  */
 export function IdentityLinkCard() {
   const t = useTranslation('auth');
+  const refused = useAccountRefusal();
   const language = useLanguageCode();
   const searchParams = useSearchParams();
   const outcome = searchParams.get('identity_link');
@@ -51,12 +53,7 @@ export function IdentityLinkCard() {
         setLinked((rows) => rows.filter((row) => row.id !== id));
         return;
       }
-      const message = (error as { error?: unknown } | undefined)?.error;
-      setRemoveError(
-        typeof message === 'string' && message !== ''
-          ? message
-          : t('identityLink.removeFailed', 'It wasn’t removed. Try again.'),
-      );
+      setRemoveError(refused(error, t('identityLink.removeFailed', 'It wasn’t removed. Try again.')));
     } catch {
       setRemoveError(t('identityLink.removeFailed', 'It wasn’t removed. Try again.'));
     } finally {

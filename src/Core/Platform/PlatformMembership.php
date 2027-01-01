@@ -144,7 +144,7 @@ final class PlatformMembership
     {
         $encoded = $answers === [] ? '{}' : PlatformInput::encode($answers);
 
-        return strlen($encoded) <= 20000 ? $encoded : throw PlatformRejectedException::field('answers', 'The answers are too long');
+        return strlen($encoded) <= 20000 ? $encoded : throw PlatformRejectedException::field('answers', 'The answers are too long', code: 'answers_long');
     }
 
     /**
@@ -366,7 +366,7 @@ final class PlatformMembership
             [':owner' => $ownerTenantId, ':id' => $submissionId]
         );
         if ($theirs === null || $used !== null) {
-            throw PlatformRejectedException::field('form_submission_id', 'Fill in this platform\'s form to apply');
+            throw PlatformRejectedException::field('form_submission_id', 'Fill in this platform\'s form to apply', code: 'form_needed');
         }
     }
 
@@ -401,7 +401,7 @@ final class PlatformMembership
     {
         return PlatformRejectedException::conflict('already_vendor', $wanted === 'invited'
             ? 'This workspace is already on the platform, or has applied to it.'
-            : 'This workspace is already on a platform, or has applied to one. It can be on one at a time.');
+            : 'This workspace is already on a platform, or has applied to one. It can be on one at a time.', $wanted === 'invited' ? ['here' => true] : []);
     }
 
     /**

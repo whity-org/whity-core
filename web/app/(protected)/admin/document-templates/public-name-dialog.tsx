@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -41,6 +42,7 @@ export function PublicNameDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
   const [value, setValue] = useState(row.public_name ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +56,7 @@ export function PublicNameDialog({
       const failure = await patchTemplate(
         row.id,
         { public_name: trimmed === '' ? null : trimmed },
-        t('documentTemplates.publicName.failed', 'Failed to save the public name')
+        (answer, status) => refused(answer, t('documentTemplates.publicName.failed', 'Failed to save the public name'), status)
       );
       if (failure !== null) {
         setError(failure);

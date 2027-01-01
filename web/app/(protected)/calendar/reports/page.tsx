@@ -36,6 +36,7 @@ import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { toZonedIso, zonedInstant } from '@whity/features/datetime';
 import {
+  CalendarRequestError,
   attendanceReportCsvUrl,
   calendarApi,
   type CalendarAttendanceReport,
@@ -80,10 +81,12 @@ export default function CalendarReportsPage() {
     to,
     profileId: access.canReports && person !== EVERYONE ? Number(person) : null,
   };
-  const { data, error, forbidden, loading, refetch } = useFetch<CalendarAttendanceReport | null>(
+  const { data, error, failure, forbidden, loading, refetch } = useFetch<CalendarAttendanceReport | null>(
     () => (access.canRead && !waitingForDates ? calendarApi.attendanceReport(query) : Promise.resolve(null)),
     [access.canRead, by, period, from, to, person, waitingForDates]
   );
+
+  const loadFailed = t('reports.error', 'The report could not be loaded.');
 
   if (!access.loading && !access.canRead) {
     return <NoAccess area={t('reports.area', 'appointment reports')} permission="calendar:read" />;
@@ -205,7 +208,7 @@ export default function CalendarReportsPage() {
       </Card>
 
       {error ? (
-        <LoadProblem forbidden={forbidden} message={t('reports.error', 'The report could not be loaded.')} onRetry={refetch} area={t('reports.area', 'appointment reports')} />
+        <LoadProblem forbidden={forbidden} message={failure instanceof CalendarRequestError && failure.code !== null ? words.errorText(failure, loadFailed) : loadFailed} onRetry={refetch} area={t('reports.area', 'appointment reports')} />
       ) : waitingForDates ? (
         <p className="text-sm text-muted-foreground">{t('reports.chooseDates', 'Choose the first and last day.')}</p>
       ) : loading || !data || !totals ? (

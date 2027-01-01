@@ -146,7 +146,7 @@ final class DocumentSourcesApiHandler
 
         $row = $this->visibleRow((int) ($params['id'] ?? 0), $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
 
         $data = $this->withLastEditor($tenantId, $this->withResolvedTheme($tenantId, $row));
@@ -229,7 +229,7 @@ final class DocumentSourcesApiHandler
         }
         if ($this->policy->needsPublish($scope, $requiredPermission, $ownerOuId)
             && !$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)) {
-            return Response::error('Sharing a document requires documents:publish', 403);
+            return Response::error('Sharing a document requires documents:publish', 403, ['code' => 'publish_needed']);
         }
 
         // A workspace plugin's record type is `<plugin>.<type>`, up to 129
@@ -283,7 +283,7 @@ final class DocumentSourcesApiHandler
         $id = (int) ($params['id'] ?? 0);
         $row = $this->visibleRow($id, $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
 
         $base = self::parseIfMatch($request->getHeader('If-Match'));
@@ -315,7 +315,7 @@ final class DocumentSourcesApiHandler
         if ($version === null) {
             $current = $this->repo->findById($id, $tenantId);
             if ($current === null) {
-                return Response::error('Document not found', 404);
+                return Response::error('Document not found', 404, ['code' => 'template_gone']);
             }
 
             return Response::error(
@@ -360,7 +360,7 @@ final class DocumentSourcesApiHandler
         $id = (int) ($params['id'] ?? 0);
         $row = $this->visibleRow($id, $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -395,19 +395,19 @@ final class DocumentSourcesApiHandler
             )
             && !$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)
         ) {
-            return Response::error('Changing document audience requires documents:publish', 403);
+            return Response::error('Changing document audience requires documents:publish', 403, ['code' => 'publish_needed']);
         }
         // Numbers go on paper people keep, so choosing how is a publish action (WHIT-684).
         $hasNumbering = array_key_exists('numbering', $body);
         $numbering = null;
         if ($hasNumbering) {
             if (!$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)) {
-                return Response::error('Changing how documents are numbered requires documents:publish', 403);
+                return Response::error('Changing how documents are numbered requires documents:publish', 403, ['code' => 'publish_needed']);
             }
             if ($body['numbering'] !== null) {
                 $problem = DocumentNumberingRule::problem($body['numbering']);
                 if ($problem !== null) {
-                    return Response::error($problem, 422);
+                    return Response::error($problem, 422, ['code' => 'numbering_wrong']);
                 }
                 $numbering = DocumentNumberingRule::fromArray($body['numbering'])->toArray();
             }
@@ -417,11 +417,11 @@ final class DocumentSourcesApiHandler
         $publicName = null;
         if ($hasPublicName) {
             if (!$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)) {
-                return Response::error('Naming a template for the public check requires documents:publish', 403);
+                return Response::error('Naming a template for the public check requires documents:publish', 403, ['code' => 'publish_needed']);
             }
             $publicName = self::publicName($body['public_name']);
             if ($publicName === false) {
-                return Response::error('public_name must be text of at most ' . self::PUBLIC_NAME_MAX . ' characters, or null', 422);
+                return Response::error('public_name must be text of at most ' . self::PUBLIC_NAME_MAX . ' characters, or null', 422, ['code' => 'text_long', 'max' => self::PUBLIC_NAME_MAX]);
             }
         }
         if ($fields === [] && !$hasNumbering && !$hasPublicName) {
@@ -437,7 +437,7 @@ final class DocumentSourcesApiHandler
         if ($changes
             && $this->policy->needsPublish($scope, $permission, $ou)
             && !$this->permissionResolver($callerId, $tenantId)(CorePermissions::DOCUMENTS_PUBLISH)) {
-            return Response::error('Sharing a document requires documents:publish', 403);
+            return Response::error('Sharing a document requires documents:publish', 403, ['code' => 'publish_needed']);
         }
 
         $this->repo->updateAudience($id, $tenantId, $fields);
@@ -490,7 +490,7 @@ final class DocumentSourcesApiHandler
 
         $row = $this->visibleRow((int) ($params['id'] ?? 0), $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
 
         return $this->personalCopy(
@@ -522,7 +522,7 @@ final class DocumentSourcesApiHandler
 
         $row = $this->visibleRow((int) ($params['id'] ?? 0), $tenantId, $callerId);
         if ($row === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
         if ($row['kind'] !== 'template') {
             return Response::error('Only a template starts a document to issue', 422);
@@ -531,7 +531,7 @@ final class DocumentSourcesApiHandler
             ? $this->versions->find((int) $row['id'], $tenantId, (int) $row['published_version'])
             : null;
         if ($published === null) {
-            return Response::error('This template has no published version yet', 409);
+            return Response::error('This template has no published version yet', 409, ['code' => 'not_published']);
         }
 
         return $this->personalCopy(
@@ -555,7 +555,7 @@ final class DocumentSourcesApiHandler
     {
         $title = is_string($body['title'] ?? null) && trim($body['title']) !== '' ? trim($body['title']) : $content['title'];
         if (mb_strlen($title) > 255) {
-            return Response::error('title must be at most 255 characters', 422);
+            return Response::error('title must be at most 255 characters', 422, ['code' => 'text_long', 'max' => 255]);
         }
 
         $id = $this->repo->create($tenantId, [
@@ -594,7 +594,7 @@ final class DocumentSourcesApiHandler
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->visibleRow($id, $tenantId, $callerId) === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
         $delete = fn (): bool => $this->repo->delete($id, $tenantId);
         if ($this->files === null) {
@@ -757,7 +757,7 @@ final class DocumentSourcesApiHandler
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->visibleRow($id, $tenantId, $callerId) === null) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'template_gone']);
         }
 
         try {
@@ -1064,7 +1064,7 @@ final class DocumentSourcesApiHandler
         }
         $ouId = (int) $value;
         if ($ouId <= 0 || !$this->ouReach->existsInTenant($tenantId, $ouId)) {
-            return Response::error('owner_ou_id is not an organizational unit of this tenant', 422);
+            return Response::error('owner_ou_id is not an organizational unit of this tenant', 422, ['code' => 'unit_gone']);
         }
 
         return $ouId;

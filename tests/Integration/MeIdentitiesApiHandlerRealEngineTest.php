@@ -178,6 +178,7 @@ final class MeIdentitiesApiHandlerRealEngineTest extends TestCase
 
         $refused = $handler->unlink(new Request('DELETE', '/api/me/identities/' . $serverLink, [], ''), ['id' => (string) $serverLink]);
         self::assertSame(409, $refused->getStatusCode());
+        self::assertSame('sign_in_last_link', json_decode($refused->getBody(), true)['details']['code']);
         self::assertNotNull($this->identities->findGlobalByIssuerSubject('iss-w', 'sub-w'));
 
         // A workspace's own provider link is not the way in to the server: it may go.

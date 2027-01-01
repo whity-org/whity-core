@@ -6,6 +6,7 @@
 
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
+import { refused } from '@/lib/crm/api';
 import { ForbiddenError } from '@/lib/forbidden';
 
 export type CrmReport = components['schemas']['CrmReport'];
@@ -67,7 +68,7 @@ export const reportsApi = {
   report: async (key: ReportKey, q: ReportQuery): Promise<CrmReport> => {
     const result = await api.GET('/api/v1/crm/reports/{key}', { params: { path: { key }, query: query(q) } });
     if (result.response.status === 403) throw new ForbiddenError();
-    if (!result.response.ok) throw new Error('The report could not be loaded');
+    if (!result.response.ok) throw refused(result, 'The report could not be loaded');
     return (result.data as { data: CrmReport }).data;
   },
   card: async (): Promise<CrmDashboardCard> => {

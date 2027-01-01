@@ -9,13 +9,13 @@
 import { useState } from 'react';
 import { FieldSelect } from '@/components/field-select';
 import { LoadProblem } from '@/components/load-problem';
-import { BasisPoints, Labelled, useLocalName } from '@/components/platform/bits';
+import { BasisPoints, Labelled, useLocalName, usePlatformErrorText } from '@/components/platform/bits';
 import { PlatformPage, usePlatform } from '@/components/platform/platform-frame';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
-import { platformApi, type PlatformReport } from '@/lib/platform/api';
+import { PlatformRequestError, platformApi, type PlatformReport } from '@/lib/platform/api';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { Money } from '@whity/ui/money/money';
@@ -25,6 +25,7 @@ type Row = Record<string, unknown>;
 export default function PlatformReportsPage() {
   const t = useTranslation('admin');
   const name = useLocalName();
+  const errorText = usePlatformErrorText();
   const [chosen, setChosen] = useState<string | null>(null);
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
@@ -32,6 +33,7 @@ export default function PlatformReportsPage() {
   const key = chosen ?? reports.data?.[0]?.key ?? null;
   const report = useFetch(() => (key === null ? Promise.resolve(null) : platformApi.report(key, from, until)), [key, from, until]);
   const failed = reports.error !== null || report.error !== null;
+  const why = reports.failure ?? report.failure;
   // While another report loads, the old rows don't belong under its name.
   const shown = report.data?.key === key ? report.data : null;
 
@@ -53,7 +55,7 @@ export default function PlatformReportsPage() {
       {failed ? (
         <LoadProblem
           forbidden={reports.forbidden || report.forbidden}
-          message={t('marketplace.error.report', 'This report could not be made. Choose up to two years, or try again.')}
+          message={why instanceof PlatformRequestError && why.code !== null ? errorText(why) : t('marketplace.error.report', 'This report could not be made. Choose up to two years, or try again.')}
           onRetry={() => void (reports.error ? reports.refetch() : report.refetch())}
           area={t('marketplace.area', 'the platform')}
         />

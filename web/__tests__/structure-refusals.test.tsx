@@ -19,7 +19,7 @@ it('words every way a name in several languages is refused, with its limit', () 
   const thrown = [...fs.readFileSync(path.join(root, 'src/Core/i18n/LocalizedText.php'), 'utf8').matchAll(/'code' => '([a-z_]+)'/g)].map((match) => match[1] ?? '');
   expect(new Set(thrown)).toEqual(new Set(['text_empty', 'text_long']));
   // Every screen with such names has words for both codes.
-  for (const file of ['use-structure-refusal.ts', 'loyalty/staff-bits.tsx', 'platform/bits.tsx', 'calendar/use-calendar-words.ts', 'goals/use-goal-refusal.ts']) {
+  for (const file of ['use-structure-refusal.ts', 'loyalty/staff-bits.tsx', 'platform/use-platform-refusal.ts', 'calendar/use-calendar-words.ts', 'goals/use-goal-refusal.ts']) {
     const words = fs.readFileSync(path.join(root, 'web/components', file), 'utf8');
     for (const code of thrown) expect(words).toMatch(new RegExp(` ${code}: t\\(|case '${code}'`));
   }

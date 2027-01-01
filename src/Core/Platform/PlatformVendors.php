@@ -150,7 +150,7 @@ final class PlatformVendors
     public function invite(OwnedPlatform $platform, string $handle, array $terms, ?int $actor): array
     {
         $workspace = $this->db->one('SELECT id FROM tenants WHERE slug = :handle AND id > 0', [':handle' => mb_strtolower(ltrim(trim($handle), '@'))])
-            ?? throw PlatformRejectedException::field('handle', 'No workspace has this @handle', 404);
+            ?? throw PlatformRejectedException::field('handle', 'No workspace has this @handle', 404, 'handle_gone');
         $id = $this->db->transaction(function () use ($platform, $workspace, $terms, $actor): int {
             $platform->alone($this->db);
             $id = PlatformMembership::place($this->db, $this->rules, $platform->id, (int) $workspace['id'], 'invited', $this->now(), [null, 'invited', 'refused', 'left']);

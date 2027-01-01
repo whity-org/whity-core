@@ -24,7 +24,8 @@ import { SalesTabs } from '@/components/sales/sales-tabs';
 import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { DEALS_READ, LEADS_READ, crmApi } from '@/lib/crm/api';
+import { useCrmErrorText } from '@/components/crm/use-crm-refusal';
+import { CrmRequestError, DEALS_READ, LEADS_READ, crmApi } from '@/lib/crm/api';
 import {
   DEALS_REPORTS,
   REPORT_KEYS,
@@ -54,6 +55,7 @@ const ALL = 'all';
 
 export default function SalesReportsPage() {
   const t = useTranslation('admin');
+  const errorText = useCrmErrorText();
   const language = useLanguageCode() ?? 'en';
   const { has, loading: accessLoading } = useCapabilities();
   const everyone = has(DEALS_REPORTS);
@@ -194,7 +196,7 @@ export default function SalesReportsPage() {
       </Card>
 
       {report.error ? (
-        <LoadProblem forbidden={report.forbidden} message={t('reports.error', 'The report could not be loaded.')} onRetry={report.refetch} area={t('reports.area', 'sales reports')} />
+        <LoadProblem forbidden={report.forbidden} message={report.failure instanceof CrmRequestError && report.failure.code !== null ? errorText(report.failure) : t('reports.error', 'The report could not be loaded.')} onRetry={report.refetch} area={t('reports.area', 'sales reports')} />
       ) : waitingForDates ? (
         <p className="text-sm text-muted-foreground">{t('reports.chooseDates', 'Choose the first and last day.')}</p>
       ) : report.data === null || report.data.key !== key ? (

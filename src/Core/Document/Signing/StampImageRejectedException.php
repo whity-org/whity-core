@@ -10,7 +10,8 @@ namespace Whity\Core\Document\Signing;
  */
 final class StampImageRejectedException extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $clientMessage)
+    /** @param string $why the code a screen words it by (#3480) */
+    public function __construct(public readonly string $clientMessage, public readonly string $why)
     {
         parent::__construct($clientMessage);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Platform;
 
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Sdk\Platform\PlatformRule;
 
 /**
  * A platform's rules and commission, as they are now and as they were (WHIT-1519,
@@ -105,7 +106,13 @@ final class PlatformRules
         }
         $problem = $rule === null ? throw PlatformRejectedException::notFound('Rule') : $rule->problem($value);
         if ($problem !== null || (!is_int($value) && !is_bool($value) && !is_string($value))) {
-            throw PlatformRejectedException::field('value', $problem ?? 'This can\'t be its value.');
+            [$code, $values] = match (true) {
+                $rule->type === PlatformRule::CHOICE => ['choice_wrong', []],
+                $rule->type !== PlatformRule::INT || !is_int($value) => ['number_wrong', []],
+                $rule->min !== null && $value < $rule->min => ['value_low', ['min' => $rule->min, 'unit' => (string) $rule->unit]],
+                default => ['value_high', ['max' => (int) $rule->max, 'unit' => (string) $rule->unit]],
+            };
+            throw PlatformRejectedException::field('value', $problem ?? 'This can\'t be its value.', code: $code, values: $values);
         }
         $starts = $this->from($from);
 
@@ -246,14 +253,14 @@ final class PlatformRules
         }
         $from = is_string($raw) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $raw) === 1 ? date_create_immutable($raw) : false;
         if ($from === false) {
-            throw PlatformRejectedException::field('from', 'from is a date and time, such as 2027-01-01T00:00:00Z');
+            throw PlatformRejectedException::field('from', 'from is a date and time, such as 2027-01-01T00:00:00Z', code: 'day_wrong');
         }
         $from = $from->setTimezone(new \DateTimeZone('UTC'));
         if ($from < $now->modify('-1 minute')) {
-            throw PlatformRejectedException::field('from', 'A rule can\'t start in the past: what was sold then keeps its terms.');
+            throw PlatformRejectedException::field('from', 'A rule can\'t start in the past: what was sold then keeps its terms.', code: 'from_past');
         }
         if ($from > $now->modify('+' . self::FUTURE_DAYS . ' days')) {
-            throw PlatformRejectedException::field('from', 'A rule can start at most a year from now');
+            throw PlatformRejectedException::field('from', 'A rule can start at most a year from now', code: 'from_far');
         }
 
         return $from < $now ? $now : $from;

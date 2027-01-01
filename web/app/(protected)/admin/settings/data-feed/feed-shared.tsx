@@ -66,17 +66,6 @@ export function datasetTitle(dataset: { title: { en: string; ar: string } }, lan
   return (language ?? "en").startsWith('ar') ? dataset.title.ar : dataset.title.en;
 }
 
-/** The server's message, or the fallback. */
-export async function errorText(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = (await response.json()) as { error?: unknown };
-    if (typeof body.error === 'string' && body.error !== '') return body.error;
-  } catch {
-    // no JSON body
-  }
-  return fallback;
-}
-
 /** "Power BI, 2 hours ago", or a dash when the key was never used or dates are hidden. */
 export function lastUsed(key: FeedKey, t: TranslateFn, dates: DateDisplay): string {
   if (key.last_used_at === null) return t('dataFeed.lastUsed.never', 'Not used yet');

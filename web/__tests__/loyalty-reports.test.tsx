@@ -104,6 +104,9 @@ it('says when dates can’t be used, when nothing happened and when the report w
   rows = () => answer(422, undefined, { error: 'Choose at most a year', details: { field: 'from' } });
   await open();
   expect(await screen.findByText(/Choose dates at most a year apart/)).toBeTruthy();
+  rows = () => answer(422, undefined, { error: 'Choose at most a year', details: { field: 'from', code: 'dates_long' } });
+  await choose('loyalty_branches');
+  expect(await screen.findByText(/^Choose at most a year/)).toBeTruthy();
   rows = () => answer(200, { data: table({ rows: [], total_rows: 0 }) });
   await choose('loyalty_days');
   expect(await screen.findByText('Nothing between these dates')).toBeTruthy();

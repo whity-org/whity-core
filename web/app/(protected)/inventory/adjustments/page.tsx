@@ -16,6 +16,7 @@
  * Record waste is the one main button.
  */
 
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
@@ -42,6 +43,7 @@ import { currencyExponent, moneyText, parseMoney } from '@whity/ui/money/currenc
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
+  InventoryRequestError,
   INVENTORY_READ,
   PURCHASES_READ,
   STOCK_ADJUST,
@@ -74,6 +76,7 @@ function timeOf(value: string | null | undefined): number {
 
 export default function WasteAndAdjustmentsPage() {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const dates = useDateDisplay();
   const toast = useToast();
@@ -156,7 +159,7 @@ export default function WasteAndAdjustmentsPage() {
         sent.nobody_can_approve ? 'warning' : 'success'
       );
     } catch (e) {
-      toast.addToast(e instanceof Error ? e.message : t('inventory.approval.sendFailed', 'It could not be sent again.'), 'error');
+      toast.addToast(e instanceof InventoryRequestError ? refused(e) : t('inventory.approval.sendFailed', 'It could not be sent again.'), 'error');
     }
     refetch();
   };

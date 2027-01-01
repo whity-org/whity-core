@@ -1368,10 +1368,10 @@ final class CalendarApiHandler
     private function longRange(Request $request): array
     {
         $q = $this->query($request);
-        $from = Interval::fromApi($q['from'] ?? null) ?? throw new CalendarRejectedException('from must be a date and time with an offset', 422);
-        $to = Interval::fromApi($q['to'] ?? null) ?? throw new CalendarRejectedException('to must be a date and time with an offset', 422);
+        $from = Interval::fromApi($q['from'] ?? null) ?? throw new CalendarRejectedException('from must be a date and time with an offset', 422, ['code' => 'choose_day']);
+        $to = Interval::fromApi($q['to'] ?? null) ?? throw new CalendarRejectedException('to must be a date and time with an offset', 422, ['code' => 'choose_day']);
         if ($to <= $from || $to > $from->modify('+400 days')) {
-            throw new CalendarRejectedException('Choose a period of up to 13 months.', 422, ['code' => 'period_long']);
+            throw new CalendarRejectedException('Choose a period of up to 13 months.', 422, ['code' => $to <= $from ? 'order_wrong' : 'period_long']);
         }
 
         return [$from, $to];
