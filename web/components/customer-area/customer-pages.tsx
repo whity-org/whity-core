@@ -2,7 +2,8 @@
 
 /**
  * The app pages a customer shares with staff, in the customer area's frame
- * (WHIT-1619): filling in a form, what they have sent, and their own settings.
+ * (WHIT-1619): filling in a form, what they have sent, a problem they reported
+ * (WHIT-2180), and their own settings.
  * They live at staff addresses, and the staff menu around them offered a
  * customer Approvals, Inbox and other pages with nothing in them.
  *
@@ -24,7 +25,7 @@ import { CustomerShell } from './customer-shell';
 
 /** Whether a customer reaches this page from their own area. */
 export function isCustomerPage(pathname: string): boolean {
-  return pathname === MY_SUBMISSIONS_PATH || formIdFromPath(pathname) !== null || pathname === '/settings' || pathname.startsWith('/settings/');
+  return pathname === MY_SUBMISSIONS_PATH || formIdFromPath(pathname) !== null || pathname === '/settings' || pathname.startsWith('/settings/') || pathname.startsWith('/problem-reports/');
 }
 
 export function CustomerPages({ staff, children }: { staff: ReactNode; children: ReactNode }) {

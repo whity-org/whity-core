@@ -137,7 +137,7 @@ final class ProblemReportsApiSchemas
         $step = [
             'at' => self::TIME,
             'kind' => ['type' => 'string', 'enum' => ReportFacts::KINDS],
-            'label' => $key + ['description' => 'A key of Whity\'s own texts, as `domain:key`.'],
+            'label' => $key + ['description' => 'What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id].'],
             'count' => self::INT,
             'status' => self::INT + ['nullable' => true, 'description' => 'For a failure: the HTTP status.'],
             'reference' => self::STR + ['nullable' => true, 'description' => 'For a failure: the error reference, such as 7f3a-91c2.'],

@@ -45,6 +45,8 @@ export function useNavItemLabels(): Record<string, string> {
       tenants: t('sidebar.item.tenants', 'Workspaces'),
       'audit-logs': t('sidebar.item.auditLogs', 'Audit Logs'),
       errors: t('sidebar.item.errors', 'Errors'),
+      'problem-reports': t('sidebar.item.problemReports', 'Problem reports'),
+      'passed-on-problem-reports': t('sidebar.item.passedOnProblemReports', 'Passed-on reports'),
       plugins: t('sidebar.item.plugins', 'Plugins'),
       'website-settings': t('sidebar.item.websiteSettings', 'Workspace settings'),
       'document-library': t('sidebar.item.documentLibrary', 'Documents'),

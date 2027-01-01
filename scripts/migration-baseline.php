@@ -23,6 +23,13 @@ declare(strict_types=1);
  *
  *       The INITIAL_* and render variables are cleared first, so nothing about
  *       the machine that made it ends up in the baseline.
+ *
+ *       DON'T refresh the baseline to a newer migration until it loads in
+ *       smaller steps (WHIT-2328). A first install loads it in one transaction:
+ *       through migration 308 that holds 3,944 locks, about 75% of what a
+ *       PostgreSQL set to 25 connections allows. Through every migration (511
+ *       on 1 January 2027) it would hold 9,299, and new installs would fail on
+ *       small servers.
  */
 
 use Tests\Support\SchemaFromMigrations;

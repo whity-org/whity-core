@@ -1141,6 +1141,27 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // The handler refuses every other tenant, so showing it would only lead to a 403.
         'systemTenantOnly' => true,
     ];
+    // WHIT-2180: what people told this workspace is not working, and what other
+    // workspaces passed on to the people who run the installation.
+    $items[] = [
+        'id' => 'problem-reports',
+        'label' => 'Problem reports',
+        'href' => '/admin/problem-reports',
+        'icon' => 'flag',
+        'group' => 'platform',
+        'order' => 3,
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::PROBLEM_REPORTS_MANAGE,
+    ];
+    $items[] = [
+        'id' => 'passed-on-problem-reports',
+        'label' => 'Passed-on reports',
+        'href' => '/admin/passed-on-problem-reports',
+        'icon' => 'flag',
+        'group' => 'platform',
+        'order' => 15,
+        'requiredPermission' => \Whity\Core\RBAC\CorePermissions::SETTINGS_MANAGE,
+        'systemTenantOnly' => true,
+    ];
     $items[] = [
         'id' => 'notifications',
         'label' => 'Notification log',

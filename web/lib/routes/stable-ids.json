@@ -30,6 +30,8 @@
     "user-groups": "/admin/user-groups",
     "audit-logs": "/admin/audit-logs",
     "errors": "/admin/errors",
+    "problem-reports": "/admin/problem-reports",
+    "passed-on-problem-reports": "/admin/passed-on-problem-reports",
     "notifications": "/admin/notifications",
     "plugins": "/admin/plugins",
     "website-settings": "/admin/settings",
