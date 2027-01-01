@@ -141,6 +141,12 @@ final class InventoryApiHandler
         });
     }
 
+    /** The workspace's own sales taxes, for choosing an item's: no accounting permission, and no books made by looking. */
+    public function taxRates(Request $request): Response
+    {
+        return $this->run($request, 'tax rates', fn (int $tenantId): Response => Response::json(['data' => $this->items->saleTaxes($tenantId, $this->today($tenantId))]));
+    }
+
     public function createItem(Request $request): Response
     {
         return $this->run($request, 'create', function (int $tenantId, ?int $actor) use ($request): Response {
@@ -824,12 +830,17 @@ final class InventoryApiHandler
      */
     private function sold(int $tenantId, ?int $actor, array $items): array
     {
-        $rates = $this->items->saleTaxRates($tenantId, (new WorkspaceTimeZone($this->settings))->now($tenantId)->format('Y-m-d'));
+        $rates = $this->items->saleTaxRates($tenantId, $this->today($tenantId));
 
         return array_map(
             fn (array $item): array => $this->worth($tenantId, $actor, $item) + ['sale_tax_bp' => Taxes::rateOf($rates, (string) $item['tax_category'])],
             $items
         );
+    }
+
+    private function today(int $tenantId): string
+    {
+        return (new WorkspaceTimeZone($this->settings))->now($tenantId)->format('Y-m-d');
     }
 
     /**

@@ -12572,6 +12572,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/tax-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sales taxes an item can be given
+         * @description The workspace's own sales tax rates valid today, one per tax category, the highest first. Send a `category` as an item's `tax_category`. Empty while the workspace has no tax codes; asking never makes any.
+         */
+        get: operations["get_api_v1_inventory_tax_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/transfers": {
         parameters: {
             query?: never;
@@ -38300,7 +38320,7 @@ export interface components {
             purchase_price_minor?: number | null;
             /** @description The workspace's currency when left out and a price is set. */
             currency?: string | null;
-            /** @description The tax category it is sold under, as the workspace names it; empty for none. */
+            /** @description The tax category it is sold under: a `category` from `/api/inventory/tax-rates`, `zero` for no tax, or empty when it isn't set. Needs `inventory:write`, as its price does. Quotes, orders and invoices already saved keep their tax. */
             tax_category?: string;
             /** @description The workspace's own fields for items, by key. */
             fields?: {
@@ -38904,6 +38924,18 @@ export interface components {
             lead_days?: number | null;
             /** @description True to have new purchase orders use this supplier's price. */
             is_preferred?: boolean;
+        };
+        InventoryTaxRate: {
+            /** @description What an item's `tax_category` holds for this tax. */
+            category: string;
+            /** @description The tax code's name as first written; `names` has every language. */
+            name: string;
+            /** @description The name in each language, such as `{"en": "Flour", "ar": "طحين"}`. */
+            names: {
+                [key: string]: string;
+            };
+            /** @description In basis points: 1600 is 16%. */
+            rate_bp: number;
         };
         InventoryTransferRequest: {
             /** @description The place it leaves. */
@@ -119192,6 +119224,73 @@ export interface operations {
                         data: {
                             deleted: boolean;
                         };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_inventory_tax_rates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sales taxes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["InventoryTaxRate"][];
                     };
                 };
             };

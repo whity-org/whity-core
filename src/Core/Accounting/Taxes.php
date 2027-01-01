@@ -101,26 +101,49 @@ final class Taxes
     }
 
     /**
-     * What items of each tax category are sold at on a date, in basis points,
-     * picked as {@see self::codeFor()} picks a code. It only reads: looking at
-     * an item never sets up books, so a workspace without them has no rates.
+     * The category an item sold without tax is under. It isn't `exempt`, which a
+     * tax return counts on its own, nor an empty one, where nobody said.
+     */
+    public const NO_TAX = 'zero';
+
+    /**
+     * What items of each tax category are sold at on a date, in basis points.
      *
      * @return array<array-key, int> category => basis points
      */
     public static function saleRates(AccountingDb $db, int $tenantId, string $date): array
     {
-        $rates = [];
+        return array_column(self::saleCategories($db, $tenantId, $date), 'rate_bp', 'category');
+    }
+
+    /**
+     * The tax categories an item can be sold under on a date, the highest rate
+     * first, each picked as {@see self::codeFor()} picks a code. It only reads:
+     * looking at an item never sets up books, so a workspace without them has none.
+     *
+     * @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}>
+     */
+    public static function saleCategories(AccountingDb $db, int $tenantId, string $date): array
+    {
+        $found = [];
         foreach ($db->all(
-            "SELECT category, rate_bp FROM acc_tax_codes
+            "SELECT category, name, names, rate_bp FROM acc_tax_codes
               WHERE tenant_id = :tenant_id AND direction = 'output' AND category <> '' AND archived_at IS NULL
                 AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
               ORDER BY valid_from DESC, id",
             [':tenant_id' => $tenantId, ':date' => $date, ':date2' => $date]
         ) as $row) {
-            $rates[(string) $row['category']] ??= (int) $row['rate_bp'];
+            $found[(string) $row['category']] ??= [
+                'category' => (string) $row['category'],
+                'name' => (string) $row['name'],
+                'names' => LocalizedText::decode((string) $row['names']),
+                'rate_bp' => (int) $row['rate_bp'],
+            ];
         }
+        $found = array_values($found);
+        usort($found, static fn (array $a, array $b): int => [$b['rate_bp'], $a['category']] <=> [$a['rate_bp'], $b['category']]);
 
-        return $rates;
+        return $found;
     }
 
     /**

@@ -7,6 +7,9 @@ namespace Tests\Integration\Inventory;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Accounting\AccountingDb;
+use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\Import\InventoryImports;
 use Whity\Core\Inventory\InventoryDb;
@@ -103,6 +106,60 @@ final class InventoryImportsRealEngineTest extends TestCase
         self::assertSame(95, (int) ($sugar['sale_price_minor'] ?? 0));
         self::assertSame('standard', $sugar['tax_category'] ?? null, 'a blank cell empties nothing');
         self::assertSame('Sugar', $sugar['name'] ?? null);
+    }
+
+    /** WHIT-2334: the item screen's choices, as people write them. */
+    public function testTheTaxIsReadAsPeopleWriteIt(): void
+    {
+        $books = new AccountingDb($this->pdo);
+        $taxes = new Taxes($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD'));
+        $taxes->create(1, ['code' => 'RED-8', 'name' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'direction' => 'output', 'rate_bp' => 800, 'category' => 'reduced_8']);
+        $written = [
+            '16%' => 'standard', '16' => 'standard', '0.16' => 'standard', '١٦٪' => 'standard', 'Standard' => 'standard', 'sales tax 16%' => 'standard', 'ضريبة المبيعات 16%' => 'standard',
+            '8 %' => 'reduced_8', 'REDUCED' => 'reduced_8', 'Reduced · 8%' => 'reduced_8', 'مخفضة' => 'reduced_8', 'reduced_8' => 'reduced_8',
+            'No tax' => 'zero', 'zero' => 'zero', '0%' => 'zero', '0' => 'zero', 'بدون ضريبة' => 'zero', 'Zero-rated' => 'zero',
+            'Exempt' => 'exempt', 'معفاة' => 'exempt', 'Not set' => '', 'غير محددة' => '', '' => '',
+        ];
+        $csv = "SKU,Name,Tax\n";
+        foreach (array_keys($written) as $i => $tax) {
+            $csv .= "T{$i},Cake,{$tax}\n";
+        }
+        $this->bring($csv);
+        $kept = [];
+        foreach (array_keys($written) as $i => $tax) {
+            $kept[$tax] = $this->items->show(1, (int) $this->items->itemIdBySku(1, 'T' . $i))['tax_category'];
+        }
+        self::assertSame($written, $kept);
+    }
+
+    public function testATaxTheWorkspaceDoesntHaveIsLeftOutAndAnEmptyOneChangesNothing(): void
+    {
+        foreach (['CAKE' => 'standard', 'TART' => 'standard', 'RING' => 'luxury', 'ROLL' => 'standard'] as $sku => $tax) {
+            $this->items->create(1, ['name' => $sku, 'sku' => $sku, 'tax_category' => $tax], self::AMRO);
+        }
+        $file = "SKU,Name,Tax\nCAKE,Birthday cake,\nTART,Tart,8%\nRING,Ring,luxury\nROLL,ROLL,Not set\nNEW,New,jewels\n";
+        $has = fn (string $sku): array => array_values(array_intersect_key($this->items->show(1, (int) $this->items->itemIdBySku(1, $sku)), ['name' => 1, 'tax_category' => 1]));
+
+        $books = new AccountingDb($this->pdo);
+        (new Taxes($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD')))->list(1);
+        $rows = $this->bring($file)['summary']['rows'];
+        $skipped = array_column(array_filter($rows, static fn (array $r): bool => $r['action'] === 'skip'), 'reason', 'row');
+        self::assertSame([3, 6], array_keys($skipped), 'the 8% and the jewels');
+        self::assertStringContainsString('There is no sales tax "8%" here', $skipped[3]);
+        self::assertSame(
+            [['Birthday cake', 'standard'], ['TART', 'standard'], ['Ring', 'luxury'], ['ROLL', '']],
+            [$has('CAKE'), $has('TART'), $has('RING'), $has('ROLL')],
+            'an old tax nobody has a rate for any more comes back as it was'
+        );
+        self::assertNull($this->items->itemIdBySku(1, 'NEW'));
+    }
+
+    public function testWithoutTaxCodesACategoryIsKeptAsWrittenAndNoBooksAreMade(): void
+    {
+        $this->bring("SKU,Name,Tax\nA,Cake,reduced_8\nB,Tart,No tax\n");
+
+        self::assertSame(['reduced_8', 'zero'], array_map(fn (string $sku): string => $this->items->show(1, (int) $this->items->itemIdBySku(1, $sku))['tax_category'], ['A', 'B']));
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM acc_books')->fetchColumn());
     }
 
     /** WHIT-2066: neither a stored buying price nor one in somebody else's file, and no writing over one unseen. */
@@ -252,6 +309,20 @@ final class InventoryImportsRealEngineTest extends TestCase
 
         $this->expectException(InventoryRejectedException::class);
         $this->imports->show(1, 'opening_stock', $import['id']);
+    }
+
+    /**
+     * Brings in a file of SKU, name and tax.
+     *
+     * @return array<string, mixed>
+     */
+    private function bring(string $csv): array
+    {
+        $import = $this->upload('items', $csv);
+        self::assertSame('tax_category', $import['columns'][2]['suggestion']['target'] ?? null);
+        $this->imports->check(1, 'items', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'name', '2' => 'tax_category']]);
+
+        return $this->imports->run(1, 'items', $import['id'], self::AMRO);
     }
 
     /** @return array<string, mixed> */

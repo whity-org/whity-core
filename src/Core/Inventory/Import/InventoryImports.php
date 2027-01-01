@@ -82,7 +82,7 @@ final class InventoryImports
             'kind' => ['Kind', ['kind', 'type', 'item type', 'النوع']],
             'sale_price' => ['Sale price', ['sale price', 'selling price', 'price', 'سعر البيع', 'السعر']],
             'purchase_price' => ['Purchase price', ['purchase price', 'cost price', 'buying price', 'سعر الشراء', 'سعر الكلفة']],
-            'tax_category' => ['Tax category', ['tax category', 'tax', 'vat', 'tax class', 'فئة الضريبة', 'الضريبة']],
+            'tax_category' => ['Tax category', ['tax category', 'tax', 'vat', 'tax class', 'sales tax', 'tax rate', 'tax %', 'فئة الضريبة', 'الضريبة', 'ضريبة المبيعات', 'نسبة الضريبة']],
             'barcode' => ['Barcode', ['barcode', 'ean', 'upc', 'gtin', 'الباركود', 'باركود']],
             'description' => ['Description', ['details', 'notes', 'long description', 'الوصف', 'التفاصيل']],
             'group' => ['Item group', ['item group', 'group', 'parent sku', 'parent code', 'parent', 'model', 'المجموعة', 'الصنف الرئيسي']],
@@ -114,7 +114,10 @@ final class InventoryImports
 
     private readonly ?SupplierPriceRows $supplierPrices;
 
-    /** @param \Closure(int): string $currency the workspace's currency */
+    /**
+     * @param \Closure(int): string $currency the workspace's currency
+     * @param (\Closure(int): \DateTimeImmutable)|null $clock the time where the workspace is, for the tax rates valid today
+     */
     public function __construct(
         private readonly InventoryDb $db,
         private readonly InventoryWorkspace $workspace,
@@ -123,6 +126,7 @@ final class InventoryImports
         private readonly \Closure $currency,
         private readonly ?SupplierItems $supplierItems = null,
         private readonly ?StockOperations $operations = null,
+        private readonly ?\Closure $clock = null,
     ) {
         $this->supplierPrices = $supplierItems === null ? null : new SupplierPriceRows($db, $items, $supplierItems, $currency);
         foreach (self::KINDS as $api => $kind) {
@@ -453,6 +457,7 @@ final class InventoryImports
         /** @var array<string, string> $axes */
         $axes = is_array($options['axes'] ?? null) ? $options['axes'] : [];
         $currency = ($this->currency)($tenantId);
+        $taxes = new ItemTaxWords($kind === 'items' && in_array('tax_category', $mapping, true) ? $this->saleTaxes($tenantId) : []);
         $plan = [];
         $seen = [];
         $groups = [];
@@ -497,13 +502,13 @@ final class InventoryImports
                 continue;
             }
             $plan[$i] = match ($kind) {
-                'items' => $this->planItem($tenantId, $values, $currency, $base),
+                'items' => $this->planItem($tenantId, $values, $currency, $base, $taxes),
                 'supplier_prices' => $this->supplierPrices()->plan($tenantId, $values, $options, $base),
                 default => $this->planStock($tenantId, $values, $options, $currency, $base),
             };
         }
         foreach ($groups as $members) {
-            $plan = $this->planVariants($tenantId, $members, $axes, $currency) + $plan;
+            $plan = $this->planVariants($tenantId, $members, $axes, $currency, $taxes) + $plan;
         }
         ksort($plan);
 
@@ -535,7 +540,7 @@ final class InventoryImports
      * @param array<string, string> $axes option target => its name
      * @return array<int, array<string, mixed>> by row index
      */
-    private function planVariants(int $tenantId, array $members, array $axes, string $currency): array
+    private function planVariants(int $tenantId, array $members, array $axes, string $currency, ItemTaxWords $taxes): array
     {
         $out = [];
         $valid = [];
@@ -558,7 +563,7 @@ final class InventoryImports
                 $out[$i] = ImportWhy::skip('same_options', ['options' => implode(', ', array_keys($options)), 'row' => $combos[$combo]], implode(' and ', array_keys($options))) + $base;
                 continue;
             }
-            $parsed = $this->itemFields($v, $currency, $base);
+            $parsed = $this->itemFields($tenantId, $v, $currency, $base, $taxes);
             if (isset($parsed['action'])) {
                 $out[$i] = $parsed;
                 continue;
@@ -763,9 +768,9 @@ final class InventoryImports
      * @param array<string, mixed> $base
      * @return array<string, mixed>
      */
-    private function planItem(int $tenantId, array $v, string $currency, array $base): array
+    private function planItem(int $tenantId, array $v, string $currency, array $base, ItemTaxWords $taxes): array
     {
-        $parsed = $this->itemFields($v, $currency, $base);
+        $parsed = $this->itemFields($tenantId, $v, $currency, $base, $taxes);
         if (isset($parsed['action'])) {
             return $parsed;
         }
@@ -810,7 +815,7 @@ final class InventoryImports
      * @param array<string, mixed> $base
      * @return array{fields: array<string, mixed>, names: array<string, string>}|array<string, mixed>
      */
-    private function itemFields(array $v, string $currency, array $base): array
+    private function itemFields(int $tenantId, array $v, string $currency, array $base, ItemTaxWords $taxes): array
     {
         $fields = [];
         foreach (['sale_price' => 'sale_price_minor', 'purchase_price' => 'purchase_price_minor'] as $target => $field) {
@@ -834,13 +839,22 @@ final class InventoryImports
             }
             $fields['kind'] = $kind;
         }
-        foreach (['tax_category' => 40, 'description' => 2000] as $target => $max) {
-            if (($v[$target] ?? '') !== '') {
-                if (mb_strlen($v[$target]) > $max) {
-                    return ImportWhy::skip('too_long', ['field' => $target, 'max' => $max], self::TARGETS['items'][$target][0]) + $base;
-                }
-                $fields[$target] = $v[$target];
+        if (($v['tax_category'] ?? '') !== '') {
+            // What an item already has comes back as it is, also when no rate is called that any more.
+            $tax = $taxes->category($v['tax_category']) ?? $this->taxKept($tenantId, $v['sku'], $v['tax_category']);
+            if ($tax === null) {
+                return ImportWhy::skip('tax_unknown', ['tax' => mb_strimwidth($v['tax_category'], 0, 40, '…')]) + $base;
             }
+            if (mb_strlen($tax) > 40) {
+                return ImportWhy::skip('too_long', ['field' => 'tax_category', 'max' => 40], self::TARGETS['items']['tax_category'][0]) + $base;
+            }
+            $fields['tax_category'] = $tax;
+        }
+        if (($v['description'] ?? '') !== '') {
+            if (mb_strlen($v['description']) > 2000) {
+                return ImportWhy::skip('too_long', ['field' => 'description', 'max' => 2000], self::TARGETS['items']['description'][0]) + $base;
+            }
+            $fields['description'] = $v['description'];
         }
         $names = [];
         if (($v['name'] ?? '') !== '') {
@@ -856,6 +870,23 @@ final class InventoryImports
         }
 
         return ['fields' => $fields, 'names' => $names];
+    }
+
+    /** @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}> */
+    private function saleTaxes(int $tenantId): array
+    {
+        $now = $this->clock === null ? new \DateTimeImmutable('now', new \DateTimeZone('UTC')) : ($this->clock)($tenantId);
+
+        return $this->items->saleTaxes($tenantId, $now->format('Y-m-d'));
+    }
+
+    /** What the item holds as its tax, when that is exactly what the file says. */
+    private function taxKept(int $tenantId, string $sku, string $typed): ?string
+    {
+        $itemId = $this->items->itemIdBySku($tenantId, $sku);
+        $has = $itemId === null ? null : ($this->items->row($tenantId, $itemId)['tax_category'] ?? null);
+
+        return $has === $typed ? $typed : null;
     }
 
     /**

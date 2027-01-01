@@ -90738,6 +90738,94 @@
                 ]
             }
         },
+        "/api/v1/inventory/tax-rates": {
+            "get": {
+                "operationId": "get_api_v1_inventory_tax_rates",
+                "summary": "List the sales taxes an item can be given",
+                "tags": [
+                    "inventory"
+                ],
+                "description": "The workspace's own sales tax rates valid today, one per tax category, the highest first. Send a `category` as an item's `tax_category`. Empty while the workspace has no tax codes; asking never makes any.",
+                "responses": {
+                    "200": {
+                        "description": "Sales taxes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/InventoryTaxRate"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/inventory/transfers": {
             "post": {
                 "operationId": "post_api_v1_inventory_transfers",
@@ -227420,7 +227508,7 @@
                     },
                     "tax_category": {
                         "type": "string",
-                        "description": "The tax category it is sold under, as the workspace names it; empty for none."
+                        "description": "The tax category it is sold under: a `category` from `/api/inventory/tax-rates`, `zero` for no tax, or empty when it isn't set. Needs `inventory:write`, as its price does. Quotes, orders and invoices already saved keep their tax."
                     },
                     "fields": {
                         "type": "object",
@@ -229249,6 +229337,36 @@
                     "variant_id",
                     "contact_id",
                     "price_minor"
+                ]
+            },
+            "InventoryTaxRate": {
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": "What an item's `tax_category` holds for this tax."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The tax code's name as first written; `names` has every language."
+                    },
+                    "names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The name in each language, such as `{\"en\": \"Flour\", \"ar\": \"\u0637\u062d\u064a\u0646\"}`."
+                    },
+                    "rate_bp": {
+                        "type": "integer",
+                        "description": "In basis points: 1600 is 16%."
+                    }
+                },
+                "required": [
+                    "category",
+                    "name",
+                    "names",
+                    "rate_bp"
                 ]
             },
             "InventoryTransferRequest": {

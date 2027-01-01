@@ -18,6 +18,7 @@ export type InventoryItem = Schemas['InventoryItem'];
 export type InventoryItemRequest = Schemas['InventoryItemRequest'];
 export type InventoryVariant = Schemas['InventoryVariant'];
 export type InventoryUnit = Schemas['InventoryUnit'];
+export type InventoryTaxRate = Schemas['InventoryTaxRate'];
 export type InventoryCategory = Schemas['InventoryCategory'];
 export type InventoryLocation = Schemas['InventoryLocation'];
 /** The branches a list covers, for someone who works with some of them (WHIT-1897). */
@@ -194,6 +195,9 @@ export const inventoryApi = {
       await api.POST('/api/v1/inventory/categories', { body: { name } }),
       'The category could not be added'
     ),
+
+  /** The workspace's own sales taxes an item can have; none while it has no tax codes. */
+  taxRates: async () => read<InventoryTaxRate[]>(await api.GET('/api/v1/inventory/tax-rates'), 'The tax rates could not be loaded'),
 
   items: async (p: ItemListParams = {}) =>
     readBody<ItemPage>(

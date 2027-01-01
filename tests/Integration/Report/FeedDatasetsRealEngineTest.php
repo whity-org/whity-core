@@ -421,7 +421,8 @@ final class FeedDatasetsRealEngineTest extends TestCase
         self::assertSame(['Q-1'], array_column($this->rows('Quotes'), 'quote_number'));
         $item = $this->rows('Items')[0];
         self::assertSame(['LOAF', 'Loaf', '0.250'], [$item['sku'], $item['item_name'], $item['sale_price']]);
-        $this->pdo->exec("UPDATE inv_items SET purchase_price_minor = 120");
+        $this->pdo->exec("UPDATE inv_items SET purchase_price_minor = 120, tax_category = 'zero'");
+        self::assertSame('zero', $this->rows('Items')[0]['tax_category'], 'as an import of items takes it');
         self::assertSame('0.120', $this->rows('Items')[0]['purchase_price']);
         $everything = $this->granted;
         $this->granted = [CorePermissions::INVENTORY_READ];

@@ -7777,7 +7777,7 @@ $inventoryHandler = new \Whity\Api\InventoryApiHandler(
 // contacts use (import_jobs; design section 34 §6). Opening stock also needs
 // stock:adjust, checked in the handler.
 $inventoryImportHandler = new \Whity\Api\InventoryImportApiHandler(
-    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations),
+    new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations, $workspaceClock),
     $roleChecker,
     $branchAccess,
     $skippedRowWords,
@@ -7796,6 +7796,7 @@ $router->register('GET',    '/api/inventory/units',                            [
 $router->register('POST',   '/api/inventory/units',                              [$inventoryHandler, 'createUnit'],     null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/categories',                         [$inventoryHandler, 'listCategories'], null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/categories',                         [$inventoryHandler, 'createCategory'], null, null, CorePermissions::INVENTORY_WRITE);
+$router->register('GET',    '/api/inventory/tax-rates',                          [$inventoryHandler, 'taxRates'],       null, null, CorePermissions::INVENTORY_READ);
 $router->register('GET',    '/api/inventory/items',                              [$inventoryHandler, 'listItems'],      null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/items',                              [$inventoryHandler, 'createItem'],     null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/items/lookup',                       [$inventoryHandler, 'lookupItem'],     null, null, CorePermissions::INVENTORY_READ);
