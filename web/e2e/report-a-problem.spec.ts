@@ -20,7 +20,7 @@ interface Box {
   height: number;
 }
 
-/** What the picture on the server holds: its size, all of its pixels as one number, and how many colours each box has. */
+/** What the picture on the server holds: its size, and how many colours each box has. */
 async function picture(page: Page, number: number, boxes: Box[] = []) {
   return page.evaluate(
     async ({ url, boxes }) => {
@@ -30,16 +30,43 @@ async function picture(page: Page, number: number, boxes: Box[] = []) {
       const canvas = new OffscreenCanvas(image.width, image.height);
       const pen = canvas.getContext('2d')!;
       pen.drawImage(image, 0, 0);
-      const digest = await crypto.subtle.digest('SHA-256', pen.getImageData(0, 0, image.width, image.height).data);
       const colours = boxes.map((box) => {
         const { data } = pen.getImageData(Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height));
         const seen = new Set<string>();
         for (let i = 0; i < data.length; i += 4) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
         return [...seen];
       });
-      return { width: image.width, height: image.height, all: [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join(''), colours };
+      return { width: image.width, height: image.height, colours };
     },
     { url: `/api/v1/problem-reports/${number}/picture`, boxes },
+  );
+}
+
+/** Where two stored pictures differ, as one box around every pixel that does; null when they are the same. */
+async function difference(page: Page, numbers: [number, number]): Promise<(Box & { most: number }) | null> {
+  return page.evaluate(
+    async (urls) => {
+      const [one, two] = await Promise.all(
+        urls.map(async (url) => {
+          const image = await createImageBitmap(await (await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).blob());
+          const pen = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+          pen.drawImage(image, 0, 0);
+          return pen.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      if (one!.width !== two!.width || one!.height !== two!.height) throw new Error('the pictures are not the same size');
+      let [left, top, right, bottom, most] = [Infinity, Infinity, -1, -1, 0];
+      for (let i = 0; i < one!.data.length; i += 1) {
+        const by = Math.abs(one!.data[i]! - two!.data[i]!);
+        if (by === 0) continue;
+        const at = Math.floor(i / 4);
+        const x = at % one!.width;
+        const y = Math.floor(at / one!.width);
+        [left, top, right, bottom, most] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y), Math.max(most, by)];
+      }
+      return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1, most };
+    },
+    numbers.map((number) => `/api/v1/problem-reports/${number}/picture`),
   );
 }
 
@@ -169,6 +196,7 @@ test.describe('from a public form', () => {
     await admin.goto('/dashboard');
     const typed = ['Example Dairy', 'WWWWWW 4120 WWWWWW'];
     const pictures = [];
+    const numbers: number[] = [];
     for (const text of typed) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
       const page = await context.newPage();
@@ -186,6 +214,7 @@ test.describe('from a public form', () => {
       await dialog.getByRole('button', { name: 'Send', exact: true }).click();
       await expect(page.getByTestId('report-sent')).toContainText('orders@example-dairy.com');
       const number = await numberSent(page);
+      numbers.push(number);
 
       const report = (await (await admin.request.get(`/api/v1/problem-reports/${number}`)).json()).data;
       expect(report.page).toBe('/f/[slug]');
@@ -194,10 +223,10 @@ test.describe('from a public form', () => {
       pictures.push(await picture(admin, number, [inner(where, 6), button]));
       await context.close();
     }
-    const [first, second] = pictures;
+    const [first] = pictures;
     expect(first!.colours[0], 'the box that was typed in is one block').toHaveLength(1);
     expect(first!.colours[1]!.length, 'Whity’s own button is there to read').toBeGreaterThan(4);
-    expect(second!.all, 'not one pixel tells what was typed').toBe(first!.all);
+    expect(await difference(admin, [numbers[0]!, numbers[1]!]), 'not one pixel tells what was typed').toBeNull();
   });
 
   test('a page that belongs to no workspace has no button', async ({ browser }) => {
