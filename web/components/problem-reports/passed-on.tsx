@@ -8,7 +8,6 @@
  */
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Card } from '@whity/ui/card';
 import { EmptyFirstTime } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
@@ -95,26 +94,24 @@ export function PassedOnList() {
           description={t('passedOnReports.emptyHint', 'When an administrator of a workspace passes a problem report on to you, it shows here and in your Inbox.')}
         />
       ) : (
-        <Card className="p-0">
-          <DataTable
-            columns={columns}
-            data={rows}
-            isLoading={list.loading && list.data === null}
-            getRowId={(row) => String(row.id)}
-            onRowClick={(row) => router.push(`/admin/passed-on-problem-reports/${row.id}`)}
-            pagination={
-              list.data === null || list.data.total <= PER_PAGE
-                ? undefined
-                : {
-                    pageIndex: page - 1,
-                    pageSize: PER_PAGE,
-                    pageCount: Math.max(1, Math.ceil(list.data.total / PER_PAGE)),
-                    total: list.data.total,
-                    onPaginationChange: (index) => router.replace(index === 0 ? pathname : `${pathname}?page=${index + 1}`, { scroll: false }),
-                  }
-            }
-          />
-        </Card>
+        <DataTable
+          columns={columns}
+          data={rows}
+          isLoading={list.loading && list.data === null}
+          getRowId={(row) => String(row.id)}
+          onRowClick={(row) => router.push(`/admin/passed-on-problem-reports/${row.id}`)}
+          pagination={
+            list.data === null || list.data.total <= PER_PAGE
+              ? undefined
+              : {
+                  pageIndex: page - 1,
+                  pageSize: PER_PAGE,
+                  pageCount: Math.max(1, Math.ceil(list.data.total / PER_PAGE)),
+                  total: list.data.total,
+                  onPaginationChange: (index) => router.replace(index === 0 ? pathname : `${pathname}?page=${index + 1}`, { scroll: false }),
+                }
+          }
+        />
       )}
     </div>
   );

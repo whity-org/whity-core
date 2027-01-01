@@ -25,7 +25,11 @@ export function useStatusWords(): Record<ReportStatus, string> {
 
 export function StatusBadge({ status }: { status: ReportStatus }) {
   const words = useStatusWords();
-  return <Badge variant={status === 'looking' ? 'warning' : status === 'closed' ? 'success' : 'info'}>{words[status]}</Badge>;
+  return (
+    <Badge variant={status === 'looking' ? 'warning' : status === 'closed' ? 'success' : 'info'} className={status === 'new' ? 'bg-primary-tint text-primary-tint-foreground' : undefined}>
+      {words[status]}
+    </Badge>
+  );
 }
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
