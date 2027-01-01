@@ -27,13 +27,14 @@ import { Button } from '@whity/ui/button';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { useAccountingErrorText, useAccountingLoadProblem } from '@/components/money/use-accounting-error-text';
 import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, accountingApi, type Statement } from '@/lib/accounting/api';
 
 type Line = Statement['lines'][number];
 
 export default function AccountPage({ params }: { params: Promise<{ id: string }> }) {
   const accountingErrorText = useAccountingErrorText();
+  const loadProblem = useAccountingLoadProblem();
   const { id } = use(params);
   const accountId = Number(id);
   const t = useTranslation('admin');
@@ -76,7 +77,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
         <AdminHeader breadcrumb={crumbs} title={t('money.accounts.account', 'Account')} />
         <LoadProblem
           forbidden={account.forbidden || statement.forbidden}
-          message={t('money.error.statement', 'The account could not be loaded.')}
+          message={loadProblem(account.failure ?? statement.failure, t('money.error.statement', 'The account could not be loaded.'))}
           onRetry={() => {
             account.refetch();
             statement.refetch();

@@ -136,7 +136,16 @@ test.describe('Delegations (role matrix)', () => {
     // An end date, picked for real: next month, so it is never in the past. A
     // picked date that did not reach the server saved a delegation that never ends.
     await dialog.getByLabel('Until (optional)').click();
-    await page.getByRole('button', { name: 'Next month' }).click();
+    const calendar = page.locator('[data-slot="popover-content"]').last();
+    const nextMonth = calendar.getByRole('button', { name: 'Next month' });
+    await nextMonth.click();
+    // On to a month of six weeks, the tallest the calendar gets: all of it stays on screen.
+    for (let i = 0; i < 12 && (await calendar.locator('.grid > button').count()) < 42; i++) {
+      await nextMonth.click();
+    }
+    await expect(calendar.locator('.grid > button')).toHaveCount(42);
+    await expect(nextMonth).toBeInViewport({ ratio: 1 });
+    await expect(calendar.getByRole('button', { name: 'Today' })).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: '15', exact: true }).click();
 
     const created = page.waitForResponse(

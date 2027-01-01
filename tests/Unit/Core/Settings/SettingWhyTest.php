@@ -11,18 +11,10 @@ use Whity\Core\Settings\SettingWhy;
 /** #3480: the code of a refused setting is read off the sentence, so the two are held together here. */
 final class SettingWhyTest extends TestCase
 {
-    /** Stored by a screen of its own or by an operator's tool, so no form shows these. */
-    private const NO_CODE = [
-        'branding_theme', 'branding_skin', 'branding_theme_overrides', 'documents.theme', 'documents.theme_by_kind',
-        'documents.slot_bindings', 'documents.background_issuing', 'documents.routing_notification_channels',
-        'plugins.billing_email_senders', 'mcp.always_on_plugin_tools', 'website.plans', 'website.contact_workspace',
-        'mail.oauth.microsoft_tenant', 'navigation.hidden_ids', 'calendar.weekend_days', 'easy_mode.start',
-        'workspaces.additional_plan', 'billing.default_plan',
-    ];
-
     public function testEveryRefusedValueOfTheRegistryHasACode(): void
     {
-        $values = ['', 'x y!', '-1', '99999999999', '1.5', 'maybe', str_repeat('a', 400), 'ftp://x', '7,7', '0', 'a@', '{SEQ', '9999'];
+        $values = ['', 'x y!', '-1', '99999999999', '1.5', 'maybe', str_repeat('a', 400), 'ftp://x', '7,7', '0', 'a@', '{SEQ', '9999',
+            str_repeat('a', 12000), '{}', '[]', '{"a":1}', '["a","a"]', '{"template":"x"}', '{"bakery.order":"x"}', '1,2,3,4', 'a,b,c,d,e,f,g,h,i', 'email,email'];
         $without = [];
         $codes = [];
         foreach (SettingsRegistry::textKeys() as $key) {
@@ -32,7 +24,7 @@ final class SettingWhyTest extends TestCase
                     continue;
                 }
                 $why = SettingWhy::of($sentence);
-                if ($why === null && !in_array($key, self::NO_CODE, true)) {
+                if ($why === null) {
                     $without[] = $sentence;
                 }
                 if ($why !== null) {
@@ -42,7 +34,7 @@ final class SettingWhyTest extends TestCase
         }
 
         self::assertSame([], $without);
-        self::assertGreaterThan(20, count($codes));
+        self::assertGreaterThan(30, count($codes));
     }
 
     public function testTheCodeCarriesTheNumbersItsWordsNeed(): void
@@ -55,6 +47,9 @@ final class SettingWhyTest extends TestCase
         self::assertSame(['code' => 'too_high', 'max' => 2160], $of('auth.desktop_login_max_hours', '9999'));
         self::assertSame(['code' => 'too_low', 'min' => 1], $of('documents.render_max_pages', '0'));
         self::assertSame(['code' => 'timezone_wrong'], $of('timezone', 'Friday'));
+        self::assertSame(['code' => 'page_unknown', 'name' => 'x y!'], $of('navigation.hidden_ids', 'x y!'));
+        self::assertSame(['code' => 'name_wrong', 'name' => 'x y!'], $of('documents.routing_notification_channels', 'x y!'));
+        self::assertSame(['code' => 'too_many', 'max' => 8], $of('documents.routing_notification_channels', 'a,b,c,d,e,f,g,h,i'));
         self::assertNull(SettingWhy::of('Something a plugin wrote.'));
     }
 

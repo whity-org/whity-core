@@ -20,6 +20,7 @@ use Whity\Core\Identity\PasswordSignIn;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingWhy;
 use Whity\Core\Store\DatabaseSharedStore;
 
 /**
@@ -73,6 +74,8 @@ final class OperatorLockoutRealEngineTest extends TestCase
         self::assertNotNull($problem);
         self::assertStringContainsString('ops@whity.test', $problem);
         self::assertStringNotContainsString('amro@whity.test', $problem);
+        // #3480: the screen names the same people in the reader's language.
+        self::assertSame(['code' => 'operators_unlinked', 'name' => 'ops@whity.test'], SettingWhy::of($problem));
     }
 
     public function testWorkspaceMembersOutsideTheSystemWorkspaceAreNotOperators(): void

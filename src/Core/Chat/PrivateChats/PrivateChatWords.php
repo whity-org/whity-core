@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Chat\PrivateChats;
 
+use Whity\Core\i18n\NumberForms;
+
 /**
  * What a notification of private chats says (WHIT-1746, design section 51 §9),
  * in English and Arabic. It can show on a locked phone, so it never has a word
@@ -56,7 +58,7 @@ final class PrivateChatWords
         $many = self::many($count, false);
         $groups = count($lists);
 
-        return ['en' => $many['en'] . ' in ' . $groups . ' groups', 'ar' => $many['ar'] . ' في ' . ($groups === 2 ? 'مجموعتين' : $groups . ($groups <= 10 ? ' مجموعات' : ' مجموعة'))];
+        return ['en' => $many['en'] . ' in ' . $groups . ' groups', 'ar' => $many['ar'] . ' في ' . NumberForms::fill('{n: two مجموعتين | few # مجموعات | other # مجموعة}', ['n' => $groups], 'ar')];
     }
 
     /** @return Two "3 new announcements" */

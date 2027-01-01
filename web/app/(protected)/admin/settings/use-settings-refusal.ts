@@ -14,6 +14,7 @@ interface Reason {
   code?: unknown;
   min?: unknown;
   max?: unknown;
+  name?: unknown;
 }
 
 const number = (value: unknown): number => (typeof value === 'number' ? value : 0);
@@ -22,6 +23,7 @@ const number = (value: unknown): number => (typeof value === 'number' ? value : 
 function reasonWords(t: TranslateFn, reason: Reason): Readonly<Record<string, string>> {
   const min = number(reason.min);
   const max = number(reason.max);
+  const name = String(reason.name ?? '');
   return {
     hours_list: t('settings.refused.hoursList', 'Write hours from 1 to 168, with a comma between them.'),
     hour_twice: t('settings.refused.hourTwice', 'The same hour is there twice. Remove one.'),
@@ -50,6 +52,25 @@ function reasonWords(t: TranslateFn, reason: Reason): Readonly<Record<string, st
     format_wrong: t('settings.refused.format', 'This is not written in the form this setting needs.'),
     provider_first: t('settings.refused.providerFirst', 'Turn on an identity provider for the whole server first. Without one, nobody could sign in.'),
     sign_in_once: t('settings.refused.signInOnce', 'Sign in once with the identity provider first, so you keep a way in.'),
+    operators_unlinked: t(
+      'settings.refused.operatorsUnlinked',
+      'These people run this server and have no Whity ID linked, so they could not sign in: {names}. Each of them can link it in Settings › Security first.',
+      { names: name }
+    ),
+    theme_changes: t('settings.refused.themeChanges', 'These changes to the theme can’t be used. Make them again in the theme’s settings.'),
+    page_unknown: t('settings.refused.pageUnknown', '“{name}” is not the id of a page. Write ids such as calendar or settings.sso, with a comma between them.', { name }),
+    name_wrong: t('settings.refused.nameWrong', '“{name}” can’t be used here. Check how it is written.', { name }),
+    name_twice: t('settings.refused.nameTwice', 'The same name is there twice. Remove one.'),
+    names_list: t('settings.refused.namesList', 'Write the names as they are on their own page, with a comma between them.'),
+    weekdays_list: t('settings.refused.weekdays', 'Write the days in English with a comma between them, such as friday,saturday.'),
+    role_missing: t('settings.refused.roleMissing', 'Choose at least one role.'),
+    reminders_many: t('settings.refused.remindersMany', 'There can be at most three reminders. Remove one.'),
+    too_many: t('settings.refused.tooMany', 'There are too many here. Keep {max} or fewer.', { max }),
+    plan_key_wrong: t('settings.refused.planKey', 'This is not the key of a plan. Copy it from the plan’s page.'),
+    workspace_wrong: t('settings.refused.workspace', 'Write the workspace’s short name, as it is in its address: small letters a to z, numbers and dashes.'),
+    directory_wrong: t('settings.refused.directory', 'Write your directory ID from Microsoft, or common, organizations or consumers.'),
+    domains_list: t('settings.refused.domains', 'Write each domain in small letters, such as example.com.'),
+    text_long: t('settings.refused.textLong', 'This is too long. Make it shorter.'),
   };
 }
 

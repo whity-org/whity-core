@@ -204,6 +204,25 @@ final class PipelineReportsRealEngineTest extends TestCase
         self::assertSame(0, DealsQuietJob::sweep($this->db, $this->reports, $notify, $now), 'once per quiet spell');
     }
 
+    /** #3481: the whole Arabic sentence, for each form Arabic has for a count. */
+    public function testTheArabicNoticeCountsItsDaysRight(): void
+    {
+        $id = $this->deal('Waiting', 1000, 'USD', 0, self::AHMAD, null);
+        $this->pdo->exec('UPDATE crm_stages SET stale_after_days = 0');
+        $now = new DateTimeImmutable('2026-12-15 09:00:00', new DateTimeZone('UTC'));
+        foreach ([1 => 'يوم واحد', 2 => 'يومين', 5 => '5 أيام', 11 => '11 يومًا', 100 => '100 يوم'] as $days => $words) {
+            $this->pdo->exec("UPDATE crm_deals SET quiet_told_at = NULL, stage_entered_at = '" . $now->modify("-{$days} days")->format('Y-m-d H:i:s') . "' WHERE id = {$id}");
+            $told = [];
+            DealsQuietJob::sweep($this->db, $this->reports, static function (int $tenantId, int $profileId, string $kind, array $message) use (&$told): void {
+                $told[] = [$message['body'], $message['bodyAr']];
+            }, $now);
+            self::assertSame([[
+                "Nothing has happened for {$days} days. Plan a next step, or mark it won or lost.",
+                "لم يحدث شيء منذ {$words}. خطّط لخطوة تالية، أو سجّلها كصفقة تمت أو خسرت.",
+            ]], $told);
+        }
+    }
+
     public function testPeriodsFollowTheWorkspacesMonthsAndTheCsvUsesNormalUnits(): void
     {
         [$from, $to, $previous] = $this->reports->period(1, 'this_month');

@@ -10,6 +10,7 @@ use Psr\Log\NullLogger;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
@@ -145,7 +146,7 @@ final class AgentEmailNotifier
             ctaLabel: $ar ? 'افتح في ' . $workspace : 'Open in ' . $workspace,
             ctaUrl: $this->approvalsUrl,
             footnote: $ar
-                ? 'تقرّر بعد تسجيل الدخول، والتفاصيل أمامك.' . ($more > 0 ? ' و' . $more . ' أشياء أخرى بانتظارك.' : '')
+                ? 'تقرّر بعد تسجيل الدخول، والتفاصيل أمامك.' . ($more > 0 ? NumberForms::fill(' {more: one وشيء واحد آخر | two وشيئان آخران | few و# أشياء أخرى | many و# شيئًا آخر | other و# شيء آخر} بانتظارك.', ['more' => $more], 'ar') : '')
                 : 'You decide after signing in, with the details in front of you.' . ($more > 0 ? ' ' . $more . ' more ' . ($more === 1 ? 'is' : 'are') . ' waiting for you.' : ''),
             preheader: $ar ? $agentName . ' يحتاج موافقتك.' : $agentName . ' needs your approval.',
             proposal: [

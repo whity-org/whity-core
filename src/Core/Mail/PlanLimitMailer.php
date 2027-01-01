@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Mail;
 
 use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -25,10 +26,10 @@ final class PlanLimitMailer
 {
     /** What each limit counts, in the words the email uses. */
     private const THINGS = [
-        EntitlementRegistry::CUSTOMERS_PER_MONTH => ['customers', 'عميل'],
-        EntitlementRegistry::DOCUMENTS_RENDER_PER_MONTH => ['documents made', 'مستند'],
-        EntitlementRegistry::AGENTS_RUNS_PER_MONTH => ['agent runs', 'تشغيل للمساعدين'],
-        EntitlementRegistry::MESSAGES_OUTBOUND_PER_MONTH => ['messages sent', 'رسالة'],
+        EntitlementRegistry::CUSTOMERS_PER_MONTH => ['customers', '{limit: one زبون واحد | two زبونين | few # زبائن | many # زبونًا | other # زبون}'],
+        EntitlementRegistry::DOCUMENTS_RENDER_PER_MONTH => ['documents made', '{limit: one مستند واحد | two مستندين | few # مستندات | many # مستندًا | other # مستند}'],
+        EntitlementRegistry::AGENTS_RUNS_PER_MONTH => ['agent runs', '{limit: one تشغيل واحد للمساعدين | two تشغيلين للمساعدين | few # تشغيلات للمساعدين | many # تشغيلًا للمساعدين | other # تشغيل للمساعدين}'],
+        EntitlementRegistry::MESSAGES_OUTBOUND_PER_MONTH => ['messages sent', '{limit: one رسالة واحدة | two رسالتين | few # رسائل | many # رسالة | other # رسالة}'],
     ];
 
     public function __construct(
@@ -46,7 +47,7 @@ final class PlanLimitMailer
     {
         $lang = $this->sender->language($tenantId);
         $ar = $lang === 'ar';
-        $thing = self::THINGS[$key][$ar ? 1 : 0] ?? ($ar ? 'وحدة' : 'units');
+        $thing = self::THINGS[$key][$ar ? 1 : 0] ?? ($ar ? '{limit: one وحدة واحدة | two وحدتين | few # وحدات | other # وحدة}' : 'units');
         $period = str_ends_with($key, '.per_day')
             ? ($ar ? 'اليوم' : 'today')
             : ($ar ? 'هذا الشهر' : 'this month');
@@ -54,7 +55,9 @@ final class PlanLimitMailer
         $resets = self::date($resetsAt, $ar ? $this->sender->arabicMonths($tenantId) : null);
         $warns = $this->warns($tenantId, $key);
 
-        $count = $used . ($ar ? ' من ' : ' of ') . $limit . ' ' . $thing . ' ' . $period;
+        $count = $ar
+            ? $used . ' من ' . NumberForms::fill($thing, ['limit' => $limit], 'ar') . ' ' . $period
+            : $used . ' of ' . $limit . ' ' . $thing . ' ' . $period;
         if ($stage === 'passed') {
             $heading = $ar ? 'تجاوزت حد باقتك' : 'You passed your plan’s limit';
             $body = $ar

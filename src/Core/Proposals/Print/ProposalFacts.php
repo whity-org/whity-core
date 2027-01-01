@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Proposals\Print;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Inventory\Print\InventoryPrintFields;
 use Whity\Core\Money\Currency;
 use Whity\Sdk\I18n\ArabicMonths;
@@ -137,7 +138,7 @@ final class ProposalFacts
         if ($cost['renewal_price_minor'] !== null && $cost['intro_months'] !== null) {
             $renewal = Currency::display((int) $cost['renewal_price_minor'], (string) $cost['currency']);
             $out['en'] .= ', then ' . $renewal . ' after ' . $cost['intro_months'] . ' months';
-            $out['ar'] .= '، ثم ' . $renewal . ' بعد ' . $cost['intro_months'] . ' أشهر';
+            $out['ar'] .= '، ثم ' . $renewal . NumberForms::fill(' بعد {months: one شهر واحد | two شهرين | few # أشهر | many # شهرًا | other # شهر}', ['months' => (int) $cost['intro_months']], 'ar');
         }
 
         return $out;

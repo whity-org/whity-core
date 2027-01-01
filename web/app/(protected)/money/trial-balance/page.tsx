@@ -11,6 +11,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { LoadProblem } from '@/components/load-problem';
+import { useAccountingLoadProblem } from '@/components/money/use-accounting-error-text';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { CoversNote } from '@/components/money/covers-note';
@@ -24,6 +25,7 @@ import { ACCOUNTING_READ, accountingApi } from '@/lib/accounting/api';
 
 export default function TrialBalancePage() {
   const t = useTranslation('admin');
+  const loadProblem = useAccountingLoadProblem();
   const language = useLanguageCode();
   const { has, loading: accessLoading } = useCapabilities();
   const [range, setRange] = useState(thisMonth);
@@ -77,7 +79,7 @@ export default function TrialBalancePage() {
       )}
 
       {tb.error ? (
-        <LoadProblem forbidden={tb.forbidden} message={t('money.error.trialBalance', 'The trial balance could not be loaded.')} onRetry={tb.refetch} area={t('money.accounts.area', 'the accounts')} />
+        <LoadProblem forbidden={tb.forbidden} message={loadProblem(tb.failure, t('money.error.trialBalance', 'The trial balance could not be loaded.'))} onRetry={tb.refetch} area={t('money.accounts.area', 'the accounts')} />
       ) : (
         data && (
           <div className="overflow-x-auto rounded-lg border border-border">

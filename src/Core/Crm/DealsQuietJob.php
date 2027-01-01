@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Crm;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\JobInterface;
@@ -67,7 +68,7 @@ final class DealsQuietJob implements JobInterface
                         'subject' => 'Gone quiet: ' . $deal['title'],
                         'subjectAr' => 'صفقة هادئة: ' . $deal['title'],
                         'body' => 'Nothing has happened for ' . $deal['quiet_days'] . ' days. Plan a next step, or mark it won or lost.',
-                        'bodyAr' => 'لم يحدث شيء منذ ' . $deal['quiet_days'] . ' يومًا. خطّط لخطوة تالية، أو سجّلها كصفقة تمت أو خسرت.',
+                        'bodyAr' => NumberForms::fill('لم يحدث شيء منذ {days: one يوم واحد | two يومين | few # أيام | many # يومًا | other # يوم}. خطّط لخطوة تالية، أو سجّلها كصفقة تمت أو خسرت.', ['days' => $deal['quiet_days']], 'ar'),
                         'url' => '/sales/deals/' . $deal['id'],
                     ]);
                 } catch (\Throwable $e) {

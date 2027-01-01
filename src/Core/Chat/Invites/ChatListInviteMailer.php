@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Chat\Invites;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
@@ -50,7 +51,7 @@ final class ChatListInviteMailer
             ctaLabel: $ar ? 'اقبل الدعوة' : 'Accept the invitation',
             ctaUrl: $base . (str_contains($base, '?') ? '&' : '?') . 'token=' . urlencode($rawToken) . '&lang=' . ($ar ? 'ar' : 'en'),
             footnote: $ar
-                ? 'يعمل الرابط ' . $days . ' يومًا ولمرة واحدة. إن لم تكن تتوقع هذه الرسالة فتجاهلها، فلن يُنشأ شيء.'
+                ? NumberForms::fill('يعمل الرابط {days: one يومًا واحدًا | two يومين | few # أيام | many # يومًا | other # يوم} ولمرة واحدة. إن لم تكن تتوقع هذه الرسالة فتجاهلها، فلن يُنشأ شيء.', ['days' => $days], 'ar')
                 : 'The link works for ' . $days . ' days and only once. If you weren\'t expecting this, ignore it: nothing is created until you accept.',
             preheader: $ar ? 'اقبل الدعوة لتفتح حسابك.' : 'Accept to open your account.',
             notice: $ar ? 'أرسلتها ' . $workspace . ' إلى هذا العنوان.' : 'Sent by ' . $workspace . ' to this address.',
