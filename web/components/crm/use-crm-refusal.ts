@@ -64,8 +64,12 @@ export function useCrmErrorText(): (error: unknown) => string {
         stage_has_deals: t('crm.refused.stageHasDeals', 'This stage still has open deals ({open_deals}). Choose a stage to move them to.', { open_deals: value('open_deals') }),
         stages_changed: t('crm.refused.stagesChanged', 'The stages changed while you had them open. Load the page again.'),
         stale_days: t('crm.refused.staleDays', 'Type a number of days from 1 to 365.'),
+        date_wrong: t('crm.refused.dateWrong', 'Choose the first and the last day.'),
+        period_wrong: t('crm.refused.periodWrong', 'Choose up to two years. The first day can’t be after the last.'),
         name_empty: t('crm.refused.nameEmpty', 'Give it a name.'),
       };
+      // The server names its fields here; our words read better in English too.
+      if (error.code === 'date_wrong' || error.code === 'period_wrong') return words[error.code];
       return refusedText({ error: error.serverMessage, details: error.details }, language, words, fallback);
     },
     [language, t]

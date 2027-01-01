@@ -59,13 +59,13 @@ final class PlatformInput
         $reason = is_string($raw) ? trim($raw) : '';
         if ($reason === '') {
             if ($required) {
-                throw PlatformRejectedException::field('reason', 'Say why in a few words. The vendor reads it.');
+                throw PlatformRejectedException::field('reason', 'Say why in a few words. The vendor reads it.', code: 'reason_needed');
             }
 
             return null;
         }
         if (mb_strlen($reason) > 1000) {
-            throw PlatformRejectedException::field('reason', 'The reason is at most 1,000 characters');
+            throw PlatformRejectedException::field('reason', 'The reason is at most 1,000 characters', code: 'text_long', values: ['max' => 1000]);
         }
 
         return $reason;
@@ -78,7 +78,7 @@ final class PlatformInput
             return null;
         }
         if (!is_int($raw) || $raw < 0 || $raw > 10000) {
-            throw PlatformRejectedException::field($field, 'The commission is between 0 and 100%');
+            throw PlatformRejectedException::field($field, 'The commission is between 0 and 100%', code: 'percent_wrong');
         }
 
         return $raw;

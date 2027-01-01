@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
@@ -20,7 +21,7 @@ import { CopyBlock } from '@whity/ui/copy-block';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { datasetTitle, errorText, expiryText, lastUsed, type FeedKeyDetail } from '../feed-shared';
+import { datasetTitle, expiryText, lastUsed, type FeedKeyDetail } from '../feed-shared';
 
 /**
  * A feed key's page (WHIT-1470, design section 43 §7.1): its 30 days of
@@ -34,6 +35,7 @@ import { datasetTitle, errorText, expiryText, lastUsed, type FeedKeyDetail } fro
 export default function FeedKeyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const t = useTranslation('admin');
+  const errorText = useAdminResponseRefusal();
   const language = useLanguageCode();
   const dates = useDateDisplay();
   const { addToast } = useToast();

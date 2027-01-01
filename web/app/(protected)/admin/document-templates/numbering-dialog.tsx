@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
@@ -62,6 +63,7 @@ export function NumberingDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
   const [pattern, setPattern] = useState(row.numbering?.pattern ?? '');
   const [assign, setAssign] = useState<NumberingAssign>(row.numbering?.assign ?? 'on_issue');
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +79,7 @@ export function NumberingDialog({
       const failure = await patchTemplate(
         row.id,
         { numbering: trimmed === '' ? null : { pattern: trimmed, assign } },
-        t('documentTemplates.numbering.failed', 'Failed to save the numbering')
+        (answer, status) => refused(answer, t('documentTemplates.numbering.failed', 'Failed to save the numbering'), status)
       );
       if (failure !== null) {
         setError(failure);

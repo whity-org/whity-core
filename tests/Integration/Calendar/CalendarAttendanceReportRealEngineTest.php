@@ -202,6 +202,10 @@ final class CalendarAttendanceReportRealEngineTest extends TestCase
         self::assertStringStartsWith('text/csv', (string) ($csv->getHeaders()['content-type'] ?? ''));
         self::assertSame(422, $handler->attendanceReport($as(12, 'period=forever'))->getStatusCode());
         self::assertSame(422, $handler->attendanceReport($as(12, 'by=colour'))->getStatusCode());
+        foreach (['from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z' => 'order_wrong', 'from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z' => 'period_long'] as $period => $code) {
+            $refused = json_decode($handler->attendanceReport($as(12, $period))->getBody(), true);
+            self::assertSame(['Choose a period of up to 13 months.', $code], [$refused['error'], $refused['details']['code']]);
+        }
     }
 
     // ---------------------------------------------------------------------

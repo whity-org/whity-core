@@ -9,10 +9,10 @@
 import { useState } from 'react';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import type { Answer, LocalizedText, UploadedFileRef } from '@/components/forms/form-fields';
-import type { RefusalBody } from '@/components/forms/form-refusals';
+import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { api } from '@/lib/api/client';
 import { useDirection } from '@/lib/direction-context';
-import { PlatformRequestError, platformApi, type PlatformField, type PlatformSignup } from '@/lib/platform/api';
+import { PlatformRequestError, platformApi, refused, type PlatformField, type PlatformSignup } from '@/lib/platform/api';
 import { useTranslation } from '@whity/features/i18n';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { usePlatformErrorText } from './bits';
@@ -69,6 +69,7 @@ export function ApplicationForm({ handle, signup, onSent }: { handle: string; si
   const { dir } = useDirection();
   const preferArabic = dir === 'rtl';
   const errorText = usePlatformErrorText();
+  const formText = useRefusalMessage();
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const form = (signup.form ?? {}) as SignupForm;
   const own = form.fields ?? [];
@@ -88,8 +89,11 @@ export function ApplicationForm({ handle, signup, onSent }: { handle: string; si
       bodySerializer: (b: unknown) => b as FormData,
     });
     if (!response.ok) {
-      const text = (error as { error?: unknown } | undefined)?.error;
-      throw new Error(typeof text === 'string' ? text : t('marketplace.apply.uploadFailed', 'That file could not be uploaded. Try again.'));
+      const failed = t('marketplace.apply.uploadFailed', 'That file could not be uploaded. Try again.');
+      const refusal = refused({ error, response });
+      // The file itself is judged as in any form; the platform's own reasons are worded here.
+      const reason = (error as RefusalBody | undefined)?.details?.reason;
+      throw new Error(reason !== undefined ? formText(error as RefusalBody, () => '', failed) : refusal.code === null ? failed : errorText(refusal));
     }
     return (data as unknown as { data: UploadedFileRef }).data;
   };

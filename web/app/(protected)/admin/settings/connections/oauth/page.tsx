@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminResponseRefusal } from '@/components/admin/use-admin-refusal';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
@@ -8,7 +9,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
-import { productRefusal, type ProductConnection } from '../products-shared';
+import type { ProductConnection } from '../products-shared';
 
 /**
  * Where a product sends the person back after they signed in (WHIT-1583,
@@ -17,6 +18,7 @@ import { productRefusal, type ProductConnection } from '../products-shared';
  */
 export default function ConnectionSignInReturnPage() {
   const t = useTranslation('admin');
+  const productRefusal = useAdminResponseRefusal();
   const router = useRouter();
   const query = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export default function ConnectionSignInReturnPage() {
         setError(failed);
       }
     })();
-  }, [query, router, t]);
+  }, [productRefusal, query, router, t]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pb-16 md:px-0">

@@ -188,7 +188,9 @@ final class PasswordResetHandler
             return $checked->refusal('A reset token is required');
         }
         if (!$checked->ok()) {
-            return $checked->refusal('Password must be at least ' . PasswordPolicy::MIN_LENGTH . ' characters');
+            $long = is_string($body['password'] ?? null) && mb_strlen($body['password']) >= PasswordPolicy::MIN_LENGTH;
+
+            return $checked->refusal('Password must be at least ' . PasswordPolicy::MIN_LENGTH . ' characters', $long ? ['code' => 'password_long'] : ['code' => 'password_short', 'limit' => PasswordPolicy::MIN_LENGTH]);
         }
         $token    = $checked->value('token');
         $password = $checked->value('password');
@@ -196,7 +198,7 @@ final class PasswordResetHandler
             PasswordPolicy::refuseBreached($password);
         } catch (\InvalidArgumentException) {
             // READINESS CE-7: a breached or common new password.
-            return Response::error(PasswordPolicy::BREACHED_MESSAGE, 422, ['password' => 'breached']);
+            return Response::error(PasswordPolicy::BREACHED_MESSAGE, 422, ['password' => 'breached', 'code' => 'password_known']);
         }
 
         $requireApproval = $this->approvalRequired();

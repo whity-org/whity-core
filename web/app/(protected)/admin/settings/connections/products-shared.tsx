@@ -139,14 +139,3 @@ export function ConnectionBadge({ status }: { status: ConnectionStatus }) {
 export function recordTypeText(type: string | null, t: TranslateFn): string {
   return type === 'contact' ? t('products.records.contact', 'Contacts') : (type ?? '');
 }
-
-/** The server's sentence, or ours when it has none. */
-export async function productRefusal(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = (await response.json()) as { error?: unknown; message?: unknown };
-    const said = typeof body.error === 'string' ? body.error : typeof body.message === 'string' ? body.message : null;
-    return said ?? fallback;
-  } catch {
-    return fallback;
-  }
-}

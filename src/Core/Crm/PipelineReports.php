@@ -88,11 +88,11 @@ final class PipelineReports
         $start = DateTimeImmutable::createFromFormat('!Y-m-d', $from, $zone);
         $end = DateTimeImmutable::createFromFormat('!Y-m-d', $to, $zone);
         if ($start === false || $end === false || $start->format('Y-m-d') !== $from || $end->format('Y-m-d') !== $to) {
-            throw CrmRejectedException::field('from', 'from and to are dates such as 2026-12-01');
+            throw CrmRejectedException::field('from', 'from and to are dates such as 2026-12-01', code: 'date_wrong');
         }
         $end = $end->modify('+1 day');
         if ($end <= $start || $end > $start->modify('+2 years')) {
-            throw CrmRejectedException::field('to', 'to is on or after from, and at most two years later');
+            throw CrmRejectedException::field('to', 'to is on or after from, and at most two years later', code: 'period_wrong');
         }
         $utc = new DateTimeZone('UTC');
         $previous = $start->modify('-' . ($end->getTimestamp() - $start->getTimestamp()) . ' seconds');

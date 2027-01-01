@@ -160,7 +160,7 @@ describe('the company stamps model', () => {
   });
 
   it('reads the field a refusal names', () => {
-    expect(refusalOf({ error: 'Too large', details: { field: 'image' } }, 'x')).toEqual({ message: 'Too large', field: 'image' });
+    expect(refusalOf({ error: 'Too large', details: { field: 'image' } }, 'x')).toEqual({ message: 'x', field: 'image' });
     expect(refusalOf(undefined, 'Fallback')).toEqual({ message: 'Fallback', field: null });
   });
 });

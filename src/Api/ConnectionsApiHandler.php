@@ -90,7 +90,7 @@ final class ConnectionsApiHandler
         $name = is_string($body['name'] ?? null) ? $body['name'] : null;
         $connector = $this->connectors->usable($tenantId, $provider);
         if ($connector === null) {
-            return Response::error('This product can\'t be connected in this workspace. Turn its plugin on first.', 404);
+            return Response::error('This product can\'t be connected in this workspace. Turn its plugin on first.', 404, ['code' => 'product_off']);
         }
 
         return $this->attempt(function () use ($connector, $tenantId, $profileId, $provider, $name, $body): Response {
@@ -116,10 +116,10 @@ final class ConnectionsApiHandler
         $state = $body['state'] ?? null;
         $code = $body['code'] ?? null;
         if (is_string($body['error'] ?? null)) {
-            return Response::error('The product didn\'t give Whity access. Nothing was connected.', 400);
+            return Response::error('The product didn\'t give Whity access. Nothing was connected.', 400, ['code' => 'access_denied']);
         }
         if (!is_string($state) || $state === '' || !is_string($code) || $code === '' || strlen($code) > 4000 || strlen($state) > 200) {
-            return Response::error('This sign-in is incomplete. Start it again from Settings › Connections.', 422);
+            return Response::error('This sign-in is incomplete. Start it again from Settings › Connections.', 422, ['code' => 'sign_in_old']);
         }
 
         return $this->attempt(fn (): Response => Response::json(['data' => $this->present($this->service->finishOAuth($tenantId, $profileId, $state, $code))]));
@@ -189,10 +189,10 @@ final class ConnectionsApiHandler
             $tenantId = $connection['tenant_id'];
             $connector = $this->connectors->usable($tenantId, $connection['provider']);
             if ($connector === null) {
-                return Response::error('This product can\'t be connected in this workspace. Turn its plugin on first.', 404);
+                return Response::error('This product can\'t be connected in this workspace. Turn its plugin on first.', 404, ['code' => 'product_off']);
             }
             if ($connection['status'] === ConnectionStore::DISCONNECTED) {
-                return Response::error('This connection was disconnected. Connect the product again.', 409);
+                return Response::error('This connection was disconnected. Connect the product again.', 409, ['code' => 'connection_ended']);
             }
 
             return $this->attempt(function () use ($connector, $connection, $tenantId, $profileId, $request): Response {
@@ -285,7 +285,7 @@ final class ConnectionsApiHandler
         try {
             return $then();
         } catch (ConnectionRefused $e) {
-            return Response::error($e->sentence, $e->status);
+            return Response::error($e->sentence, $e->status, ($e->why === null ? [] : ['code' => $e->why]) + $e->values);
         }
     }
 
@@ -301,7 +301,7 @@ final class ConnectionsApiHandler
         }
         $connection = $this->store->get($ctx[0], (int) ($params['id'] ?? 0));
 
-        return $connection === null ? Response::error('Connection not found', 404) : $then($connection, $ctx[1]);
+        return $connection === null ? Response::error('Connection not found', 404, ['code' => 'connection_gone']) : $then($connection, $ctx[1]);
     }
 
     /** @return array{0: int, 1: int}|Response workspace, person */

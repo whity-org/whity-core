@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useMemo, useState } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
@@ -84,6 +85,7 @@ export function ScopeDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
 
   const [scope, setScope] = useState<DocumentScope>(row.scope);
   const [ouId, setOuId] = useState<number | null>(row.owner_ou_id);
@@ -144,7 +146,7 @@ export function ScopeDialog({
           owner_ou_id: ouId,
           required_permission: permission === null ? null : permission.trim(),
         },
-        t('documentTemplates.scopeDialog.failed', 'Failed to save the visibility change')
+        (answer, status) => refused(answer, t('documentTemplates.scopeDialog.failed', 'Failed to save the visibility change'), status)
       );
       if (failure !== null) {
         setError(failure);

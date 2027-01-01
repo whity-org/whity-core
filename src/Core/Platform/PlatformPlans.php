@@ -83,7 +83,7 @@ final class PlatformPlans
             $currency = $platform->alone($this->db);
             $has = count($this->list($platform->id, true));
             if ($has >= self::MOST) {
-                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' plans');
+                throw new PlatformRejectedException('A platform can have up to ' . self::MOST . ' plans', extra: ['code' => 'plans_many', 'max' => self::MOST]);
             }
             try {
                 $id = $this->db->insert(
@@ -92,7 +92,7 @@ final class PlatformPlans
                     $params + [':currency' => $currency, ':sort' => $sort ?? $has]
                 );
             } catch (\PDOException $e) {
-                throw InventoryDb::isUniqueViolation($e) ? PlatformRejectedException::field('key', 'Another plan already has this key', 409) : $e;
+                throw InventoryDb::isUniqueViolation($e) ? PlatformRejectedException::field('key', 'Another plan already has this key', 409, 'key_taken') : $e;
             }
             $this->setCommission($platform, $id, $commission, $actor);
 
@@ -115,7 +115,7 @@ final class PlatformPlans
             $price = array_key_exists('price_minor', $changes) ? self::price($changes['price_minor']) : $now['price_minor'];
             $interval = array_key_exists('interval', $changes) ? self::interval($changes['interval']) : $now['interval'];
             if (($price !== $now['price_minor'] || $interval !== $now['interval']) && $this->agreedTo($platform, $id)) {
-                throw PlatformRejectedException::conflict('in_use', 'Vendors are on this plan, so its price stays. Archive it and make a new one instead.');
+                throw PlatformRejectedException::conflict('in_use', 'Vendors are on this plan, so its price stays. Archive it and make a new one instead.', ['by' => 'plan']);
             }
             $archived = $changes['archived'] ?? $now['archived'];
             if (!is_bool($archived)) {
@@ -157,7 +157,7 @@ final class PlatformPlans
                 return $plan['id'];
             }
         }
-        throw PlatformRejectedException::field('plan_id', 'Choose one of this platform\'s plans');
+        throw PlatformRejectedException::field('plan_id', 'Choose one of this platform\'s plans', code: 'plan_gone');
     }
 
     // ---- helpers ----
@@ -201,7 +201,7 @@ final class PlatformPlans
     private static function price(mixed $value): int
     {
         if (!is_int($value) || $value < 0 || $value > self::PRICE_MAX) {
-            throw PlatformRejectedException::field('price_minor', 'The price is an amount from 0');
+            throw PlatformRejectedException::field('price_minor', 'The price is an amount from 0', code: 'price_wrong');
         }
 
         return $value;
@@ -228,7 +228,7 @@ final class PlatformPlans
                 continue; // No limit.
             }
             if (!is_string($key) || strlen($key) > 100 || preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/', $key) !== 1 || !is_int($limit) || $limit < 0) {
-                throw PlatformRejectedException::field('limits', 'A limit is a name such as listings.max and a whole number from 0');
+                throw PlatformRejectedException::field('limits', 'A limit is a name such as listings.max and a whole number from 0', code: 'limit_wrong');
             }
             $out[$key] = $limit;
         }

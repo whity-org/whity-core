@@ -1,0 +1,2 @@
+- **Selling on a platform and running one now say why something was refused in the reader's language.** Joining, paying, plans, categories, rules and reports still answered in English on an Arabic screen. So did reporting keys, company stamps, email domains, document templates, connected products and choosing a new password (#3480).
+- **The sales, appointment and loyalty reports now say what is wrong with the dates you chose.** They only said that the report could not be loaded (#3480).

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAdminRefusal } from '@/components/admin/use-admin-refusal';
 import { useState } from 'react';
 import { useTranslation } from '@whity/features/i18n';
 import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
@@ -40,6 +41,7 @@ export function DeleteDialog({
   onDeleted: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useAdminRefusal();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -47,7 +49,7 @@ export function DeleteDialog({
     setError(null);
     setSubmitting(true);
     try {
-      const failure = await deleteTemplate(row.id, t('documentTemplates.delete.failed', 'Failed to delete'));
+      const failure = await deleteTemplate(row.id, (answer, status) => refused(answer, t('documentTemplates.delete.failed', 'Failed to delete'), status));
       if (failure !== null) {
         setError(failure);
         return;

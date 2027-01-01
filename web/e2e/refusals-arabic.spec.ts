@@ -84,6 +84,38 @@ for (const [device, use] of Object.entries(DEVICES)) {
       await expectNothingSideways(page);
       await picture(page, testInfo, `refusals-${device}-ar-4-counts`);
     });
+
+    test('a platform whose name can’t be used', async ({ page }, testInfo) => {
+      const english = 'A name has no web address in it';
+      await answer(page, { platform: null });
+      await refuse(page, 'POST', 'platform', 422, english, { field: 'name', code: 'name_link' });
+      await page.goto('/platform/vendors');
+      await page.getByTestId('platform-start').click();
+      await page.locator('#platform-name-en').fill('www.example-market.com');
+      await page.getByTestId('platform-start-save').click();
+      await expect(page.getByText('لا يمكن أن يحتوي الاسم على عنوان موقع.')).toBeInViewport();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-6-platform`);
+    });
+
+    test('a sales report whose dates can’t be used', async ({ page }, testInfo) => {
+      const english = 'to is on or after from, and at most two years later';
+      await refuse(page, 'GET', 'crm/reports/win_rate', 422, english, { field: 'to', code: 'period_wrong' });
+      await page.goto('/sales/reports');
+      await page.locator('#reports-key').click();
+      await page.getByRole('option', { name: 'نسبة الفوز' }).click();
+      await page.locator('#reports-period').click();
+      await page.getByRole('option', { name: 'اختر التواريخ' }).click();
+      await page.locator('#reports-from').fill('2026-12-31');
+      await page.locator('#reports-to').fill('2026-12-01');
+      const why = page.getByText('اختر مدة لا تزيد على سنتين، على ألا يأتي اليوم الأول بعد الأخير.');
+      await why.scrollIntoViewIfNeeded();
+      await expect(why).toBeInViewport();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-7-report`);
+    });
   });
 
   test.describe(`What a store refuses, in Arabic, on a ${device} @pictures`, () => {

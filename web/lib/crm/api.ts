@@ -76,7 +76,7 @@ interface Result {
   response: Response;
 }
 
-function refused(result: Result, fallback: string): CrmRequestError {
+export function refused(result: Result, fallback: string): CrmRequestError {
   const error = result.error as { error?: unknown; details?: Record<string, unknown> | null } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const code = typeof error?.details?.code === 'string' ? error.details.code : null;

@@ -299,7 +299,10 @@ final class PlatformApiRealEngineTest extends TestCase
         self::assertArrayNotHasKey('slug', $asked['form'], 'the form\'s own public link is not given away');
         self::assertSame(['delivery.licence_number'], array_column($asked['questions'], 'key'));
 
-        self::assertSame('answers.delivery.licence_number', $this->error(422, $this->join('apply', ['data' => ['what_you_sell' => 'Bread']], $handle))['field']);
+        $unanswered = $this->error(422, $this->join('apply', ['data' => ['what_you_sell' => 'Bread']], $handle));
+        self::assertSame(['answers.delivery.licence_number', 'answer_needed', 'Answer this one.'], [$unanswered['field'], $unanswered['code'], $unanswered['error']]);
+        $long = $this->error(422, $this->join('apply', ['data' => ['what_you_sell' => 'Bread'], 'answers' => ['delivery.licence_number' => str_repeat('A', 301)]], $handle));
+        self::assertSame(['text_long', 300], [$long['code'], $long['max']]);
         self::assertSame('what_you_sell', $this->error(422, $this->join('apply', ['data' => [], 'answers' => ['delivery.licence_number' => 'A-1']], $handle))['field_key']);
         $this->error(422, $this->join('apply', ['data' => 'Bread', 'answers' => ['delivery.licence_number' => 'A-1']], $handle));
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM form_submissions'), 'nothing is kept of an application that was refused');
@@ -335,6 +338,13 @@ final class PlatformApiRealEngineTest extends TestCase
         $handle = ['handle' => 'example-market'];
         self::assertSame('not_open', $this->ok($this->join('signup', null, $handle))['why_not']['code']);
         self::assertSame('not_open', $this->error(409, $this->join('apply', ['answers' => ['delivery.licence_number' => 'A-1']], $handle))['code']);
+
+        // A paused platform answers exactly as one that isn't there.
+        $this->ok($this->own('update', ['status' => 'paused']));
+        $paused = $this->join('signup', null, $handle);
+        $nowhere = $this->join('signup', null, ['handle' => 'no-such-market']);
+        self::assertSame([404, 'platform_gone'], [$paused->getStatusCode(), $this->error(404, $paused)['code']]);
+        self::assertSame($nowhere->getBody(), $paused->getBody());
     }
 
     public function testOnlyAPersonSpeaksForAWorkspace(): void

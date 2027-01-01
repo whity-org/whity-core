@@ -148,7 +148,7 @@ final class PlatformApiHandler
             $body = JsonBody::parsed($request);
             $handle = $body['handle'] ?? null;
             if (!is_string($handle) || trim($handle) === '' || strlen($handle) > 255) {
-                throw PlatformRejectedException::field('handle', 'Write the workspace\'s @handle');
+                throw PlatformRejectedException::field('handle', 'Write the workspace\'s @handle', code: 'handle_needed');
             }
             $terms = $this->terms($body, $tenantId, $actor);
             // Each one lands on somebody's Waiting for you, and says whether a handle exists.
@@ -408,7 +408,7 @@ final class PlatformApiHandler
     {
         $terms = array_intersect_key($body, ['plan_id' => 0, 'category_ids' => 0, self::COMMISSION => 0]);
         if (array_key_exists(self::COMMISSION, $terms) && ($actor === null || !($this->hasPermission)($actor, CorePermissions::PLATFORM_RULES, $tenantId))) {
-            throw PlatformRejectedException::field(self::COMMISSION, 'You can\'t change a vendor\'s commission here. Ask someone who may set the platform\'s rules.', 403);
+            throw PlatformRejectedException::field(self::COMMISSION, 'You can\'t change a vendor\'s commission here. Ask someone who may set the platform\'s rules.', 403, 'commission_denied');
         }
 
         return $terms;

@@ -148,3 +148,14 @@ it('shows the dashboard card with open value per currency and the deals going qu
   expect(card).toHaveTextContent('2 with no next step');
   expect(card.querySelector('a[href="/sales/reports"]')).not.toBeNull();
 });
+
+it('says why a period can’t be used, and only that it failed when the server broke', async () => {
+  const refuse = (status: number, error: unknown) => GET.mockImplementation(async (path: string) => (path.includes('reports') ? { data: undefined, error, response: new Response(null, { status }) } : ok([])));
+  refuse(422, { error: 'to is on or after from, and at most two years later', details: { field: 'to', code: 'period_wrong' } });
+  const { unmount } = render(<SalesReportsPage />);
+  expect(await screen.findByText(/Choose up to two years/)).toBeTruthy();
+  unmount();
+  refuse(500, { error: 'Something went wrong' });
+  render(<SalesReportsPage />);
+  expect(await screen.findByText('The report could not be loaded.')).toBeTruthy();
+});

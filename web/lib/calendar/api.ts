@@ -161,7 +161,7 @@ function serverText(error: unknown): string | null {
 function read<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
-    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error));
+    throw new CalendarRequestError(fallback, result.response.status, serverText(result.error), serverReason(result.error), serverCode(result.error), serverDetails(result.error));
   }
   return (result.data as { data: T }).data;
 }
