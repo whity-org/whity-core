@@ -58,5 +58,6 @@ export const MENU_IDS = [
   'translations',
   'user-groups',
   'users',
+  'waiting-approvals',
   'website-settings',
 ] as const;

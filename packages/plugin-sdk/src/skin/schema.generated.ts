@@ -583,7 +583,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "enum": [
             "line",
             "pill",
-            "boxed"
+            "boxed",
+            "segmented"
           ]
         },
         "badge": {
@@ -604,6 +605,13 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "line",
             "rule",
             "plain"
+          ]
+        },
+        "featured": {
+          "enum": [
+            "brand",
+            "ink",
+            "tint"
           ]
         }
       },
@@ -995,6 +1003,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "translations",
             "user-groups",
             "users",
+            "waiting-approvals",
             "website-settings"
           ]
         }

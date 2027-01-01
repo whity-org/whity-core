@@ -90,7 +90,7 @@ screen kind.
 | type | props |
 |---|---|
 | `section` | `title?` |
-| `card` | `title?`, `description?` |
+| `card` | `title?`, `description?`, `featured?` (SDK 1.295) |
 | `grid` | `columns: 1\|2\|3\|4` (responsive) |
 | `row` | `align?: start\|center\|end\|between` (horizontal) |
 | `tabs` | — (children must be `tab`) |
@@ -105,7 +105,7 @@ screen kind.
 | `text` | `value`, `tone?: default\|muted` |
 | `alert` | `variant: info\|success\|warning\|danger`, `title?`, `body` |
 | `badge` | `variant: neutral\|info\|success\|warning\|danger`, `label` |
-| `stat` | `label`, `value`, `hint?`, `trend?: up\|down\|flat` |
+| `stat` | `label`, `value`, `hint?`, `trend?: up\|down\|flat`, `featured?` (SDK 1.295) |
 | `keyValue` | `items: { label, value }[]` |
 | `list` | `ordered?: bool`, `items: string[]` |
 | `table` | `columns: { key, label }[]`, `rows: Record<string,string>[]` (static) |
@@ -123,7 +123,7 @@ Each declares a `source`: a relative API path the host has **already version-rew
 | type | props | reads | renders |
 |---|---|---|---|
 | `dataTable` | `source`, `columns: { key, label }[]`, `emptyText?` | `{ data: Row[] }` | a table; cell = `String(row[col.key])` |
-| `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `emptyText?` | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
+| `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `emptyText?`, `featured?` (SDK 1.295) | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
 | `dataList` | `source`, `itemField`, `ordered?`, `emptyText?` | `{ data: Row[] }` | a list; item = `String(row[itemField])` |
 
 A non-ok response, a body that is not the `{data}` envelope, or a thrown fetch → **error**;
