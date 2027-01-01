@@ -384,6 +384,28 @@ jobs:
               .catch(e => { console.error('Chromium cannot launch — dependencies really are missing:', e.message); process.exit(1); });
           "
 
+      # WHIT-2180: one short spec draws a page in the engines of Safari and
+      # Firefox. Only the shard that has it installs them: about a minute,
+      # most of it apt. When the archive can't be reached the spec is left out
+      # with a warning, because an outage there says nothing about the code
+      # (see the Chromium step above).
+      - name: Install WebKit and Firefox (only the shard that needs them)
+        working-directory: web
+        timeout-minutes: 8
+        run: |
+          node ../scripts/e2e-shard.mjs plan ${{ matrix.shard }} ${{ strategy.job-total }} | grep -q 'report-problem-browsers' || exit 0
+          for i in 1 2; do
+            if timeout -k 15 180 npx playwright install --with-deps webkit firefox; then
+              echo "E2E_OTHER_BROWSERS=1" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sudo pkill -9 -x apt-get 2>/dev/null || true
+            sudo pkill -9 -x dpkg 2>/dev/null || true
+            sudo rm -f /var/lib/apt/lists/lock /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/cache/apt/archives/lock 2>/dev/null || true
+            sudo dpkg --configure -a 2>/dev/null || true
+          done
+          echo "::warning::WebKit and Firefox could not be installed, so report-problem-browsers.spec.ts did not run."
+
       # Join the background start: wait for `compose up --wait` to finish and
       # fail with its log if it did, then poll the health endpoint, because
       # `--wait` covers container healthchecks, not end-to-end readiness of
@@ -448,6 +470,11 @@ jobs:
           only=()
           if [ "$E2E_PICTURES" = true ]; then only=(--grep @pictures --pass-with-no-tests); fi
           npx playwright test "${specs[@]}" "${only[@]}"
+
+      # The saved browsers are for every shard: Chromium only.
+      - name: Keep WebKit and Firefox out of the browser cache
+        if: always() && steps.playwright-cache.outputs.cache-hit != 'true'
+        run: rm -rf ~/.cache/ms-playwright/webkit-* ~/.cache/ms-playwright/firefox-*
 
       - name: Upload Playwright report and traces
         if: failure()
