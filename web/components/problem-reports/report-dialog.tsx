@@ -351,7 +351,9 @@ export function ReportDialog({
             <p>
               {facts.steps.length === 0
                 ? t('reportProblem.also.noSteps', 'The page you were on and your browser.')
-                : t('reportProblem.also.summary', 'The page you were on, your browser, and {count: one your last step | other your last # steps}.', { count: facts.steps.length })}
+                : facts.steps.length === 1
+                  ? t('reportProblem.also.oneStep', 'The page you were on, your browser, and your last step.')
+                  : t('reportProblem.also.summary', 'The page you were on, your browser, and your last {n} steps.', { n: facts.steps.length })}
             </p>
           )}
         </div>
