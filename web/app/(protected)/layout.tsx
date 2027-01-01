@@ -30,6 +30,7 @@ import { LookQuestion } from '@/components/looks/look-question';
 import { SplashAfterSignIn } from '@/components/splash/splash-after-sign-in';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
+import { ReportInBar } from '@/components/problem-reports/report-problem';
 import { CustomerPages } from '@/components/customer-area/customer-pages';
 
 /**
@@ -154,6 +155,12 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
           <DataTableLabels>
             <WorkspacePauseGate><EasyPartsHost>{children}</EasyPartsHost></WorkspacePauseGate>
           </DataTableLabels>
+          {/* WHIT-2180: a navigation across the top has no room at its end, so it stands under the page. */}
+          {topbar && !easy && (
+            <div data-shell-chrome="" className="mt-10 flex justify-end print:hidden">
+              <ReportInBar />
+            </div>
+          )}
         </div>
       </main>
       </WorkspacePauseProvider>

@@ -19,6 +19,7 @@ import { cn } from '@whity/ui/utils';
 import { useTranslation } from '@whity/features/i18n';
 import { TenantSwitcher } from '@/components/sidebar';
 import { MORE_PATH } from '@/components/shell/phone-nav';
+import { ReportInBar } from '@/components/problem-reports/report-problem';
 import { ProductBrand } from '@/components/shell/product-brand';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
@@ -148,6 +149,7 @@ export function EasyTopBar() {
         ))}
       </nav>
       <div className="ms-auto flex items-center gap-2">
+        <ReportInBar easy />
         <EasyThemeSwitch compact={several} />
         <button
           type="button"

@@ -30,6 +30,7 @@ import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
+import { ReportOffer } from '@/components/problem-reports/report-problem';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { contentLanguage, localizedText, localizedTextLanguage, type ContentLanguage } from '@whity/ui/localized-text';
 import { GuidedFill } from '@/components/forms/guided-fill';
@@ -842,6 +843,7 @@ export function FormFill({
           {formError}
         </p>
       )}
+      <ReportOffer message={formError} />
 
       <div className="flex flex-wrap items-center gap-3">
         {footer !== undefined && <div className="me-auto text-sm text-muted-foreground">{footer}</div>}

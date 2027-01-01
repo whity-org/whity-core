@@ -11,6 +11,7 @@ import { DocEditor } from '@whity/ui/editor/doc-editor';
 import { assignPartKeys, perDocumentParts } from '@whity/ui/editor/saved-parts';
 import type { PerDocumentPart } from '@whity/ui/editor/contract';
 import { AreaError } from '@whity/ui/page-states';
+import { ReportInEditor } from '@/components/problem-reports/report-problem';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { DOCUMENTS_WRITE } from '@/lib/capabilities';
 import { useToast } from '@/lib/toast-context';
@@ -140,6 +141,7 @@ export default function EditSavedBlockPage({ params }: { params: Promise<{ id: s
             back={{ label: t('savedBlocks.backToLibrary', 'Back to saved blocks'), onClick: back }}
             path={t('savedBlocks.editingOriginal', 'Saved blocks · Original')}
             labels={labels}
+            headerActions={<ReportInEditor />}
             perDocumentParts={block?.mode === 'synced'}
           />
         )}

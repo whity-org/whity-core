@@ -26,6 +26,7 @@ import { cn } from '@whity/ui/utils';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { UserText } from '@/components/ui/user-text';
 import { useAuth } from '@/lib/auth-context';
+import { ReportInBar } from '@/components/problem-reports/report-problem';
 import { useBranding } from '@/lib/branding-context';
 import { areaHref, type CustomerAreaData, type CustomerTabId } from '@/lib/customer-area';
 import { useLocalized } from './area-parts';
@@ -179,6 +180,7 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
             ))}
           </nav>
           <div className="ms-auto flex items-center gap-2">
+            <ReportInBar />
             <LanguageSwitcher
               variant="dropdown"
               className="hidden h-10 cursor-pointer rounded-control border border-input bg-card px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 sm:block"

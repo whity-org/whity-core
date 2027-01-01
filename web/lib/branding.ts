@@ -19,6 +19,8 @@ export type Branding = {
   faviconUrl: string | null;
   /** Whether public pages show "Built on Whity"; false when the plan removes it (WHIT-932). */
   builtOnWhity: boolean;
+  /** WHIT-2180: this address is a workspace's own site, so its sign-in page belongs to that workspace. */
+  workspaceSite?: boolean;
   /**
    * The workspace's currency (CU.4), an ISO code: what Money shows and new
    * amounts start in when a screen has no row of its own. Absent means USD.
@@ -129,6 +131,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     logoSquareUrl: typeof d.logoSquareUrl === 'string' ? d.logoSquareUrl : null,
     faviconUrl: typeof d.faviconUrl === 'string' ? d.faviconUrl : null,
     builtOnWhity: d.builtOnWhity !== false,
+    workspaceSite: d.workspaceSite === true,
     currency: typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? d.currency : undefined,
     homePath: safeHomePath(d.homePath),
     backToProduct: parseBackToProduct(d.backToProduct),

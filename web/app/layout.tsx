@@ -16,6 +16,7 @@ import { ToastContainerMount } from "@/components/ui/toast-container-mount";
 import { PluginScreenRegistrations } from "@/lib/plugin-screens";
 import { PluginWebExtensionRegistrations } from "@/lib/generated/plugin-web-extensions";
 import { ReferralCapture } from "@/components/referral-capture";
+import { ProblemSteps } from "@/components/problem-reports/problem-steps";
 import { BrowserErrors } from "@/components/browser-errors";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
@@ -322,6 +323,7 @@ export default async function RootLayout({
                 */}
                 <AppLanguageProvider>
                   <DirectionProvider>
+                    <ProblemSteps />
                     <ToastProvider>
                       {/*
                         2026-11-22: everything that depends on the workspace

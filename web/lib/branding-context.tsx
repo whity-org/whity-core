@@ -71,6 +71,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       faviconUrl: url(r.faviconUrl),
       // Shown unless the server says the plan removes it (WHIT-932).
       builtOnWhity: r.builtOnWhity !== false,
+      workspaceSite: r.workspaceSite === true,
       currency: typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency) ? r.currency : undefined,
       homePath: safeHomePath(r.homePath),
       backToProduct: parseBackToProduct(r.backToProduct),
