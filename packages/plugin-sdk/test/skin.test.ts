@@ -171,6 +171,7 @@ test("a brand's own ink, label and bold headings (SDK 1.253)", () => {
   assert.equal(bold.payload.attributes['heading-weight'], 'bold');
   assert.match(skinCss(bold), /font-weight:400 700/);
   assert.equal(compileSkin({ ...skin, ...fonts(600) }).payload.attributes['heading-weight'], 'standard');
+  assert.equal(compileSkin({ ...skin, typography: { headingWeight: 600 } }).payload.attributes['heading-weight'], '600');
   assert.equal(validateSkin({ ...skin, ...fonts(700) }).ok, true);
 });
 

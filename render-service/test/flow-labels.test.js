@@ -96,6 +96,16 @@ describe('buildLabelsHtml', () => {
   });
 });
 
+describe('a label that is too full', () => {
+  const html = (value) => buildLabelsHtml(payload([[{ type: 'qr', value }]]));
+  const smallest = (value) => Number(/--qr-min:([\d.]+)mm/.exec(html(value))[1]);
+
+  test('carries how small its code may go: more squares, less shrinking', () => {
+    expect(smallest('NW-1')).toBeLessThan(smallest(`https://example.com/verify/${'a1b2c3d4'.repeat(12)}`));
+    expect(smallest('x'.repeat(900))).toBeLessThanOrEqual(30);
+  });
+});
+
 describe('POST /render/labels', () => {
   const SECRET = 'b'.repeat(32);
   let request;

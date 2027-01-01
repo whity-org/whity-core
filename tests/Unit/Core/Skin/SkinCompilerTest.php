@@ -67,6 +67,7 @@ final class SkinCompilerTest extends TestCase
         ];
         self::assertSame('bold', SkinCompiler::compile($skin + $fonts(700), $url)['payload']['attributes']['heading-weight']);
         self::assertSame('standard', SkinCompiler::compile($skin + $fonts(600), $url)['payload']['attributes']['heading-weight']);
+        self::assertSame('600', SkinCompiler::compile([...$skin, 'typography' => ['headingWeight' => 600]], $url)['payload']['attributes']['heading-weight']);
         self::assertSame([], SkinValidator::validate($skin + $fonts(700)));
     }
 

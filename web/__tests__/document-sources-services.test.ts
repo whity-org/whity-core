@@ -271,7 +271,11 @@ describe('label sheets and own fields (M4b)', () => {
         response: new Response(null, { status: 200, headers: { 'X-Labels-Count': '2', 'X-Labels-Clipped': '1' } }),
       });
       const result = await documentSourcesAdapter.printLabels!('9', { kind: 'records', records: [{ type: 'document', id: '3' }, { type: 'document', id: '4' }] }, 'Labels');
-      expect(result).toEqual({ count: 2, clipped: 1 });
+      expect(result).toEqual({ count: 2, clipped: 1, deliver: expect.any(Function) });
+      // One label lost something, so the file waits for the person's yes.
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      result.deliver!();
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
       expect(POST).toHaveBeenLastCalledWith('/api/v1/document-sources/{id}/print-labels', {
         params: { path: { id: 9 } },
         body: { records: ['document:3', 'document:4'] },

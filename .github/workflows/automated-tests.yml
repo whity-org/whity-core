@@ -1999,6 +1999,10 @@ jobs:
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-tall-blocks.js
 
+      # WHIT-2317: a label that is too full shrinks, and never loses its code.
+      - name: Labels always keep their code
+        run: docker exec whity_render_ci node scripts/check-labels-fit.js
+
       # A running band may share its width by content, and a question's note may
       # print under its text; both off by default.
       - name: Flowing render running-band widths and question notes
