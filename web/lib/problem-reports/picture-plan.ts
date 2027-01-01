@@ -11,7 +11,7 @@
  *
  * Nothing is fetched, and nothing on the page is changed.
  */
-import { ownKey, plain } from './own-words';
+import { isSomebodys, ownKey, plain } from './own-words';
 
 interface Rect {
   x: number;
@@ -54,13 +54,11 @@ export interface MayShow {
 const WHOLE = [
   'input', 'textarea', 'select', 'img', 'picture', 'canvas', 'video', 'audio', 'iframe', 'object', 'embed', 'svg', 'math', 'progress', 'meter',
   '[contenteditable]:not([contenteditable="false"])',
-  ...['textbox', 'searchbox', 'combobox', 'radio', 'checkbox', 'switch', 'slider', 'spinbutton', 'option', 'img', 'progressbar', 'meter'].map((role) => `[role="${role}"]`),
+  ...['textbox', 'searchbox', 'combobox', 'radio', 'checkbox', 'switch', 'slider', 'spinbutton', 'option', 'menuitemradio', 'menuitemcheckbox', 'img', 'progressbar', 'meter'].map((role) => `[role="${role}"]`),
   '[data-cover]',
   // A document is somebody's, also where it is only read.
   '.ProseMirror',
 ].join(',');
-/** Words somebody wrote say their own direction; those of a choice show what was chosen. Covered even when Whity has the same words. */
-const SOMEBODYS = '[dir="auto"], bdi, [data-private], label:has(input), label:has([role="radio"]), label:has([role="checkbox"]), label:has([role="switch"])';
 /** The report's own button and dialog, and the shade behind it. */
 const LEFT_OUT = '[data-report-dialog], [data-slot="dialog-overlay"]:has(+ [data-report-dialog]), script, style, template, noscript, next-route-announcer';
 const ICON_MOST = 48;
@@ -94,13 +92,6 @@ const shows = (rect: Rect, clip: Rect): boolean => {
   const seen = meet(rect, clip);
   return seen.w > 0.5 && seen.h > 0.5;
 };
-
-/** A choice's own label, tied to it by `for`. */
-function labelsAChoice(element: Element): boolean {
-  if (!(element instanceof HTMLLabelElement)) return false;
-  const control = element.control ?? (element.htmlFor === '' ? null : document.getElementById(element.htmlFor));
-  return control !== null && control.matches('input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"], [role="switch"]');
-}
 
 export function planPicture(may: MayShow): PicturePlan {
   const width = window.innerWidth;
@@ -172,7 +163,7 @@ export function planPicture(may: MayShow): PicturePlan {
     const around: Around = {
       clip: fixed ? screen : outer.clip,
       alpha,
-      covered: outer.covered || element.matches(SOMEBODYS) || labelsAChoice(element),
+      covered: outer.covered || isSomebodys(element),
       mark: outer.mark,
     };
 

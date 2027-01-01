@@ -54,3 +54,27 @@ function allKeys(): Map<string, string> {
 export function ownKey(text: string): string | null {
   return allKeys().get(plain(text)) ?? null;
 }
+
+/**
+ * Places whose words are somebody's, also when Whity has the same ones: what a
+ * person wrote says its own direction, a label of a choice says what may be
+ * chosen, and a value beside its name or in a table (`dd`, `td`) is an answer
+ * more often than not. Anywhere else an answer is shown takes `data-private`.
+ */
+const SOMEBODYS =
+  '[dir="auto"], bdi, [data-private], dd, td:not([colspan]), label:has(input), label:has([role="radio"]), label:has([role="checkbox"]), label:has([role="switch"])';
+const A_CHOICE = 'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"], [role="switch"]';
+
+/** This very element is such a place. What is inside it is somebody's too. */
+export function isSomebodys(element: Element): boolean {
+  if (element.matches(SOMEBODYS)) return true;
+  if (!(element instanceof HTMLLabelElement)) return false;
+  // A choice's own label may stand beside it, tied to it by `for`.
+  const control = element.control ?? (element.htmlFor === '' ? null : document.getElementById(element.htmlFor));
+  return control !== null && control.matches(A_CHOICE);
+}
+
+export function insideSomebodys(element: Element | null): boolean {
+  for (let each = element; each !== null; each = each.parentElement) if (isSomebodys(each)) return true;
+  return false;
+}

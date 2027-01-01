@@ -27,7 +27,7 @@ it('keeps Whity’s own words, and only those', () => {
 });
 
 it.each([
-  ['a name', '<p>Emad Nasser</p>'],
+  ['a name', '<p>Karim Nasser</p>'],
   ['a text with a value filled in', '<p>Hello SECRET</p>'],
   ['own words with something after them', '<p>Save changes SECRET</p>'],
   ['own words and a value in two parts', '<p id="two">Your name</p>'],
@@ -44,6 +44,9 @@ it.each([
   ['a document being written', '<div contenteditable="true"><p>Save changes</p></div>'],
   ['a document being read', '<div class="ProseMirror" contenteditable="false"><p>Save changes</p></div>'],
   ['somebody’s words that are also Whity’s', '<p dir="auto">Approved</p>'],
+  ['an answer beside its question', '<dl><dd>Approved</dd></dl>'],
+  ['a value in a table', '<table><tbody><tr><td><a href="/1">Approved</a></td></tr></tbody></table>'],
+  ['a place marked as somebody’s', '<div data-private=""><button>Approved</button></div>'],
   ['a picture', '<img src="/SECRET.png" alt="Save changes" title="SECRET">'],
   ['a canvas', '<canvas>SECRET</canvas>'],
   ['a video', '<video src="/SECRET.mp4"></video>'],
@@ -63,7 +66,7 @@ it.each([
   expect(readable(made)).toBe('');
   expect(covers(made)).toBeGreaterThan(0);
   // Not one character of it is anywhere in what will be drawn.
-  expect(JSON.stringify(made)).not.toMatch(/SECRET|Emad|4,120|Approved|Yes|Acme/);
+  expect(JSON.stringify(made)).not.toMatch(/SECRET|Karim|4,120|Approved|Yes|Acme/);
 });
 
 it('lets titles, names for screen readers and addresses have no place at all', () => {

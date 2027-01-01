@@ -10,7 +10,7 @@
  *
  * Nothing here may break or slow a page: every way in catches its own faults.
  */
-import { ownKey, plain, TEXT_KEY } from './own-words';
+import { insideSomebodys, ownKey, plain, TEXT_KEY } from './own-words';
 
 export interface Step {
   at: string;
@@ -88,6 +88,11 @@ export function noteFailed(method: string, status: number | null, reference: str
 }
 
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="link"]';
+/** Pressing one of these is an answer, whatever it is drawn as: not even that it was pressed is kept. */
+const CHOICE = [
+  'input, select, textarea, option, label, [aria-pressed], [aria-checked]',
+  ...['radio', 'radiogroup', 'checkbox', 'switch', 'option', 'listbox', 'combobox', 'menuitemradio', 'menuitemcheckbox', 'slider', 'spinbutton', 'gridcell'].map((role) => `[role="${role}"]`),
+].join(',');
 
 /** The words on a button: all of them, its name for a screen reader, or those beside a count. */
 function wordsOn(pressed: Element): string[] {
@@ -97,10 +102,11 @@ function wordsOn(pressed: Element): string[] {
 
 function onPress(event: Event): void {
   try {
-    const pressed = event.target instanceof Element ? event.target.closest(PRESSABLE) : null;
+    if (!(event.target instanceof Element) || event.target.closest(CHOICE) !== null) return;
+    const pressed = event.target.closest(PRESSABLE);
     if (pressed === null || pressed.closest('[data-report-problem]') !== null) return;
     const at = new Date();
-    const words = wordsOn(pressed);
+    const words = insideSomebodys(pressed) ? [] : wordsOn(pressed);
     const before = whose;
     // After the click has done its work, so the page never waits for this.
     setTimeout(() => {

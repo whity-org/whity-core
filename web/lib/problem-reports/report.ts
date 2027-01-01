@@ -4,7 +4,7 @@
  */
 import { buildInfo } from '@/lib/build-info';
 import { apiFetch } from '@/lib/api/client';
-import { ownKey } from './own-words';
+import { insideSomebodys, ownKey } from './own-words';
 import { lastSteps, type Step } from './steps';
 import { routePattern } from './routes';
 import type { PublicPage } from './where';
@@ -55,7 +55,7 @@ export const deviceOf = (agent: string): string | null => DEVICES.find(([sign]) 
 function doingNow(): string | null {
   const dialogs = [...document.querySelectorAll('[role="dialog"]:not([data-report-problem]) [data-slot="dialog-title"]')];
   const heading = dialogs.at(-1) ?? document.querySelector('main h1, h1');
-  return heading === null || heading === undefined ? null : ownKey(heading.textContent ?? '');
+  return heading === null || heading === undefined || insideSomebodys(heading) ? null : ownKey(heading.textContent ?? '');
 }
 
 export function makeReport(pathname: string, language: 'en' | 'ar'): ReportFacts {

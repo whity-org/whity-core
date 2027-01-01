@@ -33,7 +33,7 @@ it('keeps the route of a page, never its address', async () => {
 
 it('names a button only when its words are Whity’s own', async () => {
   await press('<button data-press>Save  changes <span>3</span></button>');
-  await press('<button data-press>Emad Nasser</button>');
+  await press('<button data-press>Karim Nasser</button>');
   await press('<a data-press href="/x?code=SECRET">Hello SECRET</a>');
   await press('<button data-press data-report-problem>Save changes</button>');
   await press('<input data-press value="SECRET">');
@@ -41,7 +41,28 @@ it('names a button only when its words are Whity’s own', async () => {
     ['pressed', 'common:a.save', 1],
     ['pressed', null, 2],
   ]);
-  expect(JSON.stringify(lastSteps())).not.toMatch(/SECRET|Emad/);
+  expect(JSON.stringify(lastSteps())).not.toMatch(/SECRET|Karim/);
+});
+
+it.each([
+  ['a choice drawn as a button', '<div role="radiogroup"><button role="radio" data-press>Married</button></div>'],
+  ['the words inside one', '<button role="checkbox" aria-checked="false"><span data-press>Married</span></button>'],
+  ['a switch', '<button role="switch" data-press>Married</button>'],
+  ['a choice in a list', '<div role="listbox"><button role="option" data-press>Married</button></div>'],
+  ['a choice in a menu', '<div role="menuitemradio" data-press>Married</div><div role="menuitemcheckbox">Married</div>'],
+  ['the button that shows what was chosen', '<button role="combobox" data-press>Married</button>'],
+  ['a quick answer', '<button aria-pressed="false" data-press>Married</button>'],
+  ['the label of a choice', '<label for="m" data-press>Married</label><button id="m" role="radio">x</button>'],
+  ['a label around a choice', '<label><input type="radio"><span data-press>Married</span></label>'],
+])('keeps nothing at all of %s', async (_what, html) => {
+  setOwnWords({ common: { 'a.married': 'Married' } }, 'Whity');
+  await press(html);
+  expect(lastSteps()).toEqual([]);
+});
+
+it.each(['<div dir="auto">', '<bdi>', '<div data-private="">', '<dd>'])('never names a button inside %s', async (open) => {
+  await press(`${open}<button data-press>Save changes</button>`);
+  expect(lastSteps().map(({ kind, label }) => [kind, label])).toEqual([['pressed', null]]);
 });
 
 it('keeps the newest thirty, and counts what is done again and again', async () => {
@@ -110,7 +131,7 @@ it('knows the public pages by the names the server uses', () => {
 
 it('sends the object that is shown, and a picture without its name', async () => {
   const facts: ReportFacts = { page: '/f/[slug]', doing: null, steps: [], language: 'en', browser: 'Chrome 143', device: 'Windows', screen: { width: 1, height: 2 }, version: '0.2.43' };
-  const body = reportBody(facts, { words: 'It broke', email: '' }, new File(['x'], 'Emad Nasser passport.png', { type: 'image/png' }));
+  const body = reportBody(facts, { words: 'It broke', email: '' }, new File(['x'], 'Karim Nasser passport.png', { type: 'image/png' }));
   expect(JSON.parse(body.get('report') as string)).toEqual({ ...facts, words: 'It broke', email: '' });
   expect((body.get('picture') as File).name).toBe('picture.png');
   expect([...body.keys()]).toEqual(['report', 'picture']);

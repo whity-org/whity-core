@@ -309,7 +309,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                   return (
                     <div key={field.field_key} className="space-y-0.5">
                       <dt className="text-sm font-medium">{labelOf(field.field_key)}</dt>
-                      <dd className="text-sm text-muted-foreground">
+                      <dd data-private="" className="text-sm text-muted-foreground">
                         {field.field_type === 'file' && files.length > 0 && routeId !== undefined ? (
                           <span className="flex flex-col items-start gap-2 pt-1">
                             {files.map((file) => (
@@ -547,7 +547,7 @@ function EnteredValues({
         {entered.map((value) => (
           <div key={value.key} className="space-y-0.5">
             <dt className="text-sm text-muted-foreground">{labels.get(value.key) ?? value.key}</dt>
-            <dd className="text-sm">
+            <dd data-private="" className="text-sm">
               <span className="font-medium">{choices.get(value.key)?.get(value.value) ?? value.value}</span>
               <span className="ms-2 text-muted-foreground">
                 <bdi>{nameOf(value.entered_by)}</bdi> · {dateTime(value.entered_at) ?? ''}

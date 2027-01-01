@@ -299,7 +299,7 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
               {asked.map((field) => (
                 <div key={field.field_key} className="space-y-0.5">
                   <dt className="text-sm font-medium">{localizedText(field.label, currentLanguage) || field.field_key}</dt>
-                  <dd className="text-sm text-muted-foreground">
+                  <dd data-private="" className="text-sm text-muted-foreground">
                     {field.field_type === "file" && answers[field.field_key] ? (
                       <AttachedFiles base={filesBase} files={(detail.files ?? []).filter((file) => file.field_key === field.field_key)} />
                     ) : (

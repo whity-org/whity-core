@@ -32,7 +32,7 @@ beforeEach(async () => {
   forgetSteps();
   pathname = '/admin/inbox';
   workspaceSite = false;
-  user = { id: 7, tenant_id: 1, email: 'ibrahim@example-bakery.com', display_name: 'Ibrahim Mansour' };
+  user = { id: 7, tenant_id: 1, email: 'sami@example-bakery.com', display_name: 'Sami Mansour' };
   setOwnWords({ common: { 'problemReport.status.new': 'New' } }, 'Whity');
   await noteOpened('/f/SECRET');
   noteFailed('POST', 500, '7f3a-91c2');

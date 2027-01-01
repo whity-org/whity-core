@@ -728,7 +728,7 @@ export function FormFill({
                 {step.fields.map((field) => (
                   <div key={field.field_key}>
                     <dt className="text-sm text-muted-foreground">{labelOf(field.field_key)}</dt>
-                    <dd className="text-sm">
+                    <dd data-private="" className="text-sm">
                       <ReviewAnswer field={field} value={answers[field.field_key]} preferArabic={preferArabic} references={references} knownFiles={knownFiles} />
                       {marks[field.field_key] === 'filled' && (
                         <span className="block text-muted-foreground">{t('suggest.note', 'Suggested, change it if needed')}</span>
