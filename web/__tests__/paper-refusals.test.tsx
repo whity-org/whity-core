@@ -15,7 +15,8 @@ jest.mock('@whity/features/i18n', () => ({
   useLanguageCode: () => language,
 }));
 const mockPost = jest.fn();
-jest.mock('@/lib/api/client', () => ({ api: { POST: (...args: unknown[]) => mockPost(...args), GET: jest.fn() } }));
+const mockPut = jest.fn();
+jest.mock('@/lib/api/client', () => ({ api: { POST: (...args: unknown[]) => mockPost(...args), PUT: (...args: unknown[]) => mockPut(...args), GET: jest.fn() } }));
 
 const said = (details: Record<string, unknown>, status = 422) =>
   renderHook(() => usePaperRefusal()).result.current({ error: 'The sentence', details }, 'the fallback', status);
@@ -52,6 +53,18 @@ it('words what the editor’s two requests were refused with', async () => {
   await expect(adapter.printLabels!('9', { kind: 'records', records: [{ type: 'document', id: '3' }] }, 'Labels')).rejects.toThrow('isn’t here any more');
   refuse(422, { code: 'missing_fields', missing: ['company.tax_number'] });
   await expect(adapter.issue!('9', { record: null, values: {} })).resolves.toEqual({ ok: false, message: '«Some needed fields are empty.»', missing: ['company.tax_number'] });
+});
+
+it('words why a document wasn’t saved, and only when the server gave a reason with a code', async () => {
+  const adapter = documentSourcesSaying(renderHook(() => usePaperRefusal()).result.current);
+  const refuse = (status: number, error: object) => mockPut.mockResolvedValueOnce({ data: undefined, error, response: new Response(null, { status }) });
+
+  refuse(422, { error: 'The sentence', details: { code: 'blocks_many', max: 2000 } });
+  await expect(adapter.save('9', { blocks: [] }, 3)).resolves.toEqual({ ok: false, conflict: false, refused: '«This document is too long. It can hold at most 2000 blocks.»' });
+  expect(mockPut.mock.calls[0][1].body).toEqual({ blocks: [] });
+  refuse(500, { error: 'Server error' });
+  await expect(adapter.save('9', { title: 'A', blocks: [] }, 3)).rejects.toThrow();
+  expect(mockPut.mock.calls[1][1].body).toEqual({ title: 'A', blocks: [] });
 });
 
 it('says it the same way when stock prints its labels', () => {

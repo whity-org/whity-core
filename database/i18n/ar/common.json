@@ -837,6 +837,8 @@
         "tagPicker.loading": "جارٍ تحميل الوسوم…",
         "tagPicker.placeholder": "أضف وسماً…",
         "tagPicker.retry": "إعادة المحاولة",
+        "textLimit.over": "احذف {over: one حرفًا واحدًا | two حرفين | few # أحرف | many # حرفًا | other # حرف}.",
+        "textLimit.why": "النص أطول من اللازم، ولذلك لم يُحفظ بعد. الحد الأقصى {max: one حرف واحد | two حرفان | few # أحرف | many # حرفًا | other # حرف}.",
         "topBar.search": "بحث",
         "ui.accessDenied.error": "حدث خطأ ما",
         "ui.accessDenied.forbidden": "لا تملك صلاحية الوصول",

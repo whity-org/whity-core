@@ -255,6 +255,8 @@
         "builder.save.save": "حفظ التغييرات",
         "builder.save.summary": "لديك تغييرات لم تُحفظ بعد.",
         "builder.save.summary.draft": "يُحفظ تلقائياً عندما تتوقف.",
+        "builder.save.summary.tooLong": "في الإعدادات نص أطول من اللازم، ولذلك لم يُحفظ.",
+        "builder.save.tooLong": "في الإعدادات نص أطول من أن يُحفظ. اختصره أولًا.",
         "builder.search": "ابحث في النماذج",
         "builder.search.clear": "مسح البحث",
         "builder.section.bar": "القسم {number}",

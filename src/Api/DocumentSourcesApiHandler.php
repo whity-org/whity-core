@@ -620,7 +620,7 @@ final class DocumentSourcesApiHandler
         $fields = [];
         if (array_key_exists('title', $body)) {
             if (!is_string($body['title']) || mb_strlen($body['title']) > self::MAX_TITLE) {
-                return Response::error('title must be a string of at most ' . self::MAX_TITLE . ' characters', 422);
+                return Response::error('title must be a string of at most ' . self::MAX_TITLE . ' characters', 422, ['code' => 'text_long', 'max' => self::MAX_TITLE]);
             }
             $fields['title'] = trim($body['title']);
         }
@@ -668,10 +668,13 @@ final class DocumentSourcesApiHandler
             $fields['own_fields'] = $own;
         }
         if (array_key_exists('blocks', $body)) {
+            if (is_array($body['blocks']) && count($body['blocks']) > self::MAX_BLOCKS) {
+                return Response::error('A document can have at most ' . self::MAX_BLOCKS . ' blocks', 422, ['code' => 'blocks_many', 'max' => self::MAX_BLOCKS]);
+            }
             $blocks = self::validBlocks($body['blocks']);
             if ($blocks === null) {
                 return Response::error(
-                    'blocks must be a list of at most ' . self::MAX_BLOCKS . ' blocks, each an object with a unique string id and a string type',
+                    'blocks must be a list of blocks, each an object with a unique string id and a string type',
                     422,
                 );
             }
@@ -913,7 +916,7 @@ final class DocumentSourcesApiHandler
      */
     private static function validBlocks(mixed $blocks): ?array
     {
-        if (!is_array($blocks) || !array_is_list($blocks) || count($blocks) > self::MAX_BLOCKS) {
+        if (!is_array($blocks) || !array_is_list($blocks)) {
             return null;
         }
         $ids = [];

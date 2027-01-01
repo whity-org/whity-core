@@ -14,7 +14,7 @@ import type {
 } from '@whity/features/document-editor';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
 import { api } from '@/lib/api/client';
-import { refusedText } from '@/lib/refused-text';
+import { codedAnswer, refusedText } from '@/lib/refused-text';
 import type { components } from '@whity/api-client';
 import { agentsAdapter } from './agents';
 import { savedBlocksAdapter } from './saved-blocks';
@@ -228,8 +228,8 @@ function download(blob: Blob, filename: string) {
 /** How a refusal reads: the server's answer, our own sentence when it has none, and the status. */
 type SayRefused = (answer: unknown, fallback: string, status: number) => string;
 
-/** The two requests whose refusals a person reads in full: printing labels, and making a document. */
-function refusable(say: SayRefused): Required<Pick<DocumentEditorAdapter, 'printLabels' | 'issue'>> {
+/** The requests whose refusals a person reads in full: saving, printing labels, and making a document. */
+function refusable(say: SayRefused): Required<Pick<DocumentEditorAdapter, 'save' | 'printLabels' | 'issue'>> {
   return {
     async printLabels(id, source, filename) {
       // The CSV goes as text with this print and is never stored (E.43).
@@ -274,6 +274,37 @@ function refusable(say: SayRefused): Required<Pick<DocumentEditorAdapter, 'print
         };
       }
       throw new Error(say(error, `Failed to issue the document (${response.status})`, response.status));
+    },
+
+    async save(id, patch, version): Promise<SaveResult> {
+      const { data, error, response } = await api.PUT('/api/v1/document-sources/{id}/draft', {
+        params: { path: { id: Number(id) } },
+        headers: { 'If-Match': `"${version}"` },
+        body: {
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          blocks: patch.blocks as unknown as Row['blocks'],
+          ...(patch.page || patch.labels ? { page: { ...patch.page, ...(patch.labels ? { labels: patch.labels } : {}) } as Row['page'] } : {}),
+          ...(patch.ownFields ? { own_fields: patch.ownFields } : {}),
+          // E.44 (WHIT-785): sent only when the picker set it; null follows the workspace default.
+          ...(patch.theme !== undefined ? { theme: patch.theme as Row['theme'] } : {}),
+        },
+      });
+      if (response.status === 409) {
+        return { ok: false, conflict: true, currentVersion: versionFrom(response, version) };
+      }
+      if (data === undefined) {
+        // Only a reason with a code has words for a person; the editor says the rest itself.
+        const why = codedAnswer(error);
+        if (why !== undefined) return { ok: false, conflict: false, refused: say(why, '', response.status) };
+        throw new Error(`Failed to save the document (${response.status})`);
+      }
+      return {
+        ok: true,
+        version: versionFrom(response, data.data.draft_version),
+        updatedAt: data.data.updated_at,
+        updatedBy: lastEditor(data.data),
+        resolvedTheme: themeOf(data.data),
+      };
     },
   };
 }
@@ -382,32 +413,6 @@ export const documentSourcesAdapter: DocumentEditorAdapter = {
     return {
       document: toDocument(data.data),
       version: versionFrom(response, data.data.draft_version),
-      resolvedTheme: themeOf(data.data),
-    };
-  },
-
-  async save(id, patch, version): Promise<SaveResult> {
-    const { data, response } = await api.PUT('/api/v1/document-sources/{id}/draft', {
-      params: { path: { id: Number(id) } },
-      headers: { 'If-Match': `"${version}"` },
-      body: {
-        title: patch.title,
-        blocks: patch.blocks as unknown as Row['blocks'],
-        ...(patch.page || patch.labels ? { page: { ...patch.page, ...(patch.labels ? { labels: patch.labels } : {}) } as Row['page'] } : {}),
-        ...(patch.ownFields ? { own_fields: patch.ownFields } : {}),
-        // E.44 (WHIT-785): sent only when the picker set it; null follows the workspace default.
-        ...(patch.theme !== undefined ? { theme: patch.theme as Row['theme'] } : {}),
-      },
-    });
-    if (response.status === 409) {
-      return { ok: false, conflict: true, currentVersion: versionFrom(response, version) };
-    }
-    if (data === undefined) throw new Error(`Failed to save the document (${response.status})`);
-    return {
-      ok: true,
-      version: versionFrom(response, data.data.draft_version),
-      updatedAt: data.data.updated_at,
-      updatedBy: lastEditor(data.data),
       resolvedTheme: themeOf(data.data),
     };
   },

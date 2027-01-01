@@ -19,6 +19,7 @@ import { createFormsApi, fieldBody } from "./api"
 import type { BilingualValue } from "./bilingual-field"
 import { BuilderCanvas, scrollToQuestion } from "./builder-canvas"
 import { FormLanguageProvider, useFormLanguages } from "./form-languages"
+import { keepableSettings } from "./long-texts"
 import { ProblemList, useProblemText } from "./problem-list"
 import {
   duplicateField,
@@ -172,6 +173,10 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
   const fieldsChanged = loaded !== null && bodies !== loaded.savedBodies
   const settingsChanged = loaded !== null && settings !== null && snapshot(settings) !== snapshot(loaded.settings)
   const dirty = fieldsChanged || settingsChanged
+  // A text that is too long waits in its field until it is shortened; the rest saves without it (WHIT-2315).
+  const sendable = useMemo(() => (loaded === null || settings === null ? settings : keepableSettings(settings, loaded.settings)), [loaded, settings])
+  const textTooLong = sendable !== settings
+  const settingsToSend = loaded !== null && sendable !== null && snapshot(sendable) !== snapshot(loaded.settings)
   // A save the server refused waits for the next edit. Sending it again every few
   // seconds would only repeat the same message.
   const attempt = `${bodies}|${snapshot(settings)}`
@@ -215,7 +220,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
   }, [loaded])
 
   const save = useCallback(async (quiet = false): Promise<boolean> => {
-    if (loaded === null || settings === null) return false
+    if (loaded === null || sendable === null) return false
     if (blocking.length > 0) {
       if (quiet) return false
       setShowProblems(true)
@@ -225,6 +230,12 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
       return false
     }
     setShowProblems(false)
+    // Asked for by a person, who would take it that everything was saved.
+    if (!quiet && textTooLong) {
+      setTab("settings")
+      env.notify(t("builder.save.tooLong", "A text in Settings is too long to save. Shorten it first."), "error")
+      return false
+    }
     setSaving(true)
     const failed = t("builder.save.failed", "Your changes could not be saved.")
     let form = loaded.form
@@ -233,31 +244,31 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     let savedBodies = loaded.savedBodies
     let nextFields = fields
 
-    if (settingsChanged) {
-      const sectionKeys = new Set(settings.sections.map((s) => s.key))
+    if (settingsToSend) {
+      const sectionKeys = new Set(sendable.sections.map((s) => s.key))
       nextFields = fields.map((f) => (f.section_key !== null && !sectionKeys.has(f.section_key) ? { ...f, section_key: null } : f))
       const result = await api.updateForm(
         form.id,
         {
-          name: settings.name,
-          description: hasText(settings.description) ? settings.description : null,
-          submit_label: hasText(settings.submit_label) ? settings.submit_label : null,
-          title: hasText(settings.title) ? settings.title : null,
+          name: sendable.name,
+          description: hasText(sendable.description) ? sendable.description : null,
+          submit_label: hasText(sendable.submit_label) ? sendable.submit_label : null,
+          title: hasText(sendable.title) ? sendable.title : null,
           // An uploaded picture goes back as `{ kind: "image" }`, which keeps it; its
           // URL is the server's to give.
           banner:
-            settings.banner === null
+            sendable.banner === null
               ? null
-              : settings.banner.kind === "image"
+              : sendable.banner.kind === "image"
                 ? { kind: "image" }
-                : { kind: "pattern", style: settings.banner.style, seed: settings.banner.seed },
-          reference_format: settings.reference_format.trim() === "" ? null : settings.reference_format.trim(),
-          reference_assign: settings.reference_assign,
-          sections: settings.sections,
+                : { kind: "pattern", style: sendable.banner.style, seed: sendable.banner.seed },
+          reference_format: sendable.reference_format.trim() === "" ? null : sendable.reference_format.trim(),
+          reference_assign: sendable.reference_assign,
+          sections: sendable.sections,
           // Only to a server that keeps it (WHIT-1713).
-          ...(form.approved_email !== undefined ? { approved_email: hasText(settings.approved_email) ? settings.approved_email : null } : {}),
+          ...(form.approved_email !== undefined ? { approved_email: hasText(sendable.approved_email) ? sendable.approved_email : null } : {}),
           ...(form.usual_answer_days !== undefined
-            ? { usual_answer_days: settings.usual_answer_days.trim() === "" ? null : Number(settings.usual_answer_days) }
+            ? { usual_answer_days: sendable.usual_answer_days.trim() === "" ? null : Number(sendable.usual_answer_days) }
             : {}),
         },
         failed
@@ -269,7 +280,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
         return false
       }
       form = { ...form, ...result.data }
-      savedSettings = settings
+      savedSettings = sendable
     }
 
     if (fieldsChanged || nextFields !== fields) {
@@ -299,7 +310,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     // whatever was typed since would be thrown away. Saved questions only gain
     // their ids, so their keys are locked from here on.
     const idOf = new Map(savedFields.map((f) => [f.field_key, f.id]))
-    const keptSections = new Set(settings.sections.map((section) => section.key))
+    const keptSections = new Set(sendable.sections.map((section) => section.key))
     setFields((current) =>
       current.map((f) => ({
         ...f,
@@ -310,11 +321,11 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     if (quiet) setSavedAt(new Date())
     else env.notify(t("builder.save.done", "Your changes were saved."), "success")
     return true
-  }, [api, attempt, blocking, env, fields, fieldsChanged, jump, loaded, problemText, settings, settingsChanged, t])
+  }, [api, attempt, blocking, env, fields, fieldsChanged, jump, loaded, problemText, sendable, settingsToSend, t, textTooLong])
 
   // A draft is not live, so it saves itself a moment after you pause. An open form
   // does not: its questions are in front of people the moment they are saved.
-  const autosaveReady = canManage && loaded !== null && loaded.form.status === "draft" && dirty && !saving && blocking.length === 0 && attempt !== refused
+  const autosaveReady = canManage && loaded !== null && loaded.form.status === "draft" && (fieldsChanged || settingsToSend) && !saving && blocking.length === 0 && attempt !== refused
   useEffect(() => {
     if (!autosaveReady) return
     const id = window.setTimeout(() => void save(true), 2500)
@@ -845,7 +856,9 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
         dirty={dirty}
         saving={saving}
         summary={
-          loaded.form.status === "draft"
+          textTooLong
+            ? t("builder.save.summary.tooLong", "A text in Settings is too long, so it isn’t saved.")
+            : loaded.form.status === "draft"
             ? t("builder.save.summary.draft", "Saving by itself when you pause.")
             : t("builder.save.summary", "You have changes that are not saved yet.")
         }

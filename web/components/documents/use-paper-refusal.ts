@@ -6,7 +6,7 @@ import { refusedText } from '@/lib/refused-text';
 
 type Details = Readonly<Record<string, unknown>>;
 
-/** What a refused print of labels, or a document that couldn't be made, says by its code. */
+/** What a refused save, a refused print of labels, or a document that couldn't be made, says by its code. */
 export function usePaperWords(): (details: Details) => Record<string, string> {
   const t = useTranslation('documents');
 
@@ -18,6 +18,11 @@ export function usePaperWords(): (details: Details) => Record<string, string> {
       return {
         not_allowed: t('paperRefused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
         document_gone: t('paperRefused.documentGone', 'This document isn’t here any more.'),
+
+        // Saving in the editor.
+        template_gone: t('paperRefused.documentGone', 'This document isn’t here any more.'),
+        text_long: t('paperRefused.titleLong', 'The title is too long. Use at most {max} characters.', { max }),
+        blocks_many: t('paperRefused.blocksMany', 'This document is too long. It can hold at most {max} blocks.', { max }),
 
         // Printing labels.
         pdf_off: t('paperRefused.pdfOff', 'Making PDFs is turned off here. Ask an administrator to turn it on.'),
@@ -58,7 +63,7 @@ export function usePaperWords(): (details: Details) => Record<string, string> {
 }
 
 /**
- * Why labels didn't print or a document wasn't made, in the reader's language (#3480).
+ * Why a document wasn't saved or made, or labels didn't print, in the reader's language (#3480).
  * Always the same function: the editor loads its document again when it gets a new one.
  */
 export function usePaperRefusal(): (answer: unknown, fallback: string, status: number) => string {

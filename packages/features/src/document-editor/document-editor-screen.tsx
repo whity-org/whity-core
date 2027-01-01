@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { Button } from '@whity/ui/button';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { DocEditor, type SaveState } from '@whity/ui/editor/doc-editor';
 import { isActive, type EditorAgentChoice, type EditorAgentRequest, type EditorAgents } from '@whity/ui/editor/agents';
 import type { EditorCollab, RailSuggestion, RailThread } from '@whity/ui/editor/collab';
@@ -10,13 +11,15 @@ import type { Actor, DocumentKind, EditorMode, ResolvedDocumentTheme, SavedBlock
 import type { FieldDef } from '@whity/ui/editor/fields';
 import { themedLetterhead } from '@whity/ui/editor/page-view';
 import type { EditorServices, FieldPreview } from '@whity/ui/editor/services';
+import { charactersOver } from '@whity/ui/text-limit';
 import { useTranslation } from '../i18n';
+import { useTextLimit } from '../i18n/use-text-limit';
 import { useEditorLabels } from './editor-labels';
 import { IssueBar } from './issue-bar';
 import { PrintLabelsDialog } from './print-labels-dialog';
 import { RecordPicker } from './record-picker';
 import { ThemePicker } from './theme-picker';
-import type { DocumentEditorAdapter, RecordChoice, TemplateSetup, ThemeChoice } from './types';
+import { TITLE_MAX, type DocumentEditorAdapter, type RecordChoice, type TemplateSetup, type ThemeChoice } from './types';
 
 /**
  * Issuing mode (editor M4c): the screen opened to issue a document rather than
@@ -58,6 +61,12 @@ function upsert<T extends { id: string }>(list: T[], items: T[]): T[] {
   return byId([...map.values()]);
 }
 
+/** A save the server refused, with its reason for the person. */
+class SaveRefused extends Error {}
+
+/** A title the server would refuse: it stays in its field, and everything else saves without it. */
+const titleTooLong = (title: string) => charactersOver(title, TITLE_MAX) > 0;
+
 function time(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
@@ -71,6 +80,9 @@ function time(d: Date): string {
  * overwritten: saving stops, the person's edits stay on screen, and a bar says
  * what happened with one way forward (load the newer version). Live merging of
  * concurrent edits comes with collaboration (E.3).
+ *
+ * A title that is too long doesn't hold up the rest (WHIT-2315): saves leave it
+ * out until it is shortened, and nothing but the person changes it meanwhile.
  *
  * A printed kind (a template, letter, report or label sheet) is the Document
  * designer (A33, editor M4): it opens in the page view with the letterhead and
@@ -112,6 +124,8 @@ export function DocumentEditorScreen({
   const [loadError, setLoadError] = React.useState(false);
   const [save, setSave] = React.useState<SaveState | undefined>(undefined);
   const [conflict, setConflict] = React.useState(false);
+  /** Why the server refused the last save, when it said so. */
+  const [refusedWhy, setRefusedWhy] = React.useState<string | null>(null);
   // Undefined: the editor picks (Editing with write, else Suggesting, else Viewing, E.10).
   const [mode, setMode] = React.useState<EditorMode | undefined>(undefined);
   const [loadCount, setLoadCount] = React.useState(0);
@@ -160,6 +174,10 @@ export function DocumentEditorScreen({
   const saving = React.useRef(false);
   const conflictRef = React.useRef(false);
   const retryDelay = React.useRef(RETRY_FIRST_MS);
+  /** The title on the screen while it is too long to save. */
+  const unsavedTitle = React.useRef<string | null>(null);
+  /** That title, for when the newer version replaces the document it was typed in. */
+  const keptTitle = React.useRef<{ id: string; title: string } | null>(null);
 
   React.useEffect(() => {
     let live = true;
@@ -188,7 +206,10 @@ export function DocumentEditorScreen({
         version.current = loaded.version;
         conflictRef.current = false;
         setConflict(false);
-        setDoc(document);
+        setRefusedWhy(null);
+        const kept = keptTitle.current?.id === id ? keptTitle.current.title : null;
+        keptTitle.current = null;
+        setDoc(kept === null ? document : { ...document, title: kept });
         setPublishedVersion(loaded.document.publishedVersion ?? null);
         setSave(undefined);
       })
@@ -238,8 +259,11 @@ export function DocumentEditorScreen({
       const own = next.ownFields ? { ownFields: next.ownFields } : {};
       // E.44: the theme the picker chose (null follows the workspace default); untouched, it isn't sent.
       const themed = next.theme !== undefined ? { theme: next.theme } : {};
-      const result = await adapter.save(id, { title: next.title, blocks: next.blocks, ...sheet, ...own, ...themed }, version.current);
+      const titled = titleTooLong(next.title) ? {} : { title: next.title };
+      const result = await adapter.save(id, { ...titled, blocks: next.blocks, ...sheet, ...own, ...themed }, version.current);
+      if (!result.ok && !result.conflict) throw new SaveRefused(result.refused);
       retryDelay.current = RETRY_FIRST_MS;
+      setRefusedWhy(null);
       if (result.ok) {
         version.current = result.version;
         // The saved row's theme: a change of theme or of the workspace shows at once.
@@ -254,7 +278,8 @@ export function DocumentEditorScreen({
         setConflict(true);
         setSave({ state: 'error' });
       }
-    } catch {
+    } catch (failure) {
+      setRefusedWhy(failure instanceof SaveRefused ? failure.message : null);
       // Keep the edit so the next change (or the retry below) sends it again.
       pending.current = pending.current ?? next;
       setSave(typeof navigator !== 'undefined' && navigator.onLine === false ? { state: 'offline' } : { state: 'error' });
@@ -277,7 +302,7 @@ export function DocumentEditorScreen({
   // Save what's pending before the page goes away.
   React.useEffect(() => {
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (pending.current || saving.current) {
+      if (pending.current || saving.current || unsavedTitle.current !== null) {
         void flush();
         e.preventDefault();
       }
@@ -296,7 +321,8 @@ export function DocumentEditorScreen({
         ? {
             ...prev,
             blocks: loaded.document.blocks,
-            title: loaded.document.title,
+            // A title being shortened stays as typed; it replaces the saved one once it fits.
+            title: titleTooLong(prev.title) ? prev.title : loaded.document.title,
             updatedAt: loaded.document.updatedAt,
             updatedBy: loaded.document.updatedBy,
           }
@@ -347,6 +373,29 @@ export function DocumentEditorScreen({
 
   // Issuing from a template shows its published version: nothing there is edited or saved.
   const editCapable = canEdit && !(issuingMode && doc?.kind === 'template');
+
+  const textLimit = useTextLimit();
+  const titleProblem = doc && editCapable ? textLimit(doc.title, TITLE_MAX) : null;
+  const tooLongTitle = titleProblem ? doc!.title : null;
+  React.useLayoutEffect(() => {
+    unsavedTitle.current = tooLongTitle;
+  }, [tooLongTitle]);
+
+  const loadNewer = () => {
+    if (tooLongTitle !== null) keptTitle.current = { id, title: tooLongTitle };
+    setLoadCount((n) => n + 1);
+  };
+
+  // Back asks first when something on the screen can't be saved now; anything else saves on the way out.
+  const [leaving, setLeaving] = React.useState(false);
+  const back = () => {
+    if (editCapable && (tooLongTitle !== null || conflict || save?.state === 'error' || save?.state === 'offline')) {
+      setLeaving(true);
+      return;
+    }
+    void flush();
+    onBack?.();
+  };
 
   const onChange = React.useCallback(
     (next: WhityDocument) => {
@@ -609,6 +658,11 @@ export function DocumentEditorScreen({
   const doIssue = React.useCallback(async () => {
     if (!issue || !adapter.issue || !doc) return;
     setRefusal(null);
+    // The document would carry the last title that was saved, not the one on the screen.
+    if (titleProblem) {
+      setRefusal({ message: `${titleProblem.why} ${titleProblem.over}`, missing: [] });
+      return;
+    }
     setIssuing(true);
     try {
       // A letter is issued as it is now: its draft has to be on the server first.
@@ -624,7 +678,7 @@ export function DocumentEditorScreen({
     } finally {
       setIssuing(false);
     }
-  }, [issue, adapter, doc, id, recordType, previewRecord, filledValues, flushNow, fieldName, t]);
+  }, [issue, adapter, doc, id, recordType, previewRecord, filledValues, flushNow, fieldName, t, titleProblem]);
 
   const editCopy = React.useCallback(async () => {
     if (!issue || !adapter.copyForIssue) return;
@@ -689,11 +743,16 @@ export function DocumentEditorScreen({
               'Someone else saved this document while you were editing. Your recent changes are still here but aren’t saved.'
             )}
           </span>
-          <Button size="sm" variant="outline" onClick={() => setLoadCount((n) => n + 1)}>
+          <Button size="sm" variant="outline" onClick={loadNewer}>
             {t('blockEditor.conflict.reload', 'Load the newer version')}
           </Button>
         </div>
-      ) : issuingMode && printed && adapter.issue ? (
+      ) : refusedWhy !== null ? (
+        <div role="alert" className="border-b border-border bg-warning-tint px-4 py-2 text-sm">
+          {t('blockEditor.saveRefused', 'Your latest changes aren’t saved. {reason}', { reason: refusedWhy })}
+        </div>
+      ) : null}
+      {!conflict && issuingMode && printed && adapter.issue ? (
         <IssueBar
           recordType={recordType ? (services?.recordTypes?.find((r) => r.key === recordType)?.label ?? recordType) : null}
           recordLabel={previewRecord ? (preview?.label ?? null) : null}
@@ -725,9 +784,10 @@ export function DocumentEditorScreen({
           canEdit={editCapable && !conflict}
           mode={mode}
           onModeChange={setMode}
-          back={onBack ? { label: labels.back, onClick: onBack } : undefined}
+          back={onBack ? { label: labels.back, onClick: back } : undefined}
           path={path}
           save={save}
+          titleProblem={titleProblem}
           onCommandPalette={onCommandPalette}
           labels={labels}
           collab={collab}
@@ -787,6 +847,16 @@ export function DocumentEditorScreen({
             : {})}
         />
       </div>
+      <ConfirmAction
+        open={leaving}
+        onOpenChange={setLeaving}
+        title={t('savedBlocks.leaveTitle', 'Leave without saving?')}
+        description={t('savedBlocks.leaveUnsaved', 'Leave without saving your changes?')}
+        confirmLabel={t('savedBlocks.leaveConfirm', 'Leave')}
+        cancelLabel={t('savedBlocks.leaveCancel', 'Keep editing')}
+        variant="destructive"
+        onConfirm={() => onBack?.()}
+      />
       {printed && template && adapter.printLabels && doc.kind === 'label' && (
         <PrintLabelsDialog
           open={printingLabels}
