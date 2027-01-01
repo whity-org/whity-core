@@ -38199,6 +38199,8 @@ export interface components {
             purchase_price_minor?: number | null;
             currency?: string | null;
             tax_category?: string;
+            /** @description The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it. */
+            sale_tax_bp?: number | null;
             owner_plugin?: string | null;
             variants: components["schemas"]["InventoryVariant"][];
             units: {
@@ -48167,6 +48169,8 @@ export interface components {
             discount_bp?: number;
             tax_category?: string;
             tax_bp?: number;
+            /** @description The item's own tax rate today in basis points: what the line gets when it is saved without `tax_bp`. Null for a free line, or an item with no rate. */
+            item_tax_bp?: number | null;
             line_total_minor: number;
             /** @description With a place: what this line holds there and what is available, in the base unit. */
             stock?: {
@@ -48349,6 +48353,8 @@ export interface components {
             discount_bp?: number;
             tax_category?: string;
             tax_bp?: number;
+            /** @description The item's own tax rate today in basis points: what the line gets when it is saved without `tax_bp`. Null for a free line, or an item with no rate. */
+            item_tax_bp?: number | null;
             /** @description Quantity times price, less the discount. */
             line_total_minor: number;
         };
@@ -48365,7 +48371,7 @@ export interface components {
             price_minor?: number;
             /** @description Discount in basis points, 0 to 10000. */
             discount_bp?: number;
-            /** @description Tax rate in basis points, 0 to 10000 (1600 is 16%). */
+            /** @description Tax rate in basis points, 0 to 10000 (1600 is 16%). Left out, an item line takes the item's own rate: the sales tax code for its tax category today, or no tax when it has none. A free line then has no tax. 0 is kept as 0. */
             tax_bp?: number;
             /** @description The item's tax category, kept for the tax engine. */
             tax_category?: string;

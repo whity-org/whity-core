@@ -259,7 +259,7 @@ final class SalesApiSchemas
             'unit' => self::str() + ['description' => 'A unit code for an item line; the item\'s base unit when left out.'],
             'price_minor' => self::int() + ['description' => 'The price of one, in minor units of the quote\'s currency.'],
             'discount_bp' => self::int() + ['description' => 'Discount in basis points, 0 to 10000.'],
-            'tax_bp' => self::int() + ['description' => 'Tax rate in basis points, 0 to 10000 (1600 is 16%).'],
+            'tax_bp' => self::int() + ['description' => 'Tax rate in basis points, 0 to 10000 (1600 is 16%). Left out, an item line takes the item\'s own rate: the sales tax code for its tax category today, or no tax when it has none. A free line then has no tax. 0 is kept as 0.'],
             'tax_category' => self::str() + ['description' => 'The item\'s tax category, kept for the tax engine.'],
         ];
         $head = [
@@ -299,6 +299,7 @@ final class SalesApiSchemas
             'delivered_at' => self::str(true), 'invoiced_at' => self::str(true), 'cancelled_at' => self::str(true),
             'created_at' => self::str(), 'updated_at' => self::str(),
         ];
+        $itemTax = self::int(true) + ['description' => 'The item\'s own tax rate today in basis points: what the line gets when it is saved without `tax_bp`. Null for a free line, or an item with no rate.'];
         $publicLine = self::object([
             'description' => self::str(), 'quantity' => self::str(), 'unit' => self::str(true), 'price_minor' => self::int(),
             'discount_bp' => self::int(), 'tax_bp' => self::int(), 'line_total_minor' => self::int(),
@@ -326,7 +327,7 @@ final class SalesApiSchemas
             'SalesQuoteLine' => self::object([
                 'id' => self::int(), 'variant_id' => self::int(true), 'item_id' => self::int(true), 'sku' => self::str(true), 'unit' => self::str(true),
                 'description' => self::str(), 'quantity' => self::str(), 'price_minor' => self::int(), 'discount_bp' => self::int(),
-                'tax_category' => self::str(), 'tax_bp' => self::int(),
+                'tax_category' => self::str(), 'tax_bp' => self::int(), 'item_tax_bp' => $itemTax,
                 'line_total_minor' => self::int() + ['description' => 'Quantity times price, less the discount.'],
             ], ['id', 'description', 'quantity', 'price_minor', 'line_total_minor']),
             'SalesQuote' => self::object([
@@ -413,7 +414,7 @@ final class SalesApiSchemas
                 'description' => self::str(), 'quantity' => self::str(), 'delivered' => self::str(), 'invoiced' => self::str(),
                 'to_deliver' => self::str(), 'to_invoice' => self::str(),
                 'needs_delivery' => self::bool() + ['description' => 'True for goods; free and service lines need no delivery.'],
-                'price_minor' => self::int(), 'discount_bp' => self::int(), 'tax_category' => self::str(), 'tax_bp' => self::int(), 'line_total_minor' => self::int(),
+                'price_minor' => self::int(), 'discount_bp' => self::int(), 'tax_category' => self::str(), 'tax_bp' => self::int(), 'item_tax_bp' => $itemTax, 'line_total_minor' => self::int(),
                 'stock' => ['type' => 'object', 'nullable' => true, 'description' => 'With a place: what this line holds there and what is available, in the base unit.', 'properties' => [
                     'reserved' => self::str(), 'available' => self::str(), 'base_unit' => self::str(true),
                 ]],

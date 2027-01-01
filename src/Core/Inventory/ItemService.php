@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory;
 
+use Whity\Core\Accounting\AccountingDb;
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\CustomFields\CustomFieldService;
 use Whity\Core\Db\DbBool;
@@ -143,6 +145,17 @@ final class ItemService
     public function currencyFor(int $tenantId): string
     {
         return ($this->defaultCurrency)($tenantId);
+    }
+
+    /**
+     * What items are sold at on a date, by tax category, in basis points;
+     * {@see Taxes::rateOf()} reads one item's rate from it.
+     *
+     * @return array<array-key, int>
+     */
+    public function saleTaxRates(int $tenantId, string $date): array
+    {
+        return Taxes::saleRates(new AccountingDb($this->db->pdo), $tenantId, $date);
     }
 
     /** @return array<string, mixed>|null */

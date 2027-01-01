@@ -5,6 +5,8 @@
  * (found by name in either language or SKU, its price filled in when left
  * empty) or a free line with words of its own. Each line has a quantity, a
  * price in the document's currency, a discount and a tax rate as percents.
+ * Picking an item fills its own tax in. Emptied, the server uses the item's
+ * tax, which the field shows as its placeholder; a typed 0 is no tax (#3460).
  *
  * Shared by the quote form and the sales order form, so both write lines the
  * same way and send the same `SalesQuoteLineRequest`.
@@ -32,7 +34,10 @@ export interface QuoteLineDraft {
   /** In normal units of the document's currency; empty on an item line for the item's own price. */
   price: string;
   discount: string;
+  /** A percent; empty on an item line for the item's own tax, which isn't the same as 0. */
   tax: string;
+  /** The item's own tax rate in basis points; null when it has none, or on a free line. */
+  itemTaxBp: number | null;
 }
 
 /** A saved line, as the quote and the order both send it back. */
@@ -45,13 +50,14 @@ export interface SavedLine {
   price_minor: number;
   discount_bp?: number;
   tax_bp?: number;
+  item_tax_bp?: number | null;
 }
 
 let keys = 0;
 const nextKey = () => `l${++keys}`;
 
 export function blankLine(): QuoteLineDraft {
-  return { key: nextKey(), variantId: null, sku: null, unit: null, description: '', quantity: '1', price: '', discount: '', tax: '' };
+  return { key: nextKey(), variantId: null, sku: null, unit: null, description: '', quantity: '1', price: '', discount: '', tax: '', itemTaxBp: null };
 }
 
 /** Saved lines as drafts, to change. */
@@ -65,7 +71,9 @@ export function draftLines(lines: SavedLine[], currency: string): QuoteLineDraft
     quantity: l.quantity,
     price: toDecimalString(l.price_minor, currency),
     discount: l.discount_bp ? percentText(l.discount_bp) : '',
-    tax: l.tax_bp ? percentText(l.tax_bp) : '',
+    // A saved 0 is shown as 0: empty would mean the item's own tax, and saving would add it.
+    tax: percentText(l.tax_bp ?? 0),
+    itemTaxBp: l.item_tax_bp ?? null,
   }));
 }
 
@@ -118,7 +126,8 @@ export function lineRequests(lines: QuoteLineDraft[], currency: string, t: Trans
       quantity,
       ...(price !== undefined ? { price_minor: price } : {}),
       discount_bp: discount,
-      tax_bp: tax,
+      // An item line with no tax typed leaves it to the server, which uses the item's own.
+      ...(line.variantId !== null && line.tax.trim() === '' ? {} : { tax_bp: tax }),
     });
   }
   return { lines: body };
@@ -165,6 +174,8 @@ export function SalesLinesEditor({
                 sku: variant?.sku ?? null,
                 description: name,
                 price: variant?.sale_price_minor != null ? toDecimalString(variant.sale_price_minor, currency) : '',
+                tax: item.sale_tax_bp != null ? percentText(item.sale_tax_bp) : '',
+                itemTaxBp: item.sale_tax_bp ?? null,
               };
               // An empty first line is replaced, not kept.
               const first = all[0];
@@ -225,6 +236,7 @@ export function SalesLinesEditor({
                 label={t('sales.form.tax', 'Tax %')}
                 value={line.tax}
                 onChange={(e) => change(line.key, { tax: e.target.value })}
+                placeholder={line.variantId !== null ? percentText(line.itemTaxBp ?? 0) : undefined}
               />
               <div className="flex items-center gap-2 pb-1">
                 <span className="min-w-20 text-end text-sm">{amount !== null ? <Money minor={amount} currency={currency} /> : null}</span>

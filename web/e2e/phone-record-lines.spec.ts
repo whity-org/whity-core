@@ -77,6 +77,38 @@ test.describe('Lines of a record on a phone', () => {
   }
 });
 
+/** #3460: a saved 0 is shown as 0, so changing something else on an old quote adds no tax; emptied, the item's own tax is used. */
+test('a quote being changed keeps the tax it was saved with', async ({ page }) => {
+  const draft = { ...RECORDS['/sales/quotes/7'], status: 'draft', number: null, lines: [{ ...goods[0], tax_bp: 0, item_tax_bp: 1600 }, goods[1]], revisions: [] };
+  const sent: { lines: { tax_bp?: number }[] }[] = [];
+  await allow(page, ['quotes:read', 'quotes:write', 'inventory:read']);
+  await answer(page, { '/sales/quotes/7': draft });
+  await page.route((url) => url.pathname === '/api/v1/sales/quotes/7', (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: draft } });
+  });
+  await page.goto('/sales/quotes/7');
+
+  const form = page.getByTestId('quote-form');
+  const save = async () => {
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await expect(form).toBeHidden();
+  };
+  await page.getByTestId('quote-edit').click();
+  const tax = form.getByLabel('Tax %');
+  await expect(tax.nth(0)).toHaveValue('0');
+  await expect(tax.nth(1)).toHaveValue('0');
+  await save();
+  expect(sent[0].lines.map((line) => line.tax_bp)).toEqual([0, 0]);
+
+  await page.getByTestId('quote-edit').click();
+  await tax.nth(0).fill('');
+  await expect(tax.nth(0)).toHaveAttribute('placeholder', '16');
+  await save();
+  expect(sent[1].lines.map((line) => line.tax_bp)).toEqual([undefined, 0]);
+});
+
 test.describe('Pictures of a record on a phone', { tag: '@pictures' }, () => {
   test.skip(!PICTURES, 'taken only when the workflow is started with pictures on');
   test.afterEach(async ({ page }) => {

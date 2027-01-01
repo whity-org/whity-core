@@ -559,6 +559,7 @@ final class InventoryApiSchemas
                 'purchase_price_minor' => self::int(true),
                 'currency' => self::str(true),
                 'tax_category' => self::str(),
+                'sale_tax_bp' => self::int(true) + ['description' => 'The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it.'],
                 'owner_plugin' => self::str(true),
                 'variants' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryVariant')],
                 'units' => ['type' => 'array', 'items' => self::object([

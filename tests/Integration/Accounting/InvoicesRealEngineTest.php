@@ -640,6 +640,37 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame($made->id, $conversion->convert($quote, self::AMRO)->id, 'once per quote');
     }
 
+    /**
+     * #3460: a line typed at 8% was invoiced at the standard 16%: 100.000 with
+     * 8.000 of tax accepted, 116.000 asked for. Now the invoice says 108.000 once
+     * the workspace has a code for 8%, and until then it is refused with the reason.
+     */
+    public function testAQuoteIsInvoicedAtTheTaxRateTheCustomerAccepted(): void
+    {
+        $conversion = new InvoiceQuoteConversion($this->invoices, $this->units, static fn (): int => 1);
+        $quote = static fn (int $id, string $category, int $rate, int $tax): QuoteSnapshot => new QuoteSnapshot($id, 'QUO-000' . $id, 1, 41, 'Example Cafe', 'JOD', false, 100000, $tax, 100000 + $tax, '2026-12-01', '', '', [
+            new QuoteSnapshotLine(1, null, null, 'Catering', '1', null, 100000, 0, $category, $rate, 100000),
+        ]);
+        try {
+            $conversion->convert($quote(6, '', 800, 8000), self::AMRO);
+            self::fail('no code has 8%');
+        } catch (\Whity\Sdk\Hooks\HookVetoException $e) {
+            self::assertStringContainsString('Catering was accepted at 8% tax', $e->reason());
+        }
+        self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM acc_invoices'));
+
+        $this->pdo->exec(
+            "INSERT INTO acc_tax_codes (tenant_id, code, name, direction, rate_bp, treatment, category, account_id)
+             SELECT tenant_id, 'JO-GST-8', name, 'output', 800, 'reduced', 'reduced_8', account_id FROM acc_tax_codes WHERE tenant_id = 1 AND code = 'JO-GST-16'"
+        );
+        $read = fn (int $id): array => [$this->invoices->get(1, $id)['total_minor'], $this->invoices->get(1, $id)['lines'][0]['tax_code']];
+        self::assertSame([108000, 'JO-GST-8'], $read($conversion->convert($quote(6, '', 800, 8000), self::AMRO)->id));
+        // The item's category says 16%, and the quote showed no tax: the invoice shows none either.
+        self::assertSame([100000, 'JO-GST-0'], $read($conversion->convert($quote(7, 'standard', 0, 0), self::AMRO)->id));
+        self::assertSame([100000, 'JO-EXEMPT'], $read($conversion->convert($quote(8, 'exempt', 0, 0), self::AMRO)->id));
+        self::assertSame([116000, 'JO-GST-16'], $read($conversion->convert($quote(9, '', 1600, 16000), self::AMRO)->id));
+    }
+
     public function testTheMeterCountsIssuedSalesInvoicesOnly(): void
     {
         $counter = new InvoiceCounter($this->invoices);

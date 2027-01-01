@@ -11,6 +11,7 @@ use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Sdk\Sales\ConversionCheck;
 use Whity\Sdk\Sales\ConversionResult;
 use Whity\Sdk\Sales\QuoteSnapshot;
+use Whity\Sdk\Sales\QuoteSnapshotLine;
 
 /**
  * An accepted quote turned into a draft invoice (WHIT-1318 A2a, design
@@ -94,7 +95,8 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
                 'quantity' => $l->quantity,
                 'unit_price_minor' => $l->priceMinor,
                 'discount_bp' => $l->discountBp,
-                'tax_category' => $l->taxCategory !== '' ? $l->taxCategory : ($l->taxBp > 0 ? 'standard' : 'zero'),
+                // The rate the customer accepted, never one guessed from the category (#3460).
+                'tax_code' => $this->taxCode($tenantId, $l),
             ];
             if ($l->variantId !== null) {
                 $line['variant_id'] = $l->variantId;
@@ -127,6 +129,15 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
         $id = $ids[0];
 
         return new ConversionResult($id, (count($ids) > 1 ? count($ids) . ' draft invoices for ' : 'Draft invoice for ') . $quote->contactName, '/money/invoices/' . $id);
+    }
+
+    private function taxCode(int $tenantId, QuoteSnapshotLine $line): int
+    {
+        try {
+            return $this->invoices->acceptedTaxCode($tenantId, $line->taxCategory, $line->taxBp, $line->description);
+        } catch (AccountingRejectedException $e) {
+            throw new HookVetoException(self::EVENT, $e->clientMessage);
+        }
     }
 
     /**

@@ -436,6 +436,26 @@ final class Invoices
         return ['invoice' => $this->get($tenantId, $id), 'repeated' => false];
     }
 
+    /**
+     * The tax code for a line a customer accepted at a rate, on today's date:
+     * what a quote or an order gives {@see self::create()} as `tax_code`.
+     *
+     * @throws AccountingRejectedException no sales tax code has that rate
+     */
+    public function acceptedTaxCode(int $tenantId, string $category, int $rateBp, string $name): int
+    {
+        $code = $this->taxes->soldAt($tenantId, $category, $rateBp, $this->today($tenantId));
+        if ($code === null) {
+            $rate = rtrim(rtrim(number_format($rateBp / 100, 2, '.', ''), '0'), '.') . '%';
+            throw AccountingRejectedException::coded(
+                'tax_rate_unknown',
+                $name . ' was accepted at ' . $rate . ' tax, and this workspace has no sales tax code for ' . $rate . '. Add one in the tax settings, then make the invoice again.'
+            )->because('tax_rate_unknown', ['name' => $name, 'rate' => $rate]);
+        }
+
+        return (int) $code['id'];
+    }
+
     /** The workspace's accounting base currency (e.g. 'JOD', 'USD'). */
     public function baseCurrency(int $tenantId): string
     {

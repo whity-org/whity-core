@@ -67,6 +67,7 @@ export function useSalesRefusal(): (error: unknown) => string {
         quantity_negative: t('sales.refused.quantityNegative', 'The quantity can’t be less than 0.'),
         price_invalid: t('sales.refused.priceInvalid', 'Enter a price of 0 or more.'),
         percent_invalid: t('sales.refused.percentInvalid', 'The discount and the tax are between 0 and 100 percent.'),
+        tax_rate_unknown: t('sales.refused.taxRateUnknown', '{name} was accepted at {rate} tax, and this workspace has no sales tax code for that rate. Add one in the tax settings, then make the invoice again.', { name: value('name'), rate: value('rate') }),
         needs_no_delivery: t('sales.refused.needsNoDelivery', '{name} needs no delivery.', { name: value('name') }),
         over_delivery: t('sales.refused.overDelivery', 'That is more {name} than is left to deliver.', { name: value('name') }),
         over_invoice: t('sales.refused.overInvoice', 'That is more {name} than is left to invoice.', { name: value('name') }),

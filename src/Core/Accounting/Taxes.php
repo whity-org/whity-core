@@ -101,6 +101,69 @@ final class Taxes
     }
 
     /**
+     * What items of each tax category are sold at on a date, in basis points,
+     * picked as {@see self::codeFor()} picks a code. It only reads: looking at
+     * an item never sets up books, so a workspace without them has no rates.
+     *
+     * @return array<array-key, int> category => basis points
+     */
+    public static function saleRates(AccountingDb $db, int $tenantId, string $date): array
+    {
+        $rates = [];
+        foreach ($db->all(
+            "SELECT category, rate_bp FROM acc_tax_codes
+              WHERE tenant_id = :tenant_id AND direction = 'output' AND category <> '' AND archived_at IS NULL
+                AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
+              ORDER BY valid_from DESC, id",
+            [':tenant_id' => $tenantId, ':date' => $date, ':date2' => $date]
+        ) as $row) {
+            $rates[(string) $row['category']] ??= (int) $row['rate_bp'];
+        }
+
+        return $rates;
+    }
+
+    /**
+     * An item's own rate among {@see self::saleRates()}; null when it has no
+     * category or nothing is sold under it, so no tax is guessed.
+     *
+     * @param array<array-key, int> $rates
+     */
+    public static function rateOf(array $rates, string $category): ?int
+    {
+        return $rates[strtolower(trim($category))] ?? null;
+    }
+
+    /**
+     * The sales code for a line a customer already accepted at a rate, valid on
+     * a date (#3460): its category's code when that has the rate, else a code
+     * with exactly this rate. Null when none has it, so nobody is charged a
+     * rate they didn't accept.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function soldAt(int $tenantId, string $category, int $rateBp, string $date): ?array
+    {
+        if (trim($category) !== '') {
+            $named = $this->codeFor($tenantId, $category, 'output', $date);
+            if ($named !== null && $named['rate_bp'] === $rateBp) {
+                return $named;
+            }
+        }
+        $this->workspace->ensure($tenantId);
+        // At 0% the plain zero-rated code, before exempt ones: those say why there is no tax, which nobody said here.
+        $row = $this->db->one(
+            'SELECT ' . self::COLUMNS . " FROM acc_tax_codes
+              WHERE tenant_id = :tenant_id AND direction = 'output' AND rate_bp = :rate AND archived_at IS NULL AND treatment <> 'reverse_charge'
+                AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
+              ORDER BY CASE treatment WHEN 'standard' THEN 0 WHEN 'reduced' THEN 1 WHEN 'zero' THEN 2 WHEN 'exempt' THEN 3 ELSE 4 END, valid_from DESC, id LIMIT 1",
+            [':tenant_id' => $tenantId, ':rate' => $rateBp, ':date' => $date, ':date2' => $date]
+        );
+
+        return $row === null ? null : self::present($row);
+    }
+
+    /**
      * A usable code by id or by code, in a direction, valid on a date.
      *
      * @return array<string, mixed>

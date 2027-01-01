@@ -268,6 +268,23 @@ final class SalesOrdersRealEngineTest extends TestCase
         self::assertSame(3, (int) $linked);
     }
 
+    /** #3460: the invoice asks for what the order says, or says why it can't. */
+    public function testAnOrderIsInvoicedAtItsOwnTaxRate(): void
+    {
+        foreach ([[1600, 11600], [0, 10000], [800, null]] as [$rate, $total]) {
+            $order = $this->orders->create(1, self::AMRO, ['contact_id' => 41, 'lines' => [
+                ['description' => 'Decorating', 'quantity' => '1', 'price_minor' => 10000, 'tax_bp' => $rate, 'tax_category' => 'standard'],
+            ]])['order'];
+            try {
+                $made = $this->orders->invoice(1, $order['id'], self::AMRO);
+                self::assertSame([$total, $total], [$order['total_minor'], $made['invoice']['total_minor']]);
+            } catch (SalesRejectedException $e) {
+                self::assertNull($total, $e->getMessage());
+                self::assertSame(['tax_rate_unknown', 'Decorating', '8%'], [$e->extra['code'], $e->extra['name'], $e->extra['rate']]);
+            }
+        }
+    }
+
     public function testAnAcceptedQuoteBecomesAnOrderOnce(): void
     {
         $quote = $this->quotes->create(1, self::AMRO, [
