@@ -82,8 +82,8 @@ export function ReportDialog({
   onClose,
 }: {
   to: ReportTo;
-  /** The workspace whose people read it. */
-  readers: string;
+  /** The workspace whose people read it, or null when its name isn't known for sure. */
+  readers: string | null;
   facts: ReportFacts;
   drawing: Drawing | null;
   takeAgain: () => Promise<Drawing | null>;
@@ -457,7 +457,11 @@ export function ReportDialog({
               <span className="grid size-14 place-items-center rounded-full bg-success-tint text-success-text">
                 <Icon name="check" size={28} />
               </span>
-              <p>{t('reportProblem.sent.thanks', 'Thank you. The people who run {workspace} have it now.', { workspace: readers })}</p>
+              <p>
+                {readers === null
+                  ? t('reportProblem.sent.thanks.page', 'Thank you. The people who run this page have it now.')
+                  : t('reportProblem.sent.thanks', 'Thank you. The people who run {workspace} have it now.', { workspace: readers })}
+              </p>
               <p>{answerLine}</p>
               <p className="text-muted-foreground">
                 {t('reportProblem.sent.number', 'Report number')}{' '}
@@ -493,7 +497,9 @@ export function ReportDialog({
             <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pt-2.5 pb-4 sm:gap-4.5 sm:px-6 sm:pt-3.5 sm:pb-5">{body}</div>
             <div className={footer}>
               <p className="min-w-0 flex-1 basis-50 text-sm text-muted-foreground">
-                {t('reportProblem.goesTo', 'Goes to the people who run {workspace}. Nothing is sent until you press Send.', { workspace: readers })}
+                {readers === null
+                  ? t('reportProblem.goesTo.page', 'Goes to the people who run this page. Nothing is sent until you press Send.')
+                  : t('reportProblem.goesTo', 'Goes to the people who run {workspace}. Nothing is sent until you press Send.', { workspace: readers })}
               </p>
               <Button type="button" variant="outline" className="max-sm:hidden" onClick={onClose}>
                 {t('reportProblem.cancel', 'Cancel')}

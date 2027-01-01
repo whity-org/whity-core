@@ -302,7 +302,7 @@ export function EmailCodeSignIn({
   ) : null;
   const alert = error !== null && (
     <Alert variant="destructive">
-      <AlertDescription>{error}</AlertDescription>
+      <AlertDescription className="text-sm">{error}</AlertDescription>
     </Alert>
   );
   const offer = <ReportOffer message={error} />;
@@ -410,7 +410,7 @@ export function EmailCodeSignIn({
       </p>
       {outside && domains.length > 0 && (
         <Alert variant="info" data-testid="email-code-outside">
-          <AlertDescription>
+          <AlertDescription className="text-sm">
             {t(
               'emailCode.outsideDomains',
               'New accounts here use a {domains} address. If you already have an account with {email}, the code is on its way.',
@@ -480,7 +480,7 @@ export function EmailCodeSignIn({
       </div>
       {checkAddress ? (
         <Alert variant="info" role="status" data-testid="email-code-check-address">
-          <AlertDescription className="space-y-3">
+          <AlertDescription className="space-y-3 text-sm">
             <p>{t('emailCode.check.title', 'No code yet? Check that this is your address:')}</p>
             <p className="break-all text-lg font-semibold text-foreground">
               <bdi dir="ltr">{email.trim()}</bdi>

@@ -21,6 +21,8 @@ export type Branding = {
   builtOnWhity: boolean;
   /** WHIT-2180: this address is a workspace's own site, so its sign-in page belongs to that workspace. */
   workspaceSite?: boolean;
+  /** What that workspace calls itself there, whoever is signed in; `siteName` may be another's or the installation's. */
+  workspaceSiteName?: string | null;
   /**
    * The workspace's currency (CU.4), an ISO code: what Money shows and new
    * amounts start in when a screen has no row of its own. Absent means USD.
@@ -132,6 +134,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     faviconUrl: typeof d.faviconUrl === 'string' ? d.faviconUrl : null,
     builtOnWhity: d.builtOnWhity !== false,
     workspaceSite: d.workspaceSite === true,
+    workspaceSiteName: typeof d.workspaceSiteName === 'string' ? d.workspaceSiteName : null,
     currency: typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? d.currency : undefined,
     homePath: safeHomePath(d.homePath),
     backToProduct: parseBackToProduct(d.backToProduct),

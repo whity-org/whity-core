@@ -79,7 +79,7 @@ final class BrandingApiRealEngineTest extends TestCase
         self::assertSame(200, $res->getStatusCode());
         $body = json_decode($res->getBody(), true);
         self::assertSame('Acme', $body['data']['siteName']);
-        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize', 'productName', 'workspaceSite'], array_keys($body['data']));
+        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize', 'productName', 'workspaceSite', 'workspaceSiteName'], array_keys($body['data']));
         self::assertStringNotContainsString('secret@acme.com', $res->getBody());
     }
 
@@ -100,6 +100,23 @@ final class BrandingApiRealEngineTest extends TestCase
         self::assertFalse($asked('whity.app'));
         TenantContext::setTenantId(1);
         self::assertFalse($asked('whity.app'));
+    }
+
+    /** WHIT-2180: the name of the workspace whose site it is: never the installation's, nor the signed-in person's own. */
+    public function testItNamesTheWorkspaceWhoseSiteTheAddressIs(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'Example Bakery', 'example-bakery')");
+        $handler = new BrandingApiHandler($this->branding, $this->hostResolver, null, new TenantHostRepository($this->pdo));
+        $asked = fn (string $host): mixed => json_decode($handler->get($this->req('/api/v1/branding', ['Host' => $host]))->getBody(), true)['data'];
+
+        self::assertSame('Acme', $asked('app.acme.com')['workspaceSiteName']);
+        self::assertSame('Platform', $asked('example-bakery.whity.app')['siteName'], 'it set no site name of its own');
+        self::assertSame('Example Bakery', $asked('example-bakery.whity.app')['workspaceSiteName']);
+        self::assertNull($asked('whity.app')['workspaceSiteName']);
+
+        TenantContext::setTenantId(1);
+        self::assertSame('Example Bakery', $asked('example-bakery.whity.app')['workspaceSiteName']);
+        self::assertNull($asked('whity.app')['workspaceSiteName']);
     }
 
     public function testUnknownHostFallsBackToGlobal(): void

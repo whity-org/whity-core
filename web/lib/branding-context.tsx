@@ -32,6 +32,7 @@ import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
 import { parseLook, rememberLook } from '@/lib/look-cookie';
+import { PageWorkspaceProvider } from '@/lib/problem-reports/page-workspace';
 import { parseProductName } from '@/lib/product-name';
 import { brandingIn, parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
 
@@ -72,6 +73,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       // Shown unless the server says the plan removes it (WHIT-932).
       builtOnWhity: r.builtOnWhity !== false,
       workspaceSite: r.workspaceSite === true,
+      workspaceSiteName: url(r.workspaceSiteName),
       currency: typeof r.currency === 'string' && /^[A-Z]{3}$/.test(r.currency) ? r.currency : undefined,
       homePath: safeHomePath(r.homePath),
       backToProduct: parseBackToProduct(r.backToProduct),
@@ -211,7 +213,9 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
   // Keyed: BrandingProvider takes `initial` once, so a different brand starts afresh.
   return (
     <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${branding.builtOnWhity}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>
-      <ArabicMonthsProvider months={brand.arabic_months === undefined ? undefined : readArabicMonths(brand.arabic_months)}>{children}</ArabicMonthsProvider>
+      <ArabicMonthsProvider months={brand.arabic_months === undefined ? undefined : readArabicMonths(brand.arabic_months)}>
+        <PageWorkspaceProvider name={brand.name}>{children}</PageWorkspaceProvider>
+      </ArabicMonthsProvider>
     </BrandingProvider>
   );
 }

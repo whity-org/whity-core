@@ -105,7 +105,11 @@ final class BrandingApiHandler
             $effective = $this->branding->effective($tenantId, $look['shown'] ?? $remembered);
             $data = $effective->toArray() + ($look === null ? [] : ['look' => $look]);
             // WHIT-2180: whoever opens a page here deals with this workspace, signed in or not.
-            $data['workspaceSite'] = ($this->hostResolver->resolveTenantIdByHost(RequestHost::fromRequest($request)) ?? 0) > 0;
+            $site = $this->hostResolver->resolveTenantIdByHost(RequestHost::fromRequest($request)) ?? 0;
+            $data['workspaceSite'] = $site > 0;
+            // Not `siteName`: that is the signed-in person's workspace, or the installation's when this one set none.
+            $siteOf = $site > 0 ? trim((string) $this->hostRepo?->findNameById($site)) : '';
+            $data['workspaceSiteName'] = $siteOf === '' ? null : $this->branding->nameForPublicPage($site, $siteOf);
             if ($this->appFields !== null) {
                 $data += $this->appFields->for($tenantId, $effective);
             }

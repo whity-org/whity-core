@@ -215,6 +215,15 @@ final class BrandingService
     }
 
     /**
+     * What a workspace is called on its public pages: its own site name when
+     * it set one and may use it, else its name. Never the installation's.
+     */
+    public function nameForPublicPage(int $tenantId, string $workspaceName, ?Branding $effective = null): string
+    {
+        return $this->hasOwnSiteName($tenantId) ? ($effective ?? $this->effective($tenantId))->siteName : $workspaceName;
+    }
+
+    /**
      * The brand a workspace's public pages show a visitor (WHIT-1014): the
      * name, the logos, the main colour and the token sets derived from it.
      * Public by nature (the same values the branding endpoint serves on the
@@ -235,12 +244,9 @@ final class BrandingService
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
         $effective = $this->effective($tenantId);
-        $ownName = in_array(SettingsRegistry::SITE_NAME, $this->settings->overriddenKeys($tenantId), true)
-            && !$this->keepsProductBrand($tenantId)
-            && trim($effective->siteName) !== '';
 
         $brand = [
-            'name' => $ownName ? $effective->siteName : $workspaceName,
+            'name' => $this->nameForPublicPage($tenantId, $workspaceName, $effective),
             'logo_wide_url' => $effective->logoWideUrl,
             'logo_square_url' => $effective->logoSquareUrl,
             'main_color' => $effective->brandColour(),
