@@ -1,0 +1,6 @@
+{
+  "image": "ghcr.io/whity-org/whity-core/render@sha256:c563b05b8367e3e1c395c97e79484b5535b27477f174244c3cdd23cee40b2880",
+  "commit": "0369732786b09bc9f4ab0c936331a12991058aa2",
+  "contract": 8,
+  "stopsOlderPrinting": null
+}

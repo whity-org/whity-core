@@ -154,6 +154,10 @@ CI holds the number to its word:
   response, a certificate) in the built image and compares page counts and the
   position of every line and shape with `test/layout-expectations.json`. After
   raising the contract, record the new layout with `--record`.
+- `render-service/scripts/check-across-contracts.js` prints the same documents
+  with this app and an older, pinned print service, and with that older app and
+  this print service. Raising `ORDINARY` along with `CURRENT` fails it, because
+  printing would stop wherever only one of the two is updated.
 
 Chromium in the image is not pinned, so a new browser can fail the layout check
 without a change of ours. That is a real layout change: raise the contract.
