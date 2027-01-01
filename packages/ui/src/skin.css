@@ -772,6 +772,12 @@
 /* Over a skin's own card surface, whichever it is. */
 [data-featured][data-featured][data-featured][data-featured] { background: var(--featured-ground); }
 [data-skin-stat="circle"] [data-slot="kpi"][data-featured] { padding: 0.5rem 0.75rem; }
+/* A status keeps its own soft ground there, also where the skin draws badges without one. */
+[data-featured][data-featured] [data-slot="badge"][data-variant="success"] { background: var(--success-tint); }
+[data-featured][data-featured] [data-slot="badge"][data-variant="info"] { background: var(--info-tint); }
+[data-featured][data-featured] [data-slot="badge"][data-variant="warning"] { background: var(--warning-tint); }
+[data-featured][data-featured] [data-slot="badge"][data-variant="destructive"] { background: var(--error-tint); }
+[data-skin-badge="plain"] [data-featured] [data-slot="badge"]:is([data-variant="success"], [data-variant="info"], [data-variant="warning"], [data-variant="destructive"]) { padding-inline: 0.375rem; }
 /* On a strong ground the arrow's direction says it; a status colour may not be seen there. */
 [data-featured] [data-slot="kpi-value"] svg { color: inherit; }
 @media (forced-colors: active) {
