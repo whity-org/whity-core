@@ -74,6 +74,8 @@ One page: money in, monthly lines, pools, debts, and what is left. Each line sho
 
 Weekly, monthly, every N months or yearly. Each makes one planned payment ahead of time and never marks it paid.
 
+**Bills that come after the month.** Water and electricity are often billed once the month is over. A payment can say which month it is **for**, apart from the day it was paid. Compare and average by the month it is for; balances go by the day it was paid. A pool filled every month pays the bill when it arrives.
+
 ### 4.5 Debts, both ways
 
 Who, how much, which way, and an optional date. A repayment is a normal payment linked to the debt. **Owed back to me** covers a bill paid for somebody else or for a company the person owns. The first version doesn't link to the company's workspace, so neither side sees the other.
