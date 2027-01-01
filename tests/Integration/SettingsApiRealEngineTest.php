@@ -711,13 +711,14 @@ final class SettingsApiRealEngineTest extends TestCase
     public function testAWorkspaceChoosesItsMenuOnlyWhenTheInstallationLetsIt(): void
     {
         TenantContext::setTenantId(self::TENANT_A);
-        $stored = fn (): mixed => $this->pdo->query("SELECT COUNT(*) FROM tenant_settings")->fetchColumn();
         $choose = fn (?string $style) => $this->handler->patch($this->req('PATCH', '/api/settings', ['settings' => ['branding.menu_style' => $style, 'site_name' => 'Example Bakery']], self::USER_FULL));
 
         $refused = $choose('topbar');
         self::assertSame(422, $refused->getStatusCode(), $refused->getBody());
         self::assertArrayHasKey('branding.menu_style', $this->decode($refused)['details']);
-        self::assertSame(0, (int) $stored(), 'nothing of the request was saved');
+        $stored = $this->pdo->query('SELECT COUNT(*) FROM tenant_settings');
+        self::assertNotFalse($stored);
+        self::assertSame(0, (int) $stored->fetchColumn(), 'nothing of the request was saved');
         self::assertSame(200, $choose(null)->getStatusCode());
 
         $own = $this->handler->patch($this->req('PATCH', '/api/settings', ['settings' => ['branding.workspace_menu' => 'true']], self::USER_FULL));
