@@ -413,6 +413,8 @@ export function AppSidebar({
       aria-label={navLabel}
       className={cn(
         "min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3 [scrollbar-width:thin]",
+        // A link brought into view clears the 24px fades, not only the edge.
+        "scroll-py-8",
         // The rail is 56px: a native scrollbar would take a third of it and
         // push the icons off-centre. It still scrolls by wheel, touch and
         // keyboard (focus moves the link into view), and the fades at either

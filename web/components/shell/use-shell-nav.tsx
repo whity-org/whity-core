@@ -11,7 +11,7 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { namedIcon } from '@/lib/named-icon';
-import type { AppSidebarNavGroup } from '@whity/ui/app-sidebar';
+import type { AppSidebarNavGroup, AppSidebarNavItem } from '@whity/ui/app-sidebar';
 import { navGroupsFromServerItems } from '@whity/features/nav';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { IconDashboard, IconSettings } from '@tabler/icons-react';
@@ -236,23 +236,45 @@ export function useWaitingCounts(pathname: string | null): Record<string, number
  * A skin's menu (WHIT-1722): its entries first, in its order and words, then
  * the rest. `rest: 'more'` folds the rest into one group. An entry the person
  * has no permission for was never in `groups`, so a menu can't reveal one.
+ *
+ * Entries of a plugin's own group that the menu keeps together keep that
+ * group's heading (WHIT-2318). `settingsPages` are pages that open inside
+ * Settings: one the menu names gets a place of its own, the rest stay there.
  */
-export function applySkinMenu(groups: AppSidebarNavGroup[], menu: SkinMenu | null, language: string | null, more: string): AppSidebarNavGroup[] {
+export function applySkinMenu(
+  groups: AppSidebarNavGroup[],
+  menu: SkinMenu | null,
+  language: string | null,
+  more: string,
+  settingsPages: AppSidebarNavItem[] = [],
+): AppSidebarNavGroup[] {
   if (menu === null) return groups;
-  const all = new Map(groups.flatMap((group) => group.items.map((item) => [item.id, item] as const)));
-  const first = menu.items.flatMap(({ id, label }) => {
-    const item = all.get(id);
-    return item ? [{ ...item, label: inLanguage(label, language) ?? item.label }] : [];
-  });
-  const taken = new Set(first.map((item) => item.id));
+  const all = new Map(settingsPages.map((item) => [item.id, { item, group: undefined as AppSidebarNavGroup | undefined }] as const));
+  for (const group of groups) for (const item of group.items) all.set(item.id, { item, group });
+  const first: AppSidebarNavGroup[] = [];
+  const taken = new Set<string>();
+  for (const { id, label } of menu.items) {
+    const found = all.get(id);
+    if (!found || taken.has(id)) continue;
+    taken.add(id);
+    const heading = found.group?.label !== undefined && !(NAV_GROUP_ORDER as readonly string[]).includes(found.group.id) ? found.group : undefined;
+    const last = first.at(-1);
+    const item = { ...found.item, label: inLanguage(label, language) ?? found.item.label };
+    if (last && last.label === heading?.label) last.items.push(item);
+    else first.push({ id: first.length === 0 ? 'skin' : `skin-${first.length}`, label: heading?.label, items: [item] });
+  }
   const rest = groups
     .map((group) => ({ ...group, items: group.items.filter((item) => !taken.has(item.id)) }))
     .filter((group) => group.items.length > 0);
   // Settings stays at the foot whatever the menu does with the rest.
-  const foot = rest.filter((group) => group.id === 'settings');
+  // One of its pages that has its own place lights up there, not here too.
+  const ownPlaceOpen = settingsPages.some((item) => item.active && taken.has(item.id));
+  const foot = rest
+    .filter((group) => group.id === 'settings')
+    .map((group) => (ownPlaceOpen ? { ...group, items: group.items.map((item) => ({ ...item, active: false })) } : group));
   const others = rest.filter((group) => group.id !== 'settings');
   const folded = menu.rest === 'more' && others.length > 0 ? [{ id: 'more', label: more, items: others.flatMap((group) => group.items) }] : others;
-  return [{ id: 'skin', items: first }, ...folded, ...foot];
+  return [...first, ...folded, ...foot];
 }
 
 export interface ShellNav {
@@ -317,7 +339,7 @@ export function useShellNav(): ShellNav {
   // every plugin-contributed entry, whose name is a plugin's to give.
   const itemLabels = useNavItemLabels();
 
-  const built = useMemo(() => {
+  const { built, settingsPages } = useMemo(() => {
     // The Settings area (WHIT-806, owner decision D1): every settings page,
     // the data pages it holds and the server's `settings` group become ONE
     // entry at the foot, opening the area's own sub-nav. Since WHIT-1081 your
@@ -347,7 +369,7 @@ export function useShellNav(): ShellNav {
         pluginGroupLabels.set(item.group, item.groupLabel);
       }
     }
-    const built = navGroupsFromServerItems(regrouped, {
+    const look = {
       currentPath: pathname,
       groupOrder: groupOrderWithPluginGroups(NAV_GROUP_ORDER, regrouped),
       groupLabel: (groupId) =>
@@ -359,7 +381,12 @@ export function useShellNav(): ShellNav {
         const IconComponent = resolveIcon(icon);
         return <IconComponent size={20} />;
       },
-    });
+    } satisfies Parameters<typeof navGroupsFromServerItems>[1];
+    const built = navGroupsFromServerItems(regrouped, look);
+    // What the server lists for this person inside Settings, for a skin's menu to name.
+    const settingsPages = settingsHidden
+      ? []
+      : navGroupsFromServerItems(navItems.filter(inSettingsArea), look).flatMap((group) => group.items);
     const countLabel = (count: number) =>
       t('sidebar.count.waiting', '{count} waiting').replace('{count}', String(count));
     const withCounts = built.map((group) => ({
@@ -368,8 +395,8 @@ export function useShellNav(): ShellNav {
         counts[item.id] ? { ...item, count: counts[item.id], countLabel: countLabel(counts[item.id]) } : item,
       ),
     }));
-    if (settingsHidden) return withCounts;
-    return [
+    if (settingsHidden) return { built: withCounts, settingsPages };
+    const groups = [
       ...withCounts,
       {
         id: 'settings',
@@ -388,13 +415,14 @@ export function useShellNav(): ShellNav {
         ],
       },
     ];
+    return { built: groups, settingsPages };
   }, [navItems, pathname, groupLabels, itemLabels, counts, t, isSystemTenant, settingsHidden]);
 
   const menu = useMemo(() => {
     const roles = memberships?.find((membership) => membership.tenant_id === user?.tenant_id)?.roles ?? [];
     return menuForRoles(skin, [...roles.map(String), user?.role ?? '']);
   }, [skin, memberships, user]);
-  const groups = useMemo(() => applySkinMenu(built, menu, language, t('sidebar.group.more', 'More')), [built, menu, language, t]);
+  const groups = useMemo(() => applySkinMenu(built, menu, language, t('sidebar.group.more', 'More'), settingsPages), [built, settingsPages, menu, language, t]);
   const skinLabelOf = (id: string) => inLanguage(menu?.items.find((item) => item.id === id)?.label, language) ?? undefined;
 
   const hrefOf = useMemo(() => {
