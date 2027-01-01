@@ -197034,6 +197034,14 @@
                         "type": "string",
                         "description": "The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name."
                     },
+                    "menuStyle": {
+                        "type": "string",
+                        "enum": [
+                            "sidebar",
+                            "topbar"
+                        ],
+                        "description": "Where the menu stands on a computer. The installation's choice, or the workspace's own where the installation allows one."
+                    },
                     "skin": {
                         "type": "object",
                         "additionalProperties": true,
@@ -268735,6 +268743,42 @@
                                 ],
                                 "description": "The skins plugins ship, to choose with the branding_skin setting."
                             },
+                            "menu": {
+                                "type": "object",
+                                "properties": {
+                                    "allowed": {
+                                        "type": "boolean",
+                                        "description": "Whether workspaces may choose their own menu style (branding.workspace_menu)."
+                                    },
+                                    "current": {
+                                        "type": "string",
+                                        "description": "The style chosen here with branding.menu_style, empty for none. Kept while allowed is false, and not used then."
+                                    },
+                                    "installation": {
+                                        "type": "string",
+                                        "description": "The installation's choice, empty for its skin's own."
+                                    },
+                                    "everywhere": {
+                                        "type": "string",
+                                        "description": "The style a workspace gets with no choice of its own: sidebar or topbar."
+                                    },
+                                    "styles": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "description": "The styles there are to choose from: sidebar and topbar."
+                                    }
+                                },
+                                "required": [
+                                    "allowed",
+                                    "current",
+                                    "installation",
+                                    "everywhere",
+                                    "styles"
+                                ],
+                                "description": "Where the menu stands, and who decides it."
+                            },
                             "tweaks": {
                                 "type": "object",
                                 "properties": {
@@ -268812,7 +268856,8 @@
                         "required": [
                             "current",
                             "themes",
-                            "skins"
+                            "skins",
+                            "menu"
                         ]
                     }
                 },

@@ -310,8 +310,15 @@ skin as far as it uses the tokens.
 
 An administrator can choose another skin for the installation, or none, and a
 workspace can choose one for its own look. Both are in **Settings › Branding**. A name, logo or colour that a
-workspace set by hand wins over the skin. The menu and its place always come
-from the installation's skin.
+workspace set by hand wins over the skin. What is in the
+menu always comes from the installation's skin.
+
+**Where the menu stands.** `shell.layout` in your skin is where it starts. An
+administrator of the installation can choose the other place for everybody
+(`branding.menu_style`: `sidebar` or `topbar`), and one switch,
+`branding.workspace_menu`, lets each workspace choose its own. It is off at
+first. Turning it off again keeps what workspaces chose and doesn't use it. On
+a phone the menu is always at the bottom.
 
 **Who may replace your brand.** By default every workspace may put its own logo
 and name in place of yours. To sell that, put `"plan": { "brand.replace_product": false }` in

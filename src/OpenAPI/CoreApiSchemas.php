@@ -15990,6 +15990,7 @@ final class CoreApiSchemas
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
                 'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
+                'menuStyle' => ['type' => 'string', 'enum' => ['sidebar', 'topbar'], 'description' => 'Where the menu stands on a computer. The installation\'s choice, or the workspace\'s own where the installation allows one.'],
                 'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
                 'look' => ['allOf' => [SchemaBuilder::ref('Look')], 'description' => 'The person\'s look while the operator compares looks (WHIT-1819). Absent otherwise. GET only.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
@@ -16058,6 +16059,14 @@ final class CoreApiSchemas
                     ], ['id', 'version', 'name', 'preview'])],
                     'problems' => ['type' => 'array', 'items' => self::object(['plugin' => self::str(), 'skin' => self::str(), 'problem' => self::str()], ['plugin', 'skin', 'problem']), 'description' => 'The skins that are left out, with the first thing wrong with each. Only for the installation.'],
                 ], ['current', 'installation', 'items', 'problems']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
+                // WHIT-2332 (SK.4).
+                'menu' => self::object([
+                    'allowed' => self::bool() + ['description' => 'Whether workspaces may choose their own menu style (branding.workspace_menu).'],
+                    'current' => self::str() + ['description' => 'The style chosen here with branding.menu_style, empty for none. Kept while allowed is false, and not used then.'],
+                    'installation' => self::str() + ['description' => 'The installation\'s choice, empty for its skin\'s own.'],
+                    'everywhere' => self::str() + ['description' => 'The style a workspace gets with no choice of its own: sidebar or topbar.'],
+                    'styles' => ['type' => 'array', 'items' => self::str(), 'description' => 'The styles there are to choose from: sidebar and topbar.'],
+                ], ['allowed', 'current', 'installation', 'everywhere', 'styles']) + ['description' => 'Where the menu stands, and who decides it.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -16070,7 +16079,7 @@ final class CoreApiSchemas
                     'font' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'stack' => self::str(), 'heading_stack' => self::str()], ['id', 'name'])],
                 ], ['shape', 'density', 'font']),
                 'colour_overrides' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The workspace\'s colour overrides, light and dark, kept when the tweaks are saved.'],
-            ], ['current', 'themes', 'skins'])),
+            ], ['current', 'themes', 'skins', 'menu'])),
             // TH.16: the theme in use as a theme file.
             'ThemeExportResponse' => self::dataEnvelope(self::object([
                 'theme' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A theme file (schemas/theme/v1.json) with the main colour, colour overrides and tweaks folded in.'],

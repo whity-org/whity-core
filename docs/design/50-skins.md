@@ -174,7 +174,8 @@ Order: Whity → installed theme → **skin** (with one base through `extends`) 
 | Brand colour | Yes, unless the product locks it |
 | Theme adjustments (corners, density) | Yes, unless locked |
 | Component variants, sign-in layout and artwork | Yes, by choosing another skin; editing single parts comes with the editor |
-| Shell layout and menus | No. The product decides how it works |
+| Where the menu stands | Only when the installation allows it (`branding.workspace_menu`, off at first; SK.4). Otherwise the installation's choice, else its skin's |
+| What is in the menu, its tone and its order by role | No. The product decides how it works |
 | Fonts | From the skin's or Whity's list |
 | Words | Yes, at `/admin/translations`; the workspace's text wins |
 | Light or dark, text size, contrast, motion | The person. Never the skin |
@@ -306,7 +307,7 @@ What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons,
 | 1 | Do skins replace "tokens-only themes" as the direction, with themes kept inside them? | **Yes.** Still data only, no CSS |
 | 2 | Are own fonts allowed, with a declared licence and the publisher responsible? | **Yes**, self-hosted only |
 | 3 | May a product's build fill named places with its own component? | **Yes**, from a build only, never from the store at run time |
-| 4 | May a workspace change the product's shell and menu? | **No.** Name, logo, colour and words, yes |
+| 4 | May a workspace change the product's shell and menu? | **No.** Name, logo, colour and words, yes. **Changed 1 January 2027 (SK.4):** it may choose where the menu stands, when the installation allows it; what is in the menu stays the product's |
 | 5 | Is all of this free in core, as the theme system is? | **Yes.** Removing "Built on Whity" stays with the plan |
 | 6 | Weight 700 is never used in Whity. May a brand's own heading font use its own weights? | **Yes**, for the skin's own fonts in headings only |
 | 7 | Build milestones 1 and 2 first, together? | **Yes** |

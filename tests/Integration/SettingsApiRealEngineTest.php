@@ -173,7 +173,8 @@ final class SettingsApiRealEngineTest extends TestCase
         // 79 since WHIT-2151: lists.start_order.
         // 80 since WHIT-2133: documents.answer_days.
         // 81 since WHIT-2156: documents.whity_credit.
-        self::assertCount(81, $data['registry']);
+        // 82 since WHIT-2332: branding.menu_style.
+        self::assertCount(82, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }
@@ -704,6 +705,29 @@ final class SettingsApiRealEngineTest extends TestCase
         yield 'the same server again' => [['mail.smtp.host' => 'mail.northwind.example', 'mail.smtp.port' => '465', 'mail.smtp.encryption' => 'tls'], false];
         yield 'the other encryption' => [['mail.smtp.encryption' => 'ssl'], false];
         yield 'another username' => [['mail.smtp.username' => 'post@northwind.example'], false];
+    }
+
+    /** SK.4 (WHIT-2332): refused in words while the installation decides, and clearing always works. */
+    public function testAWorkspaceChoosesItsMenuOnlyWhenTheInstallationLetsIt(): void
+    {
+        TenantContext::setTenantId(self::TENANT_A);
+        $stored = fn (): mixed => $this->pdo->query("SELECT COUNT(*) FROM tenant_settings")->fetchColumn();
+        $choose = fn (?string $style) => $this->handler->patch($this->req('PATCH', '/api/settings', ['settings' => ['branding.menu_style' => $style, 'site_name' => 'Example Bakery']], self::USER_FULL));
+
+        $refused = $choose('topbar');
+        self::assertSame(422, $refused->getStatusCode(), $refused->getBody());
+        self::assertArrayHasKey('branding.menu_style', $this->decode($refused)['details']);
+        self::assertSame(0, (int) $stored(), 'nothing of the request was saved');
+        self::assertSame(200, $choose(null)->getStatusCode());
+
+        $own = $this->handler->patch($this->req('PATCH', '/api/settings', ['settings' => ['branding.workspace_menu' => 'true']], self::USER_FULL));
+        self::assertSame(422, $own->getStatusCode(), 'a workspace never turns the switch on itself');
+
+        $this->seedGlobal('branding.workspace_menu', 'true');
+        $chosen = $choose('topbar');
+        self::assertSame(200, $chosen->getStatusCode(), $chosen->getBody());
+        self::assertSame('topbar', $this->decode($chosen)['data']['branding.menu_style'] ?? null, $chosen->getBody());
+        self::assertSame(422, $choose('floating')->getStatusCode());
     }
 
     public function testTenantPatchRejectsGlobalOnlyGovernanceKeyWith422(): void

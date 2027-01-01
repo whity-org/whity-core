@@ -75,6 +75,12 @@ final class SettingsRegistry
     // shell and the menus stay the installation's (50-skins section 7).
     public const BRANDING_SKIN = 'branding_skin';
 
+    // WHIT-2332 (SK.4): where the menu stands, `sidebar` or `topbar`, or ''
+    // for the skin's own. A workspace's own choice counts only while the
+    // installation lets workspaces choose ({@see \Whity\Core\Branding\MenuStyle}).
+    public const BRANDING_MENU_STYLE = 'branding.menu_style';
+    public const BRANDING_WORKSPACE_MENU = 'branding.workspace_menu';
+
     // MCP feature flag (WC-149b2fc9). Value is the literal string 'true' or
     // 'false'; an admin sets it per-tenant to enable the MCP endpoint.
     public const MCP_ENABLED = 'mcp.enabled';
@@ -1367,6 +1373,7 @@ final class SettingsRegistry
      * @var list<string>
      */
     private const GLOBAL_ONLY_KEYS = [
+        self::BRANDING_WORKSPACE_MENU,
         self::MAINTENANCE_ACTIVE,
         self::MAINTENANCE_UNTIL,
         self::ERROR_TRACKING_ENABLED,
@@ -1522,6 +1529,7 @@ final class SettingsRegistry
         self::LISTS_START_ORDER,
         self::DOCUMENTS_WAITING_EMAIL,
         self::EASY_MODE_ASK,
+        self::BRANDING_WORKSPACE_MENU,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1674,6 +1682,8 @@ final class SettingsRegistry
         self::BRANDING_THEME => '',
         self::BRANDING_THEME_OVERRIDES => '',
         self::BRANDING_SKIN => '',
+        self::BRANDING_MENU_STYLE => '',
+        self::BRANDING_WORKSPACE_MENU => 'false',
         self::MCP_ENABLED => 'false',
         self::MCP_ALWAYS_ON_PLUGIN_TOOLS => '',
         // Secure-by-default: signup CLOSED, approval REQUIRED when opened.
@@ -2356,6 +2366,10 @@ final class SettingsRegistry
             self::BRANDING_SKIN => $value === '' || preg_match(\Whity\Core\Theme\ThemeValidator::ID_RE, $value) === 1
                 ? null
                 : 'branding_skin must be a skin id like vendor.name, or empty for none.',
+            self::BRANDING_MENU_STYLE => $value === '' || in_array($value, \Whity\Core\Branding\MenuStyle::STYLES, true)
+                ? null
+                : 'The menu style must be one of: ' . implode(', ', \Whity\Core\Branding\MenuStyle::STYLES) . ', or empty for the usual one.',
+            self::BRANDING_WORKSPACE_MENU => self::validateBoolean($value, self::BRANDING_WORKSPACE_MENU),
             self::MCP_ENABLED => self::validateMcpEnabled($value),
             self::MCP_ALWAYS_ON_PLUGIN_TOOLS => self::validateToolNameList($value, self::MCP_ALWAYS_ON_PLUGIN_TOOLS),
             self::SELF_REGISTRATION_ENABLED => self::validateBoolean($value, self::SELF_REGISTRATION_ENABLED),

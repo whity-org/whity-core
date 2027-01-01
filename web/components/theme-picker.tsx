@@ -56,6 +56,7 @@ import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/featur
 import { api } from '@/lib/api/client';
 import { ThemeDiff } from '@/components/theme-diff';
 import { SkinPicker, type SkinList } from '@/components/skin/skin-picker';
+import { MenuStylePicker, type MenuChoice } from '@/components/skin/menu-style-picker';
 import { ThemeHistory } from '@/components/theme-history';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -140,6 +141,8 @@ interface ThemeList {
   themes: ThemeListItem[];
   /** WHIT-1739: the skins plugins ship. */
   skins?: SkinList;
+  /** WHIT-2332: where the menu stands, and who decides it. */
+  menu?: MenuChoice;
   tweaks?: Tweaks;
   options?: { shape: string[]; density: string[]; font: FontOption[] };
   colour_overrides?: { light?: Record<string, string>; dark?: Record<string, string> };
@@ -736,6 +739,21 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
     }
   };
 
+  /** WHIT-2332: the menu's place, or whether workspaces may choose theirs. */
+  const saveMenu = async (settings: Record<string, string>) => {
+    setBusy('menu');
+    try {
+      await saveSettings(settings);
+      refetch();
+      void refreshAppBranding();
+      addToast(t('menuStyle.saved', 'Saved.'), 'success');
+    } catch {
+      addToast(t('menuStyle.saveFailed', 'The menu could not be changed. Try again.'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const importFile = async (file: File) => {
     setBusy('import');
     try {
@@ -805,6 +823,16 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
         busy={busy !== null}
         onUse={(id) => void applySkin(id)}
         preview={(item) => <ThemePreview preview={item.preview as ThemeListItem['preview']} dark={resolved === 'dark'} />}
+      />
+    )}
+    {data?.menu && (
+      <MenuStylePicker
+        menu={data.menu}
+        scope={scope}
+        canWrite={canWrite}
+        busy={busy !== null}
+        onUse={(style) => void saveMenu({ 'branding.menu_style': style })}
+        onAllow={(allowed) => void saveMenu({ 'branding.workspace_menu': String(allowed) })}
       />
     )}
     <Card data-testid="theme-picker">

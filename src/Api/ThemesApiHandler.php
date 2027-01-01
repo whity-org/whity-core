@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Throwable;
+use Whity\Core\Branding\MenuStyle;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -116,6 +117,11 @@ final class ThemesApiHandler
                 'current' => $current,
                 'themes' => $items,
                 'skins' => $this->skins($tenantId),
+                // WHIT-2332: who decides where the menu stands, and what was chosen.
+                'menu' => MenuStyle::choice($this->settings, $tenantId) + [
+                    'everywhere' => MenuStyle::everywhere($this->settings, $this->skins),
+                    'styles' => MenuStyle::STYLES,
+                ],
                 // TH.15: what the workspace picked on top of the theme, null where it follows it.
                 'tweaks' => ThemeTweaks::chosen($overrides),
                 'options' => ['shape' => ThemeValidator::SHAPES, 'density' => ThemeValidator::DENSITIES, 'font' => $fonts],

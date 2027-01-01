@@ -1,14 +1,15 @@
 'use client';
 
 /**
- * The `topbar` shell of a skin (WHIT-1722, 50-skins 5.4): the brand and the
+ * The `topbar` shell (WHIT-1722, 50-skins 5.4), from a skin or chosen in
+ * Settings, Branding (WHIT-2332), with a skin or without one: the brand and the
  * navigation across the top, the page below at full width. The same entries,
  * counts and permissions as the sidebar, from useShellNav. The first group's
  * entries are tabs; each other group is a menu. On a phone the bar holds the
  * brand and the account, and PhoneNav's tab bar carries the navigation.
  */
 import Link from 'next/link';
-import { IconChevronDown } from '@tabler/icons-react';
+import { IconArrowLeft, IconChevronDown } from '@tabler/icons-react';
 import { Icon } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
@@ -20,6 +21,7 @@ import { usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
 import { openSearch } from '@/components/shell/open-search';
 import { PageSearchField, useSearchName } from '@/components/shell/page-search';
 import { useShellNav } from '@/components/shell/use-shell-nav';
+import { ProductBrand } from '@/components/shell/product-brand';
 import { SkinBrand } from '@/components/skin/skin-brand';
 
 const TAB = 'relative flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current';
@@ -34,6 +36,7 @@ export function BrandBar() {
   const place = useSearchPlace();
   const searchName = useSearchName();
   const [first, ...rest] = groups;
+  const back = branding.backToProduct ?? null;
 
   return (
     <header data-slot="brand-bar" className="relative z-30 shrink-0">
@@ -43,8 +46,24 @@ export function BrandBar() {
           aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
           className="me-auto min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
-          <SkinBrand onBrand className="block truncate text-2xl sm:text-3xl" />
+          {branding.skin ? (
+            <SkinBrand onBrand={branding.skin.shell.tone !== 'page'} className="block truncate text-2xl sm:text-3xl" />
+          ) : (
+            <ProductBrand />
+          )}
         </Link>
+        {back && (
+          <a
+            href={back.url}
+            aria-label={back.label}
+            title={back.label}
+            data-testid="brand-bar-back-to-product"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-control px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-current"
+          >
+            <IconArrowLeft size={16} className="shrink-0 rtl:rotate-180" aria-hidden="true" />
+            <span className="hidden max-w-48 truncate sm:inline">{back.label}</span>
+          </a>
+        )}
         {page !== null && place === 'page' ? (
           <PageSearchField view={page} className="hidden w-80 shrink sm:block" />
         ) : (
