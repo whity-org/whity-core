@@ -108,13 +108,15 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
                 $byRoute[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
             }
         }
-        self::assertCount(17, $byRoute);
+        self::assertCount(18, $byRoute);
         $constants = ['invoices:read' => 'INVOICES_READ', 'invoices:write' => 'INVOICES_WRITE', 'accounting:settings' => 'ACCOUNTING_SETTINGS'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         foreach ($byRoute as $route => $permission) {
             // Design 32 §9.1: reading invoices is invoices:read, changing them
             // invoices:write, and the invoice settings accounting:settings.
             $expected = match (true) {
+                // Counting a code's items is a step of archiving it (WHIT-2334).
+                str_ends_with($route, '/tax-codes/{id:\d+}/items') => 'accounting:settings',
                 str_starts_with($route, 'GET ') => 'invoices:read',
                 // Printing makes a copy to read; sending is a change (WHIT-1542).
                 str_ends_with($route, '/print') => 'invoices:read',

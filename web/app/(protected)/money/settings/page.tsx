@@ -5,7 +5,8 @@
  * settings"): how the books work for this workspace.
  *
  * - Sales tax codes: name, rate, whether for sales or purchases. A rate never
- *   changes; a new rate is a new code. Codes can be archived and restored.
+ *   changes; a new rate is a new code. Codes can be archived, which asks what
+ *   becomes of the items under them (WHIT-2334), and restored.
  * - Invoices: the usual payment terms and whether prices include tax.
  * - Stock in the books: whether stock moves post, the stock value, and the
  *   items waiting for a cost, each given one here.
@@ -40,6 +41,7 @@ import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { percentToBp } from '@/lib/sales/api';
 import { taxCodeText } from '@/components/money/invoice-form';
+import { ArchiveTaxCode } from '@/components/money/archive-tax-code';
 import { WaysToPay } from '@/components/money/ways-to-pay';
 import { PAYMENTS_SETTINGS } from '@/lib/payments/api';
 import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
@@ -103,10 +105,15 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
   const language = useLanguageCode();
   const codes = useFetch(() => accountingApi.allTaxCodes(), []);
   const [adding, setAdding] = useState(false);
+  const [archiving, setArchiving] = useState<TaxCode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const toggle = async (code: TaxCode) => {
     setProblem(null);
+    if (!code.archived && code.direction === 'output') {
+      setArchiving(code);
+      return;
+    }
     try {
       await (code.archived ? accountingApi.restoreTaxCode(code.id) : accountingApi.archiveTaxCode(code.id));
       toast.addToast(code.archived ? t('money.accounts.restored', 'Restored.') : t('money.settings.taxArchived', 'Archived. Invoices that used it keep it.'), 'success');
@@ -120,7 +127,7 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
     <Section
       testId="tax-codes"
       title={t('money.settings.taxCodes', 'Sales tax codes')}
-      hint={t('money.settings.taxHint', 'A rate never changes: for a new rate, add a new code and archive the old one.')}
+      hint={t('money.settings.taxHint', 'A rate never changes. For a new rate, add a new code, then archive the old one: you can move its items to the new rate as you archive it.')}
       action={
         canChange ? (
           <Button variant="outline" onClick={() => setAdding(true)} data-testid="tax-new">
@@ -139,9 +146,9 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
         {(codes.data ?? []).map((c) => (
           <li key={c.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3">
             <span>
-              <bdi dir="ltr" className="me-2 font-mono text-sm text-muted-foreground">
-                {c.code}
-              </bdi>
+              <span className="me-2 font-mono text-sm text-muted-foreground">
+                <bdi dir="ltr">{c.code}</bdi>
+              </span>
               {taxCodeText(c, language)}
               <span className="ms-2 text-sm text-muted-foreground">
                 {c.direction === 'output' ? t('money.settings.onSales', 'on sales') : t('money.settings.onPurchases', 'on purchases')}
@@ -153,13 +160,30 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
               )}
             </span>
             {canChange && (
-              <Button variant="outline" size="sm" onClick={() => void toggle(c)}>
+              <Button variant="outline" size="sm" onClick={() => void toggle(c)} data-testid={`tax-toggle-${c.code}`}>
                 {c.archived ? t('money.accounts.restore', 'Restore') : t('money.accounts.archive', 'Archive')}
               </Button>
             )}
           </li>
         ))}
       </ul>
+      {archiving && (
+        <ArchiveTaxCode
+          code={archiving}
+          codes={codes.data ?? []}
+          onOpenChange={() => setArchiving(null)}
+          onDone={(moved) => {
+            setArchiving(null);
+            toast.addToast(
+              moved > 0
+                ? t('money.settings.taxArchivedMoved', 'Archived. Items moved to the new rate: {n}', { n: moved })
+                : t('money.settings.taxArchived', 'Archived. Invoices that used it keep it.'),
+              'success'
+            );
+            codes.refetch();
+          }}
+        />
+      )}
       {adding && (
         <AddTaxCode
           onOpenChange={setAdding}
@@ -213,7 +237,7 @@ function AddTaxCode({ onOpenChange, onDone }: { onOpenChange: (open: boolean) =>
       <DialogContent data-testid="tax-dialog">
         <DialogHeader>
           <DialogTitle>{t('money.settings.taxAdd', 'Add a tax code')}</DialogTitle>
-          <DialogDescription>{t('money.settings.taxHint', 'A rate never changes: for a new rate, add a new code and archive the old one.')}</DialogDescription>
+          <DialogDescription>{t('money.settings.taxHint', 'A rate never changes. For a new rate, add a new code, then archive the old one: you can move its items to the new rate as you archive it.')}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input id="tax-code" dir="ltr" label={t('money.accounts.code', 'Code')} value={code} onChange={(e) => setCode(e.target.value)} />

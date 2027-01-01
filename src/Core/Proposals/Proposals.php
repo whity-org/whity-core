@@ -50,12 +50,15 @@ final class Proposals
     /** Annex A prints up to four rows an option, and a printed table holds 500. */
     private const MAX_ITEMS = 100;
 
+    private const TAX_OVER = 'The sales tax of this proposal is archived or not valid today; choose another tax';
+
     /** @var \Closure(): \DateTimeImmutable */
     private readonly \Closure $now;
 
     /**
      * @param \Closure(int, string, string): int $taxRate workspace, tax category, date => the sales tax in basis points
      * @param (\Closure(): \DateTimeImmutable)|null $now UTC now
+     * @param (\Closure(int, string, string): array{over: bool, rates: list<array<string, mixed>>})|null $taxChoices workspace, tax category, date => {@see \Whity\Core\Accounting\Taxes::saleChoices()}
      */
     public function __construct(
         private readonly InventoryDb $db,
@@ -68,6 +71,7 @@ final class Proposals
         private readonly \Closure $taxRate,
         private readonly ?HookManager $hooks = null,
         ?\Closure $now = null,
+        private readonly ?\Closure $taxChoices = null,
     ) {
         $this->now = $now ?? static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
@@ -333,7 +337,7 @@ final class Proposals
         }
         if (array_key_exists('tax_category', $changes)) {
             $category = $changes['tax_category'];
-            if (!is_string($category) || preg_match('/^[a-z0-9_-]{1,40}$/', $category) !== 1) {
+            if (!is_string($category) || preg_match('/^(?=.{1,40}$)(code:)?[a-z0-9_.-]+$/D', $category) !== 1) {
                 throw ProposalsRejectedException::field('tax_category', 'Choose a tax category', code: 'choose_tax');
             }
             $set['tax_category'] = $category;
@@ -582,6 +586,9 @@ final class Proposals
             $this->store($tenantId, $id);
             $row = $this->row($tenantId, $id);
             $view = $this->view($tenantId, $row);
+            if ($view['tax_over']) { // Archived since it was looked at.
+                throw ProposalsRejectedException::field('tax_category', self::TAX_OVER, code: 'tax_over');
+            }
             $number = is_string($row['number']) && $row['number'] !== '' ? $row['number'] : sprintf('PRP-%04d', $this->sequences->next($tenantId, 'sales:proposal'));
             $this->change($tenantId, $id, [
                 'number' => $number, 'rules' => (string) json_encode($view['rules']), 'tax_bp' => $view['tax_bp'],
@@ -1445,6 +1452,7 @@ final class Proposals
             $outdated = ['rate' => false, 'versions' => 0];
             $problems = [];
             $taxBp = (int) $row['tax_bp'];
+            $taxes = ['over' => false, 'rates' => []];
         } else {
             [$of, $contracts] = self::contracts($items);
             $worked = $this->worked($tenantId, $row, $items, $of);
@@ -1469,7 +1477,8 @@ final class Proposals
                 'rate' => ($rate['id'] ?? null) !== InventoryDb::int($row['rate_id']),
                 'versions' => count(array_filter($items, static fn (array $i): bool => $i['newer_version'])),
             ];
-            $problems = $row['status'] === 'draft' ? $this->problems($row, $items, $costs) : [];
+            $taxes = $this->taxChoices === null ? ['over' => false, 'rates' => []] : ($this->taxChoices)($tenantId, (string) $row['tax_category'], $this->today()->format('Y-m-d'));
+            $problems = $row['status'] === 'draft' ? $this->problems($row, $items, $costs, $taxes['over']) : [];
         }
 
         return $head + [
@@ -1477,7 +1486,7 @@ final class Proposals
             'deal_title' => DealViewer::everyone()->dealTitle($this->db, $tenantId, InventoryDb::int($row['deal_id'])), 'contact_email' => (string) ($row['contact_email'] ?? ''),
             'template_id' => InventoryDb::int($row['template_id']), 'cloned_from_id' => InventoryDb::int($row['cloned_from_id']),
             'rate_id' => InventoryDb::int($row['rate_id']), 'rate_minor' => InventoryDb::int($row['rate_minor']), 'rules' => $rules,
-            'tax_category' => (string) $row['tax_category'], 'tax_bp' => $taxBp, 'terms' => ProposalText::decode($row['terms']),
+            'tax_category' => (string) $row['tax_category'], 'tax_bp' => $taxBp, 'tax_over' => $taxes['over'], 'tax_rates' => $taxes['rates'], 'terms' => ProposalText::decode($row['terms']),
             'payment_terms' => ProposalText::decode($row['payment_terms']), 'notes' => (string) $row['notes'],
             'items' => array_map(static fn (array $i): array => array_diff_key($i, ['phase_quote_id' => 1, 'is_phase' => 1]), $items),
             'contracts' => $contracts, 'totals' => $totals, 'running_costs' => $costs, 'cost_inputs' => RunningCostPlan::stored($row['cost_inputs']),
@@ -1495,7 +1504,7 @@ final class Proposals
      * @param list<array<string, mixed>> $costs
      * @return list<array{code: string, message: string}>
      */
-    private function problems(array $row, array $items, array $costs): array
+    private function problems(array $row, array $items, array $costs, bool $taxOver): array
     {
         $problems = [];
         $add = static function (string $code, string $message) use (&$problems): void {
@@ -1506,6 +1515,9 @@ final class Proposals
         }
         if ($row['rate_minor'] === null && array_filter($items, static fn (array $i): bool => $i['version']['pricing'] === 'hours') !== []) {
             $add('no_rate', 'Set the hourly rate for this catalog first, then use it here');
+        }
+        if ($taxOver) {
+            $add('tax_over', self::TAX_OVER);
         }
         if (!DbBool::of($row['is_customer'])) {
             $add('not_a_customer', $row['contact_name'] . ' is not marked as a customer; mark them as one on their contact page first');

@@ -862,6 +862,8 @@ final class ProposalsApiSchemas
                 'rate_minor' => self::int(true) + ['description' => 'The hourly rate it is priced at.'],
                 'rules' => self::object(['round_to_minor' => self::int(), 'reuse_share_bp' => self::int(), 'credit_cap_bp' => self::int(), 'care_bp' => self::int(true)], []),
                 'tax_category' => self::str(), 'tax_bp' => self::int() + ['description' => 'Sales tax in basis points: 1600 = 16%.'],
+                'tax_over' => self::bool() + ['description' => 'For a draft: its tax is archived or not valid today, so its total has none and it can\'t go out before another is chosen.'],
+                'tax_rates' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryTaxRate'), 'description' => 'For a draft: the sales taxes to choose from, as `tax_category`.'],
                 'terms' => $names, 'payment_terms' => $names, 'notes' => self::str() + ['description' => 'For the team; the customer never sees them.'],
                 'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalItem')],
                 'contracts' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProposalContract'), 'description' => 'One per phase; a single one when no phase is picked.'],
@@ -878,7 +880,7 @@ final class ProposalsApiSchemas
                 'problems' => ['type' => 'array', 'items' => self::object(['code' => self::str(), 'message' => self::str()], ['code', 'message']), 'description' => 'For a draft: what stops it from going out.'],
                 'ready_to_send' => self::bool() + ['description' => 'True when it waited for approval and has it.'],
                 'sent_back' => self::bool() + ['description' => 'True when an approver sent a phase back.'],
-            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'cost_inputs', 'cost_plan', 'deposit_bp', 'change_of', 'setup', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
+            ], array_merge($needed, ['catalog_name', 'catalog_names', 'deal_title', 'contact_email', 'rate_minor', 'tax_category', 'tax_bp', 'tax_over', 'tax_rates', 'terms', 'payment_terms', 'notes', 'items', 'contracts', 'totals', 'running_costs', 'cost_inputs', 'cost_plan', 'deposit_bp', 'change_of', 'setup', 'outdated', 'problems', 'ready_to_send', 'sent_back'])),
             'ProposalItem' => self::object([
                 'id' => self::int(), 'option_id' => self::int(), 'key' => self::str(), 'option_version_id' => self::int(), 'version' => SchemaBuilder::ref('ProposalOptionVersion'),
                 'group_id' => self::int(true), 'group_names' => $names, 'contract' => self::int() + ['description' => 'The `key` of the contract it belongs to.'],

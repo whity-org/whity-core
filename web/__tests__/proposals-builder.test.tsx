@@ -8,6 +8,7 @@
 
 import React, { Suspense } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { listPriceMinor, totalRows } from '@/lib/proposals/documents';
 
 const push = jest.fn();
@@ -100,6 +101,8 @@ const item = (v: ReturnType<typeof version>, key: string, over: Record<string, u
   credit: null,
   ...over,
 });
+const tax = (category: string, code: string, name: string, rate_bp: number) => ({ category, code, name, names: { en: name }, rate_bp, state: 'current' });
+const TAXES = [tax('standard', 'JO-GST-16', 'Sales tax 16%', 1600), tax('code:bread', 'BREAD', 'Bread', 500), tax('zero', 'JO-GST-0', 'Zero-rated', 0)];
 const totals = { built_alone_minor: 400000, reuse_minor: 0, credit_minor: 0, build_minor: 400000, care_minor: 0, net_minor: 400000, tax_minor: 64000, total_minor: 464000 };
 const proposal = (over: Record<string, unknown> = {}) => ({
   id: 41,
@@ -124,7 +127,10 @@ const proposal = (over: Record<string, unknown> = {}) => ({
   sent_at: null,
   rate_minor: 20000,
   rules: { round_to_minor: 5000 },
+  tax_category: 'standard',
   tax_bp: 1600,
+  tax_over: false,
+  tax_rates: TAXES,
   terms: {},
   payment_terms: {},
   notes: '',
@@ -271,6 +277,39 @@ it('cannot be sent while something is missing, and says what', async () => {
   await open();
   expect(screen.getByTestId('proposal-send')).toBeDisabled();
   expect(screen.getByTestId('proposal-problems')).toHaveTextContent('Set the hourly rate in the catalog, then use it here.');
+});
+
+it('doesn’t pass a total off as one with tax when its tax was archived, and takes another', async () => {
+  current = proposal({
+    tax_bp: 0,
+    tax_over: true,
+    tax_rates: TAXES.slice(1),
+    totals: { ...totals, tax_minor: 0, total_minor: 400000 },
+    problems: [{ code: 'tax_over', message: 'The sales tax of this proposal is archived' }],
+  });
+  await open();
+  expect(screen.getByTestId('proposal-send')).toBeDisabled();
+  expect(screen.getByTestId('proposal-problems')).toHaveTextContent('Choose another tax in Details.');
+  expect(screen.getByTestId('proposal-tax-over')).toHaveTextContent('No tax is counted here.');
+  expect(screen.getByTestId('total-total')).toHaveTextContent('Total without tax');
+  expect(screen.getByTestId('proposal-total-bar')).toHaveTextContent('Total without tax');
+
+  PATCH.mockResolvedValue(ok({ data: proposal() }));
+  await click(screen.getByTestId('proposal-details'));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Sales tax' }));
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Bread · 5%', 'No tax']);
+  await userEvent.click(screen.getByRole('option', { name: 'Bread · 5%' }));
+  await click(screen.getByTestId('details-save'));
+  expect(PATCH.mock.calls[0][1].body).toHaveProperty('tax_category', 'code:bread');
+});
+
+it('leaves the tax alone when the details are saved without touching it', async () => {
+  await open();
+  PATCH.mockResolvedValue(ok({ data: proposal() }));
+  await click(screen.getByTestId('proposal-details'));
+  expect(screen.getByRole('combobox', { name: 'Sales tax' })).toHaveTextContent('Sales tax 16%');
+  await click(screen.getByTestId('details-save'));
+  expect(PATCH.mock.calls[0][1].body).not.toHaveProperty('tax_category');
 });
 
 it('records a phase signed on paper with its scan', async () => {

@@ -74,6 +74,8 @@ export function useProposalProblems(): (proposal: Proposal) => string[] {
           return [t('proposals.problem.noItems', 'Pick at least one option.')];
         case 'no_rate':
           return [t('proposals.problem.noRate', 'Set the hourly rate in the catalog, then use it here.')];
+        case 'tax_over':
+          return [t('proposals.problem.taxOver', 'Its sales tax can’t be used any more. Choose another tax in Details.')];
         case 'not_a_customer':
           return [t('proposals.problem.notCustomer', 'Mark {name} as a customer on their contact page.', { name: proposal.contact_name })];
         case 'valid_until':
@@ -96,7 +98,8 @@ export function useProposalProblems(): (proposal: Proposal) => string[] {
   };
 }
 
-export function ProposalTotalsList({ totals, taxBp, currency }: { totals: ProposalTotals; taxBp: number; currency: string }) {
+/** `taxOver`: the draft's tax can't be used any more, so there is no total with tax to show. */
+export function ProposalTotalsList({ totals, taxBp, currency, taxOver = false }: { totals: ProposalTotals; taxBp: number; currency: string; taxOver?: boolean }) {
   const t = useTranslation('admin');
   const label: Record<TotalKey, string> = {
     built_alone: t('proposals.total.alone', 'Each option built on its own'),
@@ -105,7 +108,7 @@ export function ProposalTotalsList({ totals, taxBp, currency }: { totals: Propos
     care: t('proposals.total.care', 'First year of care'),
     net: t('proposals.total.net', 'Price before tax'),
     tax: t('proposals.total.tax', 'Sales tax {percent}%', { percent: percentText(taxBp) }),
-    total: t('proposals.total.total', 'Total with tax'),
+    total: taxOver ? t('proposals.total.withoutTax', 'Total without tax') : t('proposals.total.total', 'Total with tax'),
   };
   return (
     <dl className="space-y-2 text-sm" data-testid="proposal-totals">
@@ -121,6 +124,11 @@ export function ProposalTotalsList({ totals, taxBp, currency }: { totals: Propos
           </dd>
         </div>
       ))}
+      {taxOver && (
+        <p className="text-destructive" role="status" data-testid="proposal-tax-over">
+          {t('proposals.total.taxOver', 'No tax is counted here. The tax this proposal had can’t be used any more; choose another in Details.')}
+        </p>
+      )}
     </dl>
   );
 }

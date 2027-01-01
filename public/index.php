@@ -7965,6 +7965,7 @@ $proposals = new \Whity\Core\Proposals\Proposals(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     static fn (int $tenantId, string $category, string $date): int => (int) ($accountingTaxes->codeFor($tenantId, $category, 'output', $date)['rate_bp'] ?? 0),
     $hookManager,
+    taxChoices: $accountingTaxes->saleChoices(...),
 );
 \Whity\register_service(\Whity\Core\Proposals\Rates::class, $proposalRates); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Core\Proposals\Proposals::class, $proposals); // @phpstan-ignore-line
@@ -8093,10 +8094,18 @@ $salesOrders->useInvoices($accountingInvoices);
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard, routeGone: new \Whity\Core\Accounting\Host\InvoiceRouteGoneNotice($db->getPdo(), $notificationDispatcher))); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Taxes::class, new \Whity\Core\Accounting\Host\HostTaxes($accountingTaxes, $accountingGuard)); // @phpstan-ignore-line
 $accountingInvoices->useBranches($branchAccess);
-$accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler($accountingInvoices, $accountingTaxes, $settingsService, $branchAccess);
+$accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler(
+    $accountingInvoices,
+    $accountingTaxes,
+    $settingsService,
+    $branchAccess,
+    new \Whity\Core\Accounting\TaxArchiving($accountingDb, $accountingTaxes, $inventoryItems, $workspaceClock, $auditLogger),
+    $roleChecker->hasPermissionForProfile(...),
+);
 $router->register('GET',    '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'listTaxCodes'],   null, null, CorePermissions::INVOICES_READ);
 $router->register('POST',   '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'createTaxCode'],  null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('PATCH',  '/api/accounting/tax-codes/{id:\d+}',                 [$accountingInvoicesHandler, 'updateTaxCode'],  null, null, CorePermissions::ACCOUNTING_SETTINGS);
+$router->register('GET',    '/api/accounting/tax-codes/{id:\d+}/items',           [$accountingInvoicesHandler, 'taxCodeItems'],   null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('POST',   '/api/accounting/tax-codes/{id:\d+}/archive',         [$accountingInvoicesHandler, 'archiveTaxCode'], null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('POST',   '/api/accounting/tax-codes/{id:\d+}/restore',         [$accountingInvoicesHandler, 'restoreTaxCode'], null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('GET',    '/api/accounting/invoices',                           [$accountingInvoicesHandler, 'list'],           null, null, CorePermissions::INVOICES_READ);

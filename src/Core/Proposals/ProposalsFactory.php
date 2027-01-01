@@ -113,6 +113,7 @@ final class ProposalsFactory
             new Deals($db, new Pipelines($db), $sequences, $currency),
             $sequences,
             static fn (int $tenantId, string $category, string $date): int => (int) ($taxes->codeFor($tenantId, $category, 'output', $date)['rate_bp'] ?? 0),
+            taxChoices: $taxes->saleChoices(...),
         );
     }
 }

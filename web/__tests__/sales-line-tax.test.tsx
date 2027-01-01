@@ -17,7 +17,7 @@ import { QuoteForm } from '@/components/sales/quote-form';
 import type { SalesOrder, SalesQuote } from '@/lib/sales/api';
 
 const ok = (data: unknown) => ({ data, error: undefined, response: new Response(null, { status: 200 }) });
-const cake = (sale_tax_bp: number | null) => ({
+const cake = (sale_tax_bp: number | null): { sale_tax_over?: boolean; [key: string]: unknown } => ({
   id: 3,
   name: 'Birthday cake',
   names: { en: 'Birthday cake' },
@@ -86,6 +86,20 @@ it('leaves an emptied tax to the server and shows the rate it will use; a typed 
   expect((await linesSent(onSave))[0]).not.toHaveProperty('tax_bp');
 
   fireEvent.change(taxes()[0], { target: { value: '0' } });
+  expect((await linesSent(onSave))[0]).toHaveProperty('tax_bp', 0);
+});
+
+it('asks for a tax when the item’s own was archived, and takes the one typed', async () => {
+  item = { ...cake(null), sale_tax_over: true };
+  const onSave = await quoteForm();
+  await pickTheCake();
+  expect(screen.getByTestId('quote-line-tax-over')).toHaveTextContent('Line 1: the tax of Birthday cake');
+  expect(taxes()[0]).not.toHaveAttribute('placeholder', '0');
+  await linesSent(onSave);
+  expect(onSave).not.toHaveBeenCalled();
+
+  fireEvent.change(taxes()[0], { target: { value: '0' } });
+  expect(screen.queryByTestId('quote-line-tax-over')).toBeNull();
   expect((await linesSent(onSave))[0]).toHaveProperty('tax_bp', 0);
 });
 

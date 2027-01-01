@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Calendar;
 
 use PDO;
+use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -158,14 +159,7 @@ final class CustomerPrices
         $key = $tenantId . ':' . $category;
         if (!isset($this->rates[$key])) {
             $today = $this->today !== null ? (string) ($this->today)() : gmdate('Y-m-d');
-            $stmt = $this->db->prepare(
-                "SELECT rate_bp FROM acc_tax_codes
-                  WHERE tenant_id = :tid AND direction = 'output' AND category = :category AND archived_at IS NULL
-                    AND (valid_from IS NULL OR valid_from <= :d1) AND (valid_to IS NULL OR valid_to >= :d2)
-                  ORDER BY valid_from DESC, id LIMIT 1"
-            );
-            $stmt->execute([':tid' => $tenantId, ':category' => $category, ':d1' => $today, ':d2' => $today]);
-            $this->rates[$key] = max(0, (int) ($stmt->fetchColumn() ?: 0));
+            $this->rates[$key] = Taxes::rateOf(Taxes::saleRates(new AccountingDb($this->db), $tenantId, $today), $category) ?? 0;
         }
 
         return $this->rates[$key];

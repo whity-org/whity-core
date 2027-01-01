@@ -114,7 +114,10 @@ final class InventoryImportsRealEngineTest extends TestCase
         $books = new AccountingDb($this->pdo);
         $taxes = new Taxes($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD'));
         $taxes->create(1, ['code' => 'RED-8', 'name' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'direction' => 'output', 'rate_bp' => 800, 'category' => 'reduced_8']);
+        $added = static fn (string $code, string $name, int $rate): array => $taxes->create(1, ['code' => $code, 'name' => $name, 'direction' => 'output', 'rate_bp' => $rate]);
+        $added('BREAD-5', 'Bread', 500);
         $written = [
+            'Bread' => 'code:bread-5', '5%' => 'code:bread-5', 'bread-5' => 'code:bread-5', 'code:bread-5' => 'code:bread-5', 'Bread · 5%' => 'code:bread-5',
             '16%' => 'standard', '16' => 'standard', '0.16' => 'standard', '١٦٪' => 'standard', 'Standard' => 'standard', 'sales tax 16%' => 'standard', 'ضريبة المبيعات 16%' => 'standard',
             '8 %' => 'reduced_8', 'REDUCED' => 'reduced_8', 'Reduced · 8%' => 'reduced_8', 'مخفضة' => 'reduced_8', 'reduced_8' => 'reduced_8',
             'No tax' => 'zero', 'zero' => 'zero', '0%' => 'zero', '0' => 'zero', 'بدون ضريبة' => 'zero', 'Zero-rated' => 'zero',
@@ -145,13 +148,27 @@ final class InventoryImportsRealEngineTest extends TestCase
         $rows = $this->bring($file)['summary']['rows'];
         $skipped = array_column(array_filter($rows, static fn (array $r): bool => $r['action'] === 'skip'), 'reason', 'row');
         self::assertSame([3, 6], array_keys($skipped), 'the 8% and the jewels');
-        self::assertStringContainsString('There is no sales tax "8%" here', $skipped[3]);
+        self::assertStringContainsString('No single sales tax here fits "8%"', $skipped[3]);
         self::assertSame(
             [['Birthday cake', 'standard'], ['TART', 'standard'], ['Ring', 'luxury'], ['ROLL', '']],
             [$has('CAKE'), $has('TART'), $has('RING'), $has('ROLL')],
             'an old tax nobody has a rate for any more comes back as it was'
         );
         self::assertNull($this->items->itemIdBySku(1, 'NEW'));
+    }
+
+    /** WHIT-2334: two taxes that answer to one word are a choice for a person, told apart by their codes. */
+    public function testAWordThatFitsTwoTaxesIsLeftOut(): void
+    {
+        $books = new AccountingDb($this->pdo);
+        $taxes = new Taxes($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD'));
+        foreach (['SWEET-1' => 'Sweet', 'SWEET_1' => 'Sweet', 'BREAD-5' => 'Bread'] as $code => $name) {
+            $taxes->create(1, ['code' => $code, 'name' => $name, 'direction' => 'output', 'rate_bp' => 500]);
+        }
+        $rows = $this->bring("SKU,Name,Tax\nA,Cake,5%\nB,Cake,Sweet\nC,Cake,SWEET_1\nD,Cake,Bread\n")['summary']['rows'];
+
+        self::assertSame(['skip', 'skip', 'create', 'create'], array_column($rows, 'action'));
+        self::assertSame(['code:sweet_1', 'code:bread-5'], array_map(fn (string $sku): string => $this->items->show(1, (int) $this->items->itemIdBySku(1, $sku))['tax_category'], ['C', 'D']));
     }
 
     public function testWithoutTaxCodesACategoryIsKeptAsWrittenAndNoBooksAreMade(): void

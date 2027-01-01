@@ -43,7 +43,7 @@ final class ImportWhy
         'amount_wrong' => '{label} is not an amount in {currency}',
         'amount_below_zero' => '{label} can\'t be below zero',
         'kind_unknown' => 'The kind is not one Whity understands (stocked, consumable or service)',
-        'tax_unknown' => 'There is no sales tax "{tax}" here; write one of the workspace\'s rates, such as 16%, or No tax or Not set',
+        'tax_unknown' => 'No single sales tax here fits "{tax}"; write the name of one, its rate, such as 16%, or No tax or Not set',
         'item_unknown' => 'No item has this SKU; import the items first',
         'service_no_stock' => 'A service has no stock',
         'place_unknown' => 'There is no place called "{place}"',

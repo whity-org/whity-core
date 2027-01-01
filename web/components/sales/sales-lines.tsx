@@ -38,6 +38,8 @@ export interface QuoteLineDraft {
   tax: string;
   /** The item's own tax rate in basis points; null when it has none, or on a free line. */
   itemTaxBp: number | null;
+  /** The item's tax was archived or isn't valid now, so this line has to name one (WHIT-2334). */
+  taxOver?: boolean;
 }
 
 /** A saved line, as the quote and the order both send it back. */
@@ -92,6 +94,9 @@ export function lineMinor(line: QuoteLineDraft, currency: string): number | null
 
 type Translate = ReturnType<typeof useTranslation>;
 
+const taxOverText = (t: Translate, n: number, name: string) =>
+  t('sales.form.taxOver', 'Line {n}: the tax of {name} can’t be used any more. Type the tax for this line, or 0 for none.', { n, name });
+
 /** The lines as the API takes them, or the sentence that says which line to fix. */
 export function lineRequests(lines: QuoteLineDraft[], currency: string, t: Translate): { lines: SalesQuoteLineRequest[] } | { problem: string } {
   const body: SalesQuoteLineRequest[] = [];
@@ -108,6 +113,9 @@ export function lineRequests(lines: QuoteLineDraft[], currency: string, t: Trans
     const tax = percentToBp(line.tax);
     if (discount === null || tax === null) {
       return { problem: t('sales.form.badPercent', 'Line {n}: a discount or tax is a percent from 0 to 100.', { n }) };
+    }
+    if (line.taxOver && line.tax.trim() === '') {
+      return { problem: taxOverText(t, n, line.description.trim()) };
     }
     let price: number | undefined;
     if (line.price.trim() !== '') {
@@ -176,6 +184,7 @@ export function SalesLinesEditor({
                 price: variant?.sale_price_minor != null ? toDecimalString(variant.sale_price_minor, currency) : '',
                 tax: item.sale_tax_bp != null ? percentText(item.sale_tax_bp) : '',
                 itemTaxBp: item.sale_tax_bp ?? null,
+                taxOver: item.sale_tax_over === true,
               };
               // An empty first line is replaced, not kept.
               const first = all[0];
@@ -236,7 +245,7 @@ export function SalesLinesEditor({
                 label={t('sales.form.tax', 'Tax %')}
                 value={line.tax}
                 onChange={(e) => change(line.key, { tax: e.target.value })}
-                placeholder={line.variantId !== null ? percentText(line.itemTaxBp ?? 0) : undefined}
+                placeholder={line.variantId !== null && !line.taxOver ? percentText(line.itemTaxBp ?? 0) : undefined}
               />
               <div className="flex items-center gap-2 pb-1">
                 <span className="min-w-20 text-end text-sm">{amount !== null ? <Money minor={amount} currency={currency} /> : null}</span>
@@ -244,6 +253,11 @@ export function SalesLinesEditor({
                   <Icon name="delete" />
                 </Button>
               </div>
+              {line.taxOver && line.tax.trim() === '' && (
+                <p className="col-span-full text-sm text-destructive" role="status" data-testid={`${testIdPrefix}-line-tax-over`}>
+                  {taxOverText(t, i + 1, line.description)}
+                </p>
+              )}
             </div>
           );
         })}

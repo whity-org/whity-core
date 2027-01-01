@@ -36,6 +36,7 @@ final class AuditExportFields
 
     /** @var array<string, list<string>> */
     public const FIELDS = [
+        'accounting.tax_code.archived' => ['code', 'items_moved', 'moved_to_id'],
         'accounting.year.reopened' => ['starts_on', 'ends_on', 'closing_entry_id', 'reversal_entry_id'],
         'agent.action.undone' => ['action_id', 'proposal_id', 'tool'],
         'agent.proposal.approved' => ['tool', 'edited', 'failed', 'identity_check'],

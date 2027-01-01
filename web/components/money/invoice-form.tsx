@@ -132,6 +132,8 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
 
   const pricesIncludeTax = includeTax ?? settings.data?.prices_include_tax ?? false;
   const codes = (taxCodes.data ?? []).filter((c) => !c.archived);
+  // A draft keeps the code it was saved with, also once that is archived.
+  const savedCodes = new Map((invoice?.lines ?? []).map((l) => [String(l.tax_code_id), `${l.tax_code} (${percentText(l.tax_rate_bp ?? 0)}%)`]));
 
   const change = (key: string, patch: Partial<LineDraft>) => setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const remove = (key: string) => setLines((all) => (all.length > 1 ? all.filter((l) => l.key !== key) : [blankLine(ITEM_TAX)]));
@@ -388,6 +390,9 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
                           {taxCodeText(code, language)}
                         </SelectItem>
                       ))}
+                      {taxCodes.data !== null && savedCodes.has(line.taxCode) && !codes.some((c) => String(c.id) === line.taxCode) && (
+                        <SelectItem value={line.taxCode}>{savedCodes.get(line.taxCode)}</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>

@@ -15,7 +15,9 @@ use Whity\Core\i18n\LocalizedText;
  * on sales, `input` on purchases), a treatment (`standard`, `reduced`,
  * `zero`, `exempt`, ...) and the account its tax posts to. Items say their
  * `tax_category` (empty or `standard`, `reduced_8`, `zero`, `exempt`...);
- * {@see self::codeFor()} turns that into the code valid on the date.
+ * {@see self::codeFor()} turns that into the code valid on the date. A code
+ * added without a category has one of its own, `code:` and its code
+ * ({@see self::categoryOf()}), worked out when read so older codes have it too.
  *
  * ROUNDING happens once per line, half away from zero, to whole minor units
  * (JoFotara's rule, to be confirmed in the review, Q11): a line's tax is
@@ -86,18 +88,110 @@ final class Taxes
     {
         $this->workspace->ensure($tenantId);
         $category = strtolower(trim($category));
-        if ($category === '') {
-            $category = 'standard';
+        $named = $category !== '' && $category !== self::NO_TAX;
+        $current = fn (string $way): array => array_filter(self::rows($this->db, $tenantId, $way), static fn (array $r): bool => self::stateOf($r, $date) === self::CURRENT);
+        $codes = $current($direction);
+        foreach ($codes as $row) {
+            if (self::serves($row, $category === '' ? 'standard' : $category)) {
+                return self::present($row);
+            }
         }
-        $row = $this->db->one(
-            'SELECT ' . self::COLUMNS . ' FROM acc_tax_codes
-              WHERE tenant_id = :tenant_id AND direction = :direction AND category = :category AND archived_at IS NULL
-                AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
-              ORDER BY valid_from DESC, id LIMIT 1',
-            [':tenant_id' => $tenantId, ':direction' => $direction, ':category' => $category, ':date' => $date, ':date2' => $date]
-        );
+        if ($direction !== 'input' || !$named) {
+            return null;
+        }
+        // A rate added for sales: what is reclaimed on buying is at the same rate, when exactly one purchase code has it.
+        foreach ($current('output') as $sold) {
+            if (self::serves($sold, $category)) {
+                $same = array_values(array_filter($codes, static fn (array $r): bool => (int) $r['rate_bp'] === (int) $sold['rate_bp'] && $r['treatment'] === $sold['treatment']));
 
-        return $row === null ? null : self::present($row);
+                return count($same) === 1 ? self::present($same[0]) : null;
+            }
+        }
+
+        return null;
+    }
+
+    public const CURRENT = 'current';
+
+    /**
+     * The category a code serves. One added without any has its own, named after
+     * its code, which is unique here and never changes: two codes at one rate
+     * stay two choices, and a colon keeps it apart from any category typed.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function categoryOf(array $row): string
+    {
+        return (string) $row['category'] !== '' ? (string) $row['category'] : self::ownCategory($row);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function ownCategory(array $row): string
+    {
+        return 'code:' . strtolower((string) $row['code']);
+    }
+
+    /**
+     * Its own category always finds a code, also once it was given another one.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function serves(array $row, string $category): bool
+    {
+        return self::categoryOf($row) === $category || self::ownCategory($row) === $category;
+    }
+
+    /** @param array<string, mixed> $row whether a new line can use it on a date: `current`, or why not */
+    private static function stateOf(array $row, string $date): string
+    {
+        return match (true) {
+            $row['archived_at'] !== null => 'archived',
+            is_string($row['valid_to']) && substr($row['valid_to'], 0, 10) < $date => 'ended',
+            is_string($row['valid_from']) && substr($row['valid_from'], 0, 10) > $date => 'later',
+            default => self::CURRENT,
+        };
+    }
+
+    /**
+     * Every code of a direction, the one to choose first. Codes without a start
+     * date come before dated ones, as PostgreSQL sorts them: said here, because
+     * other engines put them last.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function rows(AccountingDb $db, int $tenantId, string $direction): array
+    {
+        return $db->all(
+            'SELECT ' . self::COLUMNS . ' FROM acc_tax_codes WHERE tenant_id = :tenant_id AND direction = :direction ORDER BY ' . self::FIRST,
+            [':tenant_id' => $tenantId, ':direction' => $direction]
+        );
+    }
+
+    private const FIRST = 'CASE WHEN valid_from IS NULL THEN 0 ELSE 1 END, valid_from DESC, id';
+
+    /**
+     * Whether a category had a code here and has none on a date, because each was
+     * archived, has ended or has not started: a new line must then name its tax,
+     * never go without one. Not for an empty category or {@see self::NO_TAX}, nor
+     * for one no code here ever served.
+     */
+    public static function isOver(AccountingDb $db, int $tenantId, string $category, string $direction, string $date): bool
+    {
+        $category = strtolower(trim($category));
+        if ($category === '' || $category === self::NO_TAX) {
+            return false;
+        }
+        foreach ($direction === 'input' ? ['input', 'output'] : ['output'] as $way) {
+            $states = array_map(
+                static fn (array $r): string => self::stateOf($r, $date),
+                array_filter(self::rows($db, $tenantId, $way), static fn (array $r): bool => self::serves($r, $category))
+            );
+            if ($states !== []) {
+                return !in_array(self::CURRENT, $states, true);
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -113,7 +207,15 @@ final class Taxes
      */
     public static function saleRates(AccountingDb $db, int $tenantId, string $date): array
     {
-        return array_column(self::saleCategories($db, $tenantId, $date), 'rate_bp', 'category');
+        $rates = [];
+        foreach (self::rows($db, $tenantId, 'output') as $row) {
+            if (self::stateOf($row, $date) === self::CURRENT) {
+                $rates[self::categoryOf($row)] ??= (int) $row['rate_bp'];
+                $rates[self::ownCategory($row)] ??= (int) $row['rate_bp'];
+            }
+        }
+
+        return $rates;
     }
 
     /**
@@ -121,29 +223,43 @@ final class Taxes
      * first, each picked as {@see self::codeFor()} picks a code. It only reads:
      * looking at an item never sets up books, so a workspace without them has none.
      *
-     * @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}>
+     * @param bool $over also those no code serves any more, for an item that still has one
+     * @return list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, state: string}>
      */
-    public static function saleCategories(AccountingDb $db, int $tenantId, string $date): array
+    public static function saleCategories(AccountingDb $db, int $tenantId, string $date, bool $over = false): array
     {
         $found = [];
-        foreach ($db->all(
-            "SELECT category, name, names, rate_bp FROM acc_tax_codes
-              WHERE tenant_id = :tenant_id AND direction = 'output' AND category <> '' AND archived_at IS NULL
-                AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
-              ORDER BY valid_from DESC, id",
-            [':tenant_id' => $tenantId, ':date' => $date, ':date2' => $date]
-        ) as $row) {
-            $found[(string) $row['category']] ??= [
-                'category' => (string) $row['category'],
+        foreach (self::rows($db, $tenantId, 'output') as $row) {
+            $state = self::stateOf($row, $date);
+            $category = self::categoryOf($row);
+            $before = $found[$category] ?? null;
+            if (($state !== self::CURRENT && !$over) || ($before !== null && ($before['state'] === self::CURRENT || $state !== self::CURRENT))) {
+                continue;
+            }
+            $found[$category] = [
+                'category' => $category,
+                'code' => (string) $row['code'],
                 'name' => (string) $row['name'],
                 'names' => LocalizedText::decode((string) $row['names']),
                 'rate_bp' => (int) $row['rate_bp'],
+                'state' => $state,
             ];
         }
         $found = array_values($found);
         usort($found, static fn (array $a, array $b): int => [$b['rate_bp'], $a['category']] <=> [$a['rate_bp'], $b['category']]);
 
         return $found;
+    }
+
+    /**
+     * For a paper that names one tax for all of it, such as a proposal: whether
+     * its tax is {@see self::isOver()}, and the ones to choose from.
+     *
+     * @return array{over: bool, rates: list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, state: string}>}
+     */
+    public function saleChoices(int $tenantId, string $category, string $date): array
+    {
+        return ['over' => self::isOver($this->db, $tenantId, $category, 'output', $date), 'rates' => self::saleCategories($this->db, $tenantId, $date)];
     }
 
     /**
@@ -179,7 +295,7 @@ final class Taxes
             'SELECT ' . self::COLUMNS . " FROM acc_tax_codes
               WHERE tenant_id = :tenant_id AND direction = 'output' AND rate_bp = :rate AND archived_at IS NULL AND treatment <> 'reverse_charge'
                 AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
-              ORDER BY CASE treatment WHEN 'standard' THEN 0 WHEN 'reduced' THEN 1 WHEN 'zero' THEN 2 WHEN 'exempt' THEN 3 ELSE 4 END, valid_from DESC, id LIMIT 1",
+              ORDER BY CASE treatment WHEN 'standard' THEN 0 WHEN 'reduced' THEN 1 WHEN 'zero' THEN 2 WHEN 'exempt' THEN 3 ELSE 4 END, " . self::FIRST . ' LIMIT 1',
             [':tenant_id' => $tenantId, ':rate' => $rateBp, ':date' => $date, ':date2' => $date]
         );
 
@@ -189,9 +305,10 @@ final class Taxes
     /**
      * A usable code by id or by code, in a direction, valid on a date.
      *
+     * @param list<int> $kept codes a draft already has, which it keeps once they are archived; the rest still holds
      * @return array<string, mixed>
      */
-    public function usable(int $tenantId, mixed $ref, string $direction, string $date, string $field): array
+    public function usable(int $tenantId, mixed $ref, string $direction, string $date, string $field, array $kept = []): array
     {
         $this->workspace->ensure($tenantId);
         $row = null;
@@ -200,7 +317,7 @@ final class Taxes
         } elseif (is_string($ref) && $ref !== '') {
             $row = $this->db->one('SELECT ' . self::COLUMNS . ' FROM acc_tax_codes WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $ref]);
         }
-        if ($row === null || $row['archived_at'] !== null) {
+        if ($row === null || ($row['archived_at'] !== null && !in_array((int) $row['id'], $kept, true))) {
             throw AccountingRejectedException::field($field, $field . ' is not a tax code here')->because('tax_code_unusable');
         }
         if ($row['direction'] !== $direction) {
@@ -311,6 +428,8 @@ final class Taxes
         }
         if (array_key_exists('category', $body)) {
             $category = is_string($body['category']) ? strtolower(trim($body['category'])) : null;
+            // Its own category, sent back as it was read, is none.
+            $category = $category === self::ownCategory($current) ? '' : $category;
             if ($category === null || ($category !== '' && preg_match('/^[a-z0-9_]{1,40}$/', $category) !== 1)) {
                 throw AccountingRejectedException::field('category', 'category is a tax category such as standard, reduced_8, zero or exempt');
             }
@@ -435,7 +554,7 @@ final class Taxes
             'direction' => (string) $row['direction'],
             'rate_bp' => (int) $row['rate_bp'],
             'treatment' => (string) $row['treatment'],
-            'category' => (string) $row['category'],
+            'category' => self::categoryOf($row),
             'account_id' => AccountingDb::int($row['account_id']),
             'return_box' => (string) $row['return_box'],
             'einvoice_category' => (string) $row['einvoice_category'],

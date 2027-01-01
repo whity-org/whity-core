@@ -226,7 +226,7 @@ export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillP
             ))}
           </ul>
         )}
-        <ProposalTotalsList totals={proposal.totals} taxBp={proposal.tax_bp} currency={proposal.currency} />
+        <ProposalTotalsList totals={proposal.totals} taxBp={proposal.tax_bp} taxOver={proposal.tax_over} currency={proposal.currency} />
         {proposal.rate_minor !== null && (
           <p className="text-sm text-muted-foreground">
             {t('proposals.builder.rate', 'An hour is')} <Money minor={proposal.rate_minor} currency={proposal.currency} />
@@ -249,7 +249,7 @@ export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillP
 
       {/* Beside the options on a computer; on a phone the total stays in view while picking. */}
       <div data-phone-dock="" className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-4 border-t border-border bg-background px-4 py-3 font-semibold lg:hidden" data-testid="proposal-total-bar">
-        <span>{t('proposals.total.total', 'Total with tax')}</span>
+        <span>{proposal.tax_over ? t('proposals.total.withoutTax', 'Total without tax') : t('proposals.total.total', 'Total with tax')}</span>
         <Money minor={proposal.totals.total_minor} currency={proposal.currency} />
       </div>
 

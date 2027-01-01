@@ -10734,7 +10734,142 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "New lines can no longer use it; invoices that did keep it.",
+                "description": "New lines can no longer use it; invoices that did keep it. Items under it keep it too, and a new line for one must then name its tax, unless `move_items_to` gives them all another one. Moving items also needs `inventory:write`.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AccountingTaxCodeArchive"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The tax code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountingTaxCodeArchived"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Refused: a duplicate code, a closed month, or already done",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/accounting/tax-codes/{id}/items": {
+            "get": {
+                "operationId": "get_api_v1_accounting_tax_codes_id_items",
+                "summary": "Count the items under a tax code",
+                "tags": [
+                    "accounting"
+                ],
+                "description": "How many items are sold under a sales tax code, to decide what becomes of them before archiving it.",
                 "parameters": [
                     {
                         "name": "id",
@@ -10747,14 +10882,14 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The tax code",
+                        "description": "The items",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/AccountingTaxCode"
+                                            "$ref": "#/components/schemas/AccountingTaxCodeItems"
                                         }
                                     },
                                     "required": [
@@ -90746,6 +90881,17 @@
                     "inventory"
                 ],
                 "description": "The workspace's own sales tax rates valid today, one per tax category, the highest first. Send a `category` as an item's `tax_category`. Empty while the workspace has no tax codes; asking never makes any.",
+                "parameters": [
+                    {
+                        "name": "all",
+                        "in": "query",
+                        "required": false,
+                        "description": "`true` to include taxes that new lines can't use, which an item may still have: see `state`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Sales taxes",
@@ -192228,7 +192374,8 @@
                         "type": "string"
                     },
                     "category": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The item tax category it serves. A code added without one has its own: `code:` and its code."
                     },
                     "account_id": {
                         "type": "integer",
@@ -192269,6 +192416,34 @@
                     "category"
                 ]
             },
+            "AccountingTaxCodeArchive": {
+                "type": "object",
+                "properties": {
+                    "move_items_to": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The id of the sales tax code its items get. Left out, they keep this one."
+                    }
+                }
+            },
+            "AccountingTaxCodeArchived": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AccountingTaxCode"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "items_moved": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "items_moved"
+                        ]
+                    }
+                ]
+            },
             "AccountingTaxCodeChanges": {
                 "type": "object",
                 "properties": {
@@ -192306,6 +192481,33 @@
                         "description": "YYYY-MM-DD, the last day it applies; null for no end."
                     }
                 }
+            },
+            "AccountingTaxCodeItems": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "integer",
+                        "description": "Items that are not archived."
+                    },
+                    "next": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AccountingTaxCode"
+                            }
+                        ],
+                        "nullable": true,
+                        "description": "Another code for the same tax category, which they use by themselves once this one is archived."
+                    },
+                    "may_move": {
+                        "type": "boolean",
+                        "description": "Whether you may give them another tax (`inventory:write`)."
+                    }
+                },
+                "required": [
+                    "items",
+                    "next",
+                    "may_move"
+                ]
             },
             "AccountingTaxCodeRequest": {
                 "type": "object",
@@ -192359,7 +192561,7 @@
                     },
                     "category": {
                         "type": "string",
-                        "description": "The item tax category it serves, such as reduced_8."
+                        "description": "The item tax category it serves, such as reduced_8. Left out, it gets one of its own, and a purchase gets the one purchase code at the same rate."
                     },
                     "account_id": {
                         "type": "integer",
@@ -227241,6 +227443,10 @@
                         "nullable": true,
                         "description": "The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it."
                     },
+                    "sale_tax_over": {
+                        "type": "boolean",
+                        "description": "True when its tax was archived, has ended or has not started: a new quote, order or invoice line for it is refused until the line names a tax."
+                    },
                     "owner_plugin": {
                         "type": "string",
                         "nullable": true
@@ -229366,16 +229572,32 @@
                         },
                         "description": "The name in each language, such as `{\"en\": \"Flour\", \"ar\": \"\u0637\u062d\u064a\u0646\"}`."
                     },
+                    "code": {
+                        "type": "string",
+                        "description": "The tax code behind it, which tells apart two taxes with one name."
+                    },
                     "rate_bp": {
                         "type": "integer",
                         "description": "In basis points: 1600 is 16%."
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "current",
+                            "archived",
+                            "ended",
+                            "later"
+                        ],
+                        "description": "`current` can be used today. Under any other, a new line for the item must name its tax."
                     }
                 },
                 "required": [
                     "category",
                     "name",
                     "names",
-                    "rate_bp"
+                    "code",
+                    "rate_bp",
+                    "state"
                 ]
             },
             "InventoryTransferRequest": {
@@ -247506,6 +247728,17 @@
                         "type": "integer",
                         "description": "Sales tax in basis points: 1600 = 16%."
                     },
+                    "tax_over": {
+                        "type": "boolean",
+                        "description": "For a draft: its tax is archived or not valid today, so its total has none and it can't go out before another is chosen."
+                    },
+                    "tax_rates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InventoryTaxRate"
+                        },
+                        "description": "For a draft: the sales taxes to choose from, as `tax_category`."
+                    },
                     "terms": {
                         "type": "object",
                         "properties": {
@@ -247852,6 +248085,8 @@
                     "rate_minor",
                     "tax_category",
                     "tax_bp",
+                    "tax_over",
+                    "tax_rates",
                     "terms",
                     "payment_terms",
                     "notes",

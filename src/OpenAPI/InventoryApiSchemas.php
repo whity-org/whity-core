@@ -55,6 +55,7 @@ final class InventoryApiSchemas
                 'description' => 'The workspace\'s own sales tax rates valid today, one per tax category, the highest first. Send a `category` as an item\'s `tax_category`. '
                     . 'Empty while the workspace has no tax codes; asking never makes any.',
                 'tags' => $tags,
+                'parameters' => [self::param('all', 'string', '`true` to include taxes that new lines can\'t use, which an item may still have: see `state`.')],
                 'responses' => [200 => self::json('Sales taxes', self::list('InventoryTaxRate'))] + self::auth(),
             ]),
             self::route('GET', '/api/inventory/items', 'inventory:read', [
@@ -544,8 +545,10 @@ final class InventoryApiSchemas
                 'category' => self::str() + ['description' => 'What an item\'s `tax_category` holds for this tax.'],
                 'name' => self::str() + ['description' => 'The tax code\'s name as first written; `names` has every language.'],
                 'names' => $names,
+                'code' => self::str() + ['description' => 'The tax code behind it, which tells apart two taxes with one name.'],
                 'rate_bp' => self::int() + ['description' => 'In basis points: 1600 is 16%.'],
-            ], ['category', 'name', 'names', 'rate_bp']),
+                'state' => self::str() + ['enum' => ['current', 'archived', 'ended', 'later'], 'description' => '`current` can be used today. Under any other, a new line for the item must name its tax.'],
+            ], ['category', 'name', 'names', 'code', 'rate_bp', 'state']),
             'InventoryVariant' => self::object([
                 'id' => self::int(),
                 'item_id' => self::int(),
@@ -573,6 +576,7 @@ final class InventoryApiSchemas
                 'currency' => self::str(true),
                 'tax_category' => self::str(),
                 'sale_tax_bp' => self::int(true) + ['description' => 'The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it.'],
+                'sale_tax_over' => self::bool() + ['description' => 'True when its tax was archived, has ended or has not started: a new quote, order or invoice line for it is refused until the line names a tax.'],
                 'owner_plugin' => self::str(true),
                 'variants' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryVariant')],
                 'units' => ['type' => 'array', 'items' => self::object([

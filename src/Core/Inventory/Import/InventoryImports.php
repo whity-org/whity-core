@@ -872,7 +872,7 @@ final class InventoryImports
         return ['fields' => $fields, 'names' => $names];
     }
 
-    /** @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}> */
+    /** @return list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, state: string}> */
     private function saleTaxes(int $tenantId): array
     {
         $now = $this->clock === null ? new \DateTimeImmutable('now', new \DateTimeZone('UTC')) : ($this->clock)($tenantId);

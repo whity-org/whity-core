@@ -317,6 +317,7 @@ final class AuditSentences
      *   audit.sentence.workspace_left = {actor} left the workspace
      *   audit.sentence.workspace_purge_started = Deleting {target} began
      *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
+     *   audit.sentence.accounting_tax_code_archived = {actor} archived a sales tax rate
      *   audit.sentence.accounting_year_reopened = {actor} opened a closed year again
      *   audit.sentence.agent_archived = {actor} archived agent {target}
      *   audit.sentence.agent_paused = {actor} paused agent {target}
@@ -801,6 +802,7 @@ final class AuditSentences
         'workspace.left' => '{actor} left the workspace',
         'workspace.purge_started' => 'Deleting {target} began',
         'workspace.purge_waiting' => 'Deleting {target} is waiting',
+        'accounting.tax_code.archived' => '{actor} archived a sales tax rate',
         'accounting.year.reopened' => '{actor} opened a closed year again',
         'agent.archived' => '{actor} archived agent {target}',
         'agent.paused' => '{actor} paused agent {target}',

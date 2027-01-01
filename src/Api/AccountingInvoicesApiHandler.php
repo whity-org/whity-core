@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\ApiReference;
 use Whity\Core\Accounting\Invoices;
+use Whity\Core\Accounting\TaxArchiving;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Branch\BranchRefusedException;
@@ -50,11 +51,14 @@ final class AccountingInvoicesApiHandler
         'customer_prices' => SettingsRegistry::ACCOUNTING_CUSTOMER_PRICES,
     ];
 
+    /** @param (\Closure(int, string, int): bool)|null $has whether a person has a permission in a workspace */
     public function __construct(
         private readonly Invoices $invoices,
         private readonly Taxes $taxes,
         private readonly SettingsService $settings,
         private readonly BranchAccess $branches,
+        private readonly ?TaxArchiving $archiving = null,
+        private readonly ?\Closure $has = null,
     ) {
     }
 
@@ -81,10 +85,47 @@ final class AccountingInvoicesApiHandler
         return $this->run($request, 'update tax code', fn (int $tenantId): Response => Response::json(['data' => $this->taxes->update($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
     }
 
-    /** @param array<string, string> $params */
+    /**
+     * How many items are sold under a code, for whoever is about to archive it.
+     *
+     * @param array<string, string> $params
+     */
+    public function taxCodeItems(Request $request, array $params): Response
+    {
+        return $this->run($request, 'tax code items', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->archiving()->use($tenantId, (int) $params['id']) + ['may_move' => $this->mayChangeItems($tenantId, $actor)],
+        ]));
+    }
+
+    /**
+     * Archives a code, and moves its items to another rate when told which one.
+     * An item's tax is changed with `inventory:write` everywhere else, so here too.
+     *
+     * @param array<string, string> $params
+     */
     public function archiveTaxCode(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive tax code', fn (int $tenantId): Response => Response::json(['data' => $this->taxes->archive($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'archive tax code', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $to = JsonBody::parsed($request)['move_items_to'] ?? null;
+            if ($to !== null && !is_int($to)) {
+                throw AccountingRejectedException::field('move_items_to', 'move_items_to is the id of a sales tax code');
+            }
+            if ($to !== null && !$this->mayChangeItems($tenantId, $actor)) {
+                return Response::error('Moving items to another tax needs ' . CorePermissions::INVENTORY_WRITE, 403, ['required' => CorePermissions::INVENTORY_WRITE]);
+            }
+
+            return Response::json(['data' => $this->archiving()->archive($tenantId, (int) $params['id'], $actor, $to)]);
+        });
+    }
+
+    private function mayChangeItems(int $tenantId, ?int $actor): bool
+    {
+        return $actor !== null && $this->has !== null && ($this->has)($actor, CorePermissions::INVENTORY_WRITE, $tenantId);
+    }
+
+    private function archiving(): TaxArchiving
+    {
+        return $this->archiving ?? throw new \LogicException('Archiving a tax code needs the items');
     }
 
     /** @param array<string, string> $params */
