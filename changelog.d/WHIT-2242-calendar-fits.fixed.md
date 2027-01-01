@@ -1,0 +1,1 @@
+- **The calendar always fits on the screen when you pick a date.** In a month that spreads over six weeks, such as January 2027, a short screen could cut off its top, so the month buttons couldn't be reached. The weeks now get a little lower, and on very small screens the calendar scrolls.
