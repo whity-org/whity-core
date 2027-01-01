@@ -1638,9 +1638,9 @@ function RowActionButton({
   action,
   row,
   onMutated,
-  variant,
+  variant = 'ghost',
 }: {
-  variant: RowButtonVariant;
+  variant?: RowButtonVariant;
   action: Extract<RowAction, { endpoint: string }>;
   row: Record<string, string>;
   onMutated?: () => void;
@@ -1698,9 +1698,9 @@ function RowActionButton({
 function RowOpenButton({
   action,
   row,
-  variant,
+  variant = 'ghost',
 }: {
-  variant: RowButtonVariant;
+  variant?: RowButtonVariant;
   action: Extract<RowAction, { open: string }>;
   row: Record<string, string>;
 }) {
