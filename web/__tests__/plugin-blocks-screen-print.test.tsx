@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import type { PluginFeature } from '@whity/plugin-sdk';
 
 let features: PluginFeature[] = [];
+jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => false }) }));
 jest.mock('next/navigation', () => ({
   useParams: () => ({ featureId: 'orders-board' }),
   useRouter: () => ({ push: jest.fn() }),

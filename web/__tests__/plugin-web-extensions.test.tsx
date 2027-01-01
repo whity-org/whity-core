@@ -61,7 +61,7 @@ jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ user: { id: 7, email: 'amro@example.com', display_name: 'Amro Saleh', role: 'admin', tenant_id: 3 } }),
 }));
 jest.mock('@/lib/capabilities-context', () => ({
-  useCapabilitiesContext: () => ({ has: (permission: string) => permission === 'demo_catalog:view' }),
+  useCapabilitiesContext: () => ({ has: (permission: string) => permission === 'demo_catalog:view', hasPermission: () => false }),
 }));
 
 import PluginFeaturePage from '@/app/(protected)/admin/x/[featureId]/page';
