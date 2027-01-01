@@ -219,6 +219,8 @@ final class FlowDocumentRenderer
         }
 
         $maxBlocks = $this->ceiling($effective, SettingsRegistry::DOCUMENTS_FLOW_MAX_BLOCKS);
+        // The blocks inside columns count as they do one under the other.
+        $content = RenderContract::forOlder(['content' => $content])['content'];
         if (count($content) > $maxBlocks) {
             throw DocumentRenderRejectedException::because(
                 'Document has too many content blocks (' . count($content) . ", max {$maxBlocks})"

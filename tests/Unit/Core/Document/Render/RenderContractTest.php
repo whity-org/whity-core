@@ -68,11 +68,39 @@ final class RenderContractTest extends TestCase
         self::assertTrue($older->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'), 'a new app, an older renderer');
         self::assertTrue($newer->accepts(RenderContract::ORDINARY, '0.2.0', '0.3.0'), 'an older app, a new renderer');
         self::assertFalse(RenderContract::fromHeader('1-' . (RenderContract::ORDINARY - 1))->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'));
-        self::assertFalse(RenderContract::fromHeader('10-12')->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'), 'a renderer that dropped us');
+        self::assertFalse(RenderContract::fromHeader('11-12')->accepts(RenderContract::CURRENT, '0.3.0', '0.2.0'), 'a renderer that dropped us');
 
         self::assertSame(RenderContract::ORDINARY, RenderContract::neededBy(['content' => []]));
         self::assertSame(RenderContract::ORDINARY, RenderContract::neededBy(['labels' => [], 'layout' => 'plain']));
         self::assertSame(9, RenderContract::neededBy(['labels' => [], 'layout' => 'band']));
+    }
+
+    public function testColumnsAndACodeAreSaidInOlderWordsWithNothingLeftOut(): void
+    {
+        $one = ['type' => 'paragraph', 'text' => 'One'];
+        $two = ['type' => 'paragraph', 'text' => 'Two'];
+        $payload = ['title' => 'Job order', 'content' => [
+            ['type' => 'letterhead', 'start' => ['name' => 'Example Bakery'], 'qr' => ['value' => 'https://example.com/1', 'caption' => 'Scan for status']],
+            ['type' => 'columns', 'columns' => [[$one], [$two]]],
+        ], 'direction' => 'ltr'];
+        self::assertSame(10, RenderContract::neededBy($payload));
+
+        $older = RenderContract::forOlder($payload);
+        self::assertSame([
+            ['type' => 'letterhead', 'start' => ['name' => 'Example Bakery']],
+            ['type' => 'qr', 'value' => 'https://example.com/1', 'reference' => 'Scan for status'],
+            $one,
+            $two,
+        ], $older['content']);
+        self::assertSame(RenderContract::ORDINARY, RenderContract::neededBy($older));
+        self::assertSame($older, RenderContract::forOlder($older));
+    }
+
+    /** The app stacks what the renderer would refuse inside a column, so both lists must agree. */
+    public function testBothSidesAgreeOnWhatAColumnHolds(): void
+    {
+        $words = json_decode((string) file_get_contents(dirname(__DIR__, 5) . '/render-service/test/contract-vocabulary.json'), true);
+        self::assertSame($words['vocabulary']['columnBlockTypes'], \Whity\Core\Document\Print\WhityDocumentPrinter::IN_A_COLUMN);
     }
 
     public function testThisReleaseServesItself(): void

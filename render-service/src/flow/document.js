@@ -55,6 +55,7 @@ const FRONT_MATTER_KINDS = new Set(['contents', 'tables', 'figures']);
 
 const { FORM_BLOCK_TYPES, validateFormPrintBlock, validateLetterheadLayout } = require('./form');
 const { CHART_BLOCK_TYPES, validateChartBlock } = require('./chart');
+const { COLUMN_BLOCK_TYPES, validateColumns, validateLetterheadCode, countBlocks, stackNarrowColumns } = require('./columns');
 const { PAPER_BLOCK_TYPES, BAND_LAYOUT, validatePaperBlock, validateOfficialBand } = require('./paper');
 
 const BLOCK_TYPES = new Set([
@@ -84,6 +85,8 @@ const BLOCK_TYPES = new Set([
   // tenant's logo, name and address at the start side, the title, reference
   // and date at the end side. One unit, so it is never split across pages.
   'letterhead',
+  // Two columns side by side (contract 10, ./columns.js).
+  'columns',
   // The document editor's Barcode and Maths blocks (E.40, E.42). The editor's
   // QR code block (E.41) prints as `qr` with its caption as the reference.
   'barcode',
@@ -684,6 +687,8 @@ function validateFormBlock(block, i) {
     }
     const layoutErr = validateLetterheadLayout(block, at, validateImage);
     if (layoutErr) return layoutErr;
+    const codeErr = validateLetterheadCode(block, at, MAX_QR_VALUE_LENGTH);
+    if (codeErr) return codeErr;
   }
   return validateFormPrintBlock(block, i, validateImage);
 }
@@ -697,6 +702,11 @@ function validateBlocks(content, at) {
     }
     if (!BLOCK_TYPES.has(block.type)) {
       return `"${at}[${i}].type" must be one of: ${[...BLOCK_TYPES].join(', ')}`;
+    }
+    if (block.type === 'columns') {
+      const columnsError = validateColumns(block, `${at}[${i}]`, validateBlocks);
+      if (columnsError !== null) return columnsError;
+      continue;
     }
     const layoutError = validateBlockLayout(block, i);
     if (layoutError !== null) {
@@ -922,7 +932,7 @@ function validateFlowPayload(payload) {
   if (content.length === 0) {
     return '"content" must not be empty';
   }
-  if (content.length > MAX_BLOCKS) {
+  if (countBlocks(content) > MAX_BLOCKS) {
     return `"content" exceeds the render service's hard limit (${MAX_BLOCKS} blocks)`;
   }
 
@@ -1066,9 +1076,8 @@ function normaliseFlowDocument(payload) {
   const headings = [];
   const tables = [];
   const figures = [];
-  const content = [];
 
-  for (const raw of payload.content) {
+  const numbered = (raw) => {
     const block = { ...raw };
 
     if (block.type === 'heading') {
@@ -1132,8 +1141,12 @@ function normaliseFlowDocument(payload) {
       }
     }
 
-    content.push(block);
-  }
+    return block;
+  };
+  const largePrint = isPlainObject(payload.theme) && payload.theme.largePrint === true;
+  const content = stackNarrowColumns(payload.content, page, largePrint).map((block) => (block.type === 'columns'
+    ? { type: 'columns', columns: block.columns.map((column) => column.map(numbered)) }
+    : numbered(block)));
 
   const frontMatter = (Array.isArray(payload.frontMatter) ? payload.frontMatter : []).map((entry) => ({
     kind: entry.kind,
@@ -1293,6 +1306,8 @@ function validateChoiceImage(image, at) {
  */
 const VOCABULARY = {
   blockTypes: [...BLOCK_TYPES],
+  columnBlockTypes: COLUMN_BLOCK_TYPES,
+  letterheadCode: ['value', 'caption'],
   themeKeys: THEME_KEYS,
   faces: FACES,
   answerStyles: ANSWER_STYLES,

@@ -923,6 +923,66 @@ ol.flow-list-items li.flow-item-level-2 {
   font-weight: 600;
 }
 
+/* The code at the end of the letterhead: 20 mm, with the white around it that
+ * a scanner needs (the gap beside it, the page margin and the line below). */
+.flow-letterhead-coded .flow-letterhead-end {
+  flex: 1;
+}
+
+.flow-letterhead-code {
+  flex: none;
+  width: 22mm;
+  text-align: center;
+}
+
+.flow-letterhead-code-box {
+  width: 20mm;
+  height: 20mm;
+  margin: 0 auto;
+}
+
+.flow-letterhead-code-box svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.flow-letterhead-code-caption {
+  margin-top: 2.8mm;
+  font-size: 7.5pt;
+  line-height: 1.25;
+  color: var(--flow-ink);
+}
+
+/* Two columns side by side (columns.js). The gap is COLUMN_GAP_MM there. A
+ * column's first and last blocks give up their outer space, as a page's first
+ * block does, so both columns start and end level. */
+.flow-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 8mm;
+  align-items: start;
+  margin: 3mm 0;
+}
+
+.flow-column {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Stretched lines leave holes in a narrow column. */
+.flow-column > .flow-paragraph:not(.flow-align-center, .flow-align-end) {
+  text-align: start;
+}
+
+.flow-column > :first-child {
+  margin-top: 0;
+}
+
+.flow-column > :last-child {
+  margin-bottom: 0;
+}
+
 .flow-divider {
   display: flex;
   align-items: center;

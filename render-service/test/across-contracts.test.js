@@ -12,6 +12,16 @@ test('an older service prints the ordinary document and refuses only the new one
   expect(judge(older, [certificate, band], expected, same)).toEqual([]);
 });
 
+test('a document sent in older words prints as those words do', () => {
+  const columns = { name: 'columns', needs: 10, simplified: true, layout: 's' };
+  const stacked = { name: 'columns-older', needs: 8, layout: 's' };
+  const both = { columns: 'c', 'columns-older': 's' };
+  expect(judge(older, [columns, stacked], both, same)).toEqual([]);
+  expect(judge(older, [{ ...columns, layout: 'c' }, stacked], both, same).join()).toMatch(/the older way: moved/);
+  expect(judge({ ...older, service: 10 }, [columns, stacked], both, same).join()).toMatch(/though 10 is enough/);
+  expect(judge(older, [columns], { columns: 'c' }, same).join()).toMatch(/no "columns-older"/);
+});
+
 test.each([
   ['an app that refuses the service altogether', { ...older, ready: false, why: 'too old' }, [certificate, band], /EVERY document/],
   ['an ordinary document that moved', older, [{ ...certificate, layout: 'x' }, band], /certificate: moved/],

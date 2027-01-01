@@ -26,6 +26,11 @@ final class WhityDocumentPrinter
         'divider', 'pageBreak', 'table', 'image', 'file', 'record', 'chart', 'signature', 'barcode', 'qr', 'math',
     ];
 
+    /** What Whity Render prints inside a column (render-service/src/flow/columns.js). */
+    public const IN_A_COLUMN = [
+        'heading', 'paragraph', 'table', 'figure', 'qr', 'barcode', 'math', 'list', 'facts', 'fields', 'divider', 'spacer', 'barChart',
+    ];
+
 
     /**
      * @param array<string, string|null> $values Field values by path; null is a missing value.
@@ -41,6 +46,7 @@ final class WhityDocumentPrinter
         private readonly mixed $loadChart,
         private readonly mixed $imageData,
         private readonly PrintLabels $labels,
+        private bool $columnsBeside = true,
     ) {
     }
 
@@ -137,7 +143,11 @@ final class WhityDocumentPrinter
     public function labelContent(array $blocks): array
     {
         $content = [];
+        // A label has no room for two columns.
+        $beside = $this->columnsBeside;
+        $this->columnsBeside = false;
         $this->blocks($blocks, $content);
+        $this->columnsBeside = $beside;
 
         return array_values(array_filter($content, static fn (array $b): bool => !in_array($b['type'] ?? '', ['pageBreak', 'letterhead', 'question'], true)));
     }
@@ -271,9 +281,7 @@ final class WhityDocumentPrinter
                 $this->blocks(is_array($block['children'] ?? null) ? $block['children'] : [], $out);
                 return;
             case 'columns':
-                foreach ((is_array($block['columns'] ?? null) ? $block['columns'] : []) as $column) {
-                    $this->blocks(is_array($column) ? $column : [], $out);
-                }
+                $this->columns(is_array($block['columns'] ?? null) ? array_values($block['columns']) : [], $out);
                 return;
             case 'divider':
                 $out[] = ['type' => 'divider'];
@@ -338,6 +346,35 @@ final class WhityDocumentPrinter
                 // No print view: refused at publish (E.18), so never silently dropped from a published template.
                 return;
         }
+    }
+
+    /**
+     * Two columns side by side, as the editor shows them. One under the other
+     * inside another column, when one holds something that owns the page (a page
+     * break), or for a document that was printed so before (PrintedData).
+     *
+     * @param list<mixed> $columns
+     * @param list<array<string, mixed>> $out
+     */
+    private function columns(array $columns, array &$out): void
+    {
+        $beside = $this->columnsBeside;
+        $this->columnsBeside = false;
+        $printed = [];
+        foreach ($columns as $column) {
+            $content = [];
+            $this->blocks(is_array($column) ? $column : [], $content);
+            $printed[] = $content;
+        }
+        $this->columnsBeside = $beside;
+
+        $all = array_merge(...$printed);
+        if ($beside && count($printed) === 2 && $all !== [] && array_diff(array_column($all, 'type'), self::IN_A_COLUMN) === []) {
+            $out[] = ['type' => 'columns', 'columns' => $printed];
+
+            return;
+        }
+        array_push($out, ...$all);
     }
 
     /**

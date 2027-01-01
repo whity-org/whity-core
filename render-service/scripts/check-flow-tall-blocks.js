@@ -17,6 +17,8 @@
  *   5. A form question that ran onto a new page starts it with its "continued"
  *      line, and a split table repeats its header row.
  *   6. The tall image was scaled into one page.
+ *   7. Two columns stand side by side on every page they share, the first one
+ *      at the reading side.
  *
  * Usage: node scripts/check-flow-tall-blocks.js
  * Exit code 0 only when every assertion holds in both directions.
@@ -70,6 +72,10 @@ function measure() {
         carries,
         images,
         tableTails,
+        columns: Array.prototype.map.call(box.querySelectorAll('.flow-columns'), (pair) => Array.prototype.map.call(pair.children, (c) => {
+          const r = c.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, filled: c.children.length > 0 };
+        })),
       };
     }),
   };
@@ -104,7 +110,7 @@ function assertResult(result, direction, failures) {
     }
   }
   // 4. Items: each exactly once.
-  for (const [prefix, count] of [['r', 60], ['t', 70], ['o', 60], ['f', 24], ['p', 40], ['l', 30], ['k', 24]]) {
+  for (const [prefix, count] of [['r', 60], ['t', 70], ['o', 60], ['f', 24], ['p', 40], ['l', 30], ['k', 24], ['m', 60], ['q', 30]]) {
     const found = tokensIn(all, prefix);
     const unique = new Set(found);
     if (found.length !== count || unique.size !== count) {
@@ -137,6 +143,20 @@ function assertResult(result, direction, failures) {
       failures.push(`${tag} the image on page ${img.page} runs past the page (${img.bottom.toFixed(0)} > ${img.pageHeight.toFixed(0)})`);
     }
   });
+}
+
+/** 7. */
+function assertColumns(result, direction, failures) {
+  const pairs = result.pages.flatMap((p) => p.columns);
+  if (pairs.length < 2 || !pairs.some((pair) => pair.every((c) => c.filled))) {
+    failures.push(`[${direction}] the two columns should run over pages side by side (${pairs.length} pages of them)`);
+  }
+  for (const [first, second] of pairs) {
+    const apart = direction === 'rtl' ? first.left - second.right : second.left - first.right;
+    if (apart < 20 || Math.abs(first.top - second.top) > 1) {
+      failures.push(`[${direction}] the columns are not side by side from the reading side (${apart.toFixed(0)}px apart)`);
+    }
+  }
 }
 
 /**
@@ -209,6 +229,7 @@ async function main() {
       }
       const result = await page.evaluate(measure);
       assertResult(result, direction, failures);
+      assertColumns(result, direction, failures);
       summary[direction] = { pages: result.pageCount, problems: result.problems.length };
       if (process.env.TALL_DEBUG) console.log(JSON.stringify(result.pages.map((p) => p.units), null, 1));
       await page.close();

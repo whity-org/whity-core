@@ -53,6 +53,7 @@ foreach (json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_
             '/render/labels' => $client->renderLabels($payload),
         };
         $line['pdf'] = base64_encode($document->bytes);
+        $line['simplified'] = $document->simplified ?? false;
     } catch (DocumentRenderRejectedException $e) {
         $line['refused'] = $e->clientMessage;
         $line['reason'] = $e->reason ?? null;

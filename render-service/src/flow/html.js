@@ -512,7 +512,13 @@ function renderLetterhead(block, direction) {
     const alt = block.alt ? side({ name: block.alt.name, lines: block.alt.lines }, 'flow-letterhead-alt') : '<div></div>';
     return `${unitOpen(block, 'letterhead', 'flow-letterhead-bilingual')}${latin}${logo}${alt.replace('<div class="flow-letterhead-alt">', '<div class="flow-letterhead-alt" dir="rtl" lang="ar">')}</div>`;
   }
-  return `${unitOpen(block, 'letterhead')}${side(block.start, 'flow-letterhead-start')}${side(block.end, 'flow-letterhead-end')}</div>`;
+  // A code people scan from the top of the sheet (`letterhead.qr`, contract 10).
+  // A value that can't be encoded leaves its caption, as the code at the end does.
+  const code = block.qr
+    ? `<div class="flow-letterhead-code"><div class="flow-letterhead-code-box">${qrSvg(block.qr.value)}</div>`
+      + `${block.qr.caption ? `<div class="flow-letterhead-code-caption">${isolateForeignRuns(block.qr.caption, direction)}</div>` : ''}</div>`
+    : '';
+  return `${unitOpen(block, 'letterhead', code ? 'flow-letterhead-coded' : '')}${side(block.start, 'flow-letterhead-start')}${side(block.end, 'flow-letterhead-end')}${code}</div>`;
 }
 
 /** The SVG of a QR code, or '' when it can't be encoded (see renderQr). */
@@ -577,6 +583,10 @@ function renderBlock(block, direction, hasLook = false) {
       return renderLetterhead(block, direction);
     case 'barcode':
       return renderBarcode(block, direction);
+    case 'columns':
+      return `${unitOpen(block, 'columns')}${block.columns
+        .map((column) => `<div class="flow-column">${column.map((inner) => renderBlock(inner, direction)).join('')}</div>`)
+        .join('')}</div>`;
     case 'math':
       return renderMath(block);
     case 'pageBreak':

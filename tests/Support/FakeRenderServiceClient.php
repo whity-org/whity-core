@@ -64,6 +64,9 @@ final class FakeRenderServiceClient implements RenderServiceClientInterface
      */
     public string $pdfBytes;
 
+    /** The flowing mode answers as an older renderer that printed the older way. */
+    public bool $simplifies = false;
+
     /** What the flowing mode reports as its page count. */
     public int $flowPageCount = 1;
 
@@ -128,7 +131,7 @@ final class FakeRenderServiceClient implements RenderServiceClientInterface
         $this->flowCalls[] = $payload;
         $this->failIfConfigured();
 
-        return new RenderedDocument($this->pdfBytes, $this->flowPageCount, $this->flowFrontMatterPages);
+        return new RenderedDocument($this->pdfBytes, $this->flowPageCount, $this->flowFrontMatterPages, simplified: $this->simplifies);
     }
 
     /** Label sheets: recorded on `calls` too, and on their own list. */

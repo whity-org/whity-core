@@ -32,12 +32,29 @@ final class PageImagesClientTest extends TestCase
         $stop();
     }
 
+    /** Two columns go to an older service one under the other, and the answer says so (WHIT-2331). */
+    public function testAnOlderServiceIsSentColumnsOneUnderTheOther(): void
+    {
+        $one = ['type' => 'paragraph', 'text' => 'One'];
+        $two = ['type' => 'paragraph', 'text' => 'Two'];
+        $payload = ['content' => [['type' => 'columns', 'columns' => [[$one], [$two]]]]];
+        foreach ([9 => [$one, $two], 10 => $payload['content']] as $contract => $sent) {
+            RenderServiceClient::resetReadinessCache();
+            $health = ['status' => 'ok', 'core_version' => self::APP, 'render_contract' => $contract, 'render_contract_oldest' => 1];
+            [$url, $stop] = $this->serve("HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nX-Render-Contract: 1-{$contract}\r\nX-Render-Core-Version: " . self::APP . "\r\n\r\n%PDF-1.4");
+            $client = $this->client($url, $health);
+            self::assertTrue($client->readiness()->isReady());
+            self::assertSame($contract === 9, $client->renderFlow($payload)->simplified);
+            self::assertSame($sent, json_decode(explode("\r\n\r\n", $stop(), 2)[1], true)['content']);
+        }
+    }
+
     /** An older app reads the same health answer, with a field it doesn't know. */
     public function testANewServiceChangesNothingForAnOlderApp(): void
     {
         $health = ['status' => 'ok', 'core_version' => '10.0.0', 'render_contract' => RenderContract::CURRENT, 'render_contract_oldest' => RenderContract::OLDEST_SERVED, 'features' => ['images']];
         self::assertTrue(RenderContract::fromHealth($health)->accepts(RenderContract::CURRENT, self::APP, '10.0.0'));
-        self::assertSame([9, 1], [RenderContract::CURRENT, RenderContract::OLDEST_SERVED], 'pictures are no part of the contract, so they did not move it');
+        self::assertSame([10, 1], [RenderContract::CURRENT, RenderContract::OLDEST_SERVED], 'pictures are no part of the contract, so they did not move it');
     }
 
     public function testItSendsThePdfAndReadsThePictures(): void
