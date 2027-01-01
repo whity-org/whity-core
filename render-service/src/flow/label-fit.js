@@ -45,7 +45,7 @@ ${[
 .flow-fit .flow-qr-code { width: max(var(--qr-min, 15mm), calc(var(--qr) * var(--fit))) !important; height: auto !important; aspect-ratio: 1; }
 .flow-fit .flow-barcode { gap: 0.3mm; align-items: stretch; }
 .flow-fit .flow-barcode-code svg { height: max(7mm, calc(14mm * var(--fit))); max-width: 100%; }
-.flow-label-body [hidden] { display: none; }
+.flow-label-body [hidden] { display: none !important; }
 `;
 
 /** Runs in the printed page once the fonts are in. Returns how many labels lost something. */
@@ -53,9 +53,15 @@ const LABEL_FIT_JS = `
 function fitLabels() {
   var lost = 0;
   function codes(el) { return el.querySelector('.flow-qr-code, .flow-barcode-code') !== null; }
+  /** The label's blocks: its children, or those of its parts when it is arranged (./label-layout.js). */
+  function units(body) {
+    return body.classList.contains('flow-label-banded')
+      ? body.querySelectorAll('.flow-label-foot > *, .flow-label-band > *, .flow-label-facts > *, .flow-label-codes > *')
+      : body.children;
+  }
   function fits(body) {
     if (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1) return false;
-    return Array.prototype.every.call(body.children, function (unit) { return unit.hidden || unit.scrollWidth <= unit.clientWidth + 1; });
+    return Array.prototype.every.call(units(body), function (unit) { return unit.hidden || unit.scrollWidth <= unit.clientWidth + 1; });
   }
   function bars(body) {
     var whole = true;
@@ -70,8 +76,10 @@ function fitLabels() {
   /** What can be left out, in reading order: rows where a block has them, else the block. Never a code. */
   function lines(body) {
     var out = [];
-    Array.prototype.forEach.call(body.children, function (unit) {
-      if (codes(unit)) return;
+    var banded = body.classList.contains('flow-label-banded');
+    Array.prototype.forEach.call(units(body), function (unit) {
+      // The band and the foot say which one it is and when: only the facts are left out.
+      if (codes(unit) || (banded && !unit.closest('.flow-label-facts'))) return;
       var rows = unit.querySelectorAll('tbody tr, [data-flow-item]');
       if (rows.length > 1) Array.prototype.push.apply(out, rows); else out.push(unit);
     });

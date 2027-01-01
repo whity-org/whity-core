@@ -573,6 +573,7 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
         $payload = $this->render->labelCalls[0];
         self::assertSame(['preset' => 'a4'], $payload['sheet']);
         self::assertSame(['columns' => 3, 'rows' => 7, 'widthMm' => 63.5, 'heightMm' => 38.1, 'gapXMm' => 2.5, 'gapYMm' => 0.0], $payload['grid']);
+        self::assertArrayNotHasKey('layout', $payload, 'a plain sheet is sent as it always was');
         self::assertSame('For Example Bakery', $payload['labels'][0][0]['text']);
         self::assertSame('For Example Clinic', $payload['labels'][1][0]['text']);
         self::assertSame([], $this->render->flowCalls, 'a label sheet is not a flowing document');
@@ -717,6 +718,23 @@ final class DocumentPublishingApiHandlerRealEngineTest extends TestCase
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
+
+    public function testALabelSheetPrintsInTheArrangementItChose(): void
+    {
+        $grid = ['columns' => 1, 'rows' => 1, 'size' => ['widthMm' => 80, 'heightMm' => 50], 'gapMm' => 0, 'layout' => 'band'];
+        $id = $this->labelSheet([$this->para('For ', $this->field('document.title'))], $grid);
+        $this->publish(self::OWNER, $id, '"1"');
+        $record = $this->issue(self::OWNER, 'Example Bakery');
+
+        self::assertSame(200, $this->printLabels(self::OWNER, $id, ['records' => ['document:' . $record]])->getStatusCode());
+        self::assertSame('band', $this->render->labelCalls[0]['layout'] ?? null);
+
+        $unknown = $this->sources->create($this->request('POST', '/api/document-sources', self::OWNER, (string) json_encode([
+            'kind' => 'label', 'title' => 'Parcel labels',
+            'page' => ['size' => 'A4', 'marginMm' => 16, 'letterhead' => false, 'labels' => ['layout' => 'fancy'] + $grid], 'blocks' => [],
+        ])));
+        self::assertSame(422, $unknown->getStatusCode());
+    }
 
     /**
      * A label sheet of Avery L7160 labels for issued documents.

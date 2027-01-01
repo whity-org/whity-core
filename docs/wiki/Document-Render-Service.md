@@ -123,14 +123,18 @@ second copy to forget. A renderer reports a range on `GET /health` and in the
 unchanged (`render_contract_oldest`) and its own (`render_contract`).
 
 **An app prints with a renderer when the app's contract is in that range**,
-whatever the two releases are. A renderer that is too old, too new or reports no
+whatever the two releases are. An older renderer is also accepted for everything
+but the newest features, down to `RenderContract::ORDINARY`: an app and its
+renderer are not updated in the same minute, and a shared one may wait weeks.
+What needs more is named in `RenderContract::neededBy()` and refused on its own,
+with a sentence saying why; every other document prints. A renderer that is too old, too new or reports no
 range (any image from before contracts existed) must be the app's exact release.
 
 **When to raise it** (for whoever changes `render-service/`):
 
 | The change | `CURRENT` | `OLDEST_SERVED` |
 |---|---|---|
-| A payload may hold something new: a block type, a theme key, a field | +1 | leave |
+| A payload may hold something new: a block type, a theme key, a field | +1, `ORDINARY` stays, and `neededBy()` names what the new thing needs | leave |
 | A payload that already existed prints differently: a position, a size, a font, a line break, a page count, even as a fix | +1 | set to the new `CURRENT` |
 | Anything else: a release, a refactor, a faster render | leave | leave |
 
@@ -150,6 +154,10 @@ CI holds the number to its word:
   response, a certificate) in the built image and compares page counts and the
   position of every line and shape with `test/layout-expectations.json`. After
   raising the contract, record the new layout with `--record`.
+- `render-service/scripts/check-across-contracts.js` prints the same documents
+  with this app and an older, pinned print service, and with that older app and
+  this print service. Raising `ORDINARY` along with `CURRENT` fails it, because
+  printing would stop wherever only one of the two is updated.
 
 Chromium in the image is not pinned, so a new browser can fail the layout check
 without a change of ours. That is a real layout change: raise the contract.
@@ -508,6 +516,7 @@ The service has two render endpoints:
 |---|---|---|
 | Input | a **content tree**: headings, paragraphs, tables, figures, form blocks, no positions at all | one label (a short list of blocks) per record or CSV row, plus the sheet and grid |
 | Page count | **not knowable** before rendering; the renderer decides (`X-Render-Page-Count`) | one page per full sheet of labels |
+| Arrangement | one flow | `layout`: `plain` (the default, blocks under each other) or `band` (contract 9): the first heading white on a black band, a heading right after it at the band's other end, QR codes beside the other blocks, and what follows the last divider at the foot |
 | Margins | configurable, real, and the running header/footer are drawn in them | the grid is centred on the sheet |
 | Renderer | plain server-generated HTML plus a paginator that runs in the page | the same HTML building blocks, no paginator |
 
