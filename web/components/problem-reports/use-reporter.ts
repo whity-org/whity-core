@@ -5,7 +5,7 @@ import type { components } from '@whity/api-client';
 
 type Reporter = components['schemas']['ProblemReport']['reporter'];
 
-/** Who sent a report, and what they are here: "Ibrahim Mansour", "Member". */
+/** Who sent a report, and what they are here: "Sami Mansour", "Member". */
 export function useReporter(): (reporter: Reporter) => { name: string; kind: string | null } {
   const t = useTranslation('admin');
   return (reporter) => {
