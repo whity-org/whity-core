@@ -161,6 +161,7 @@ final class CoreNavigationRegistrationTest extends TestCase
             'billing',
             'promotions',
             'errors',
+            'passed-on-problem-reports',
             'languages',
             'platform-email',
             'platform-storage',
@@ -180,7 +181,7 @@ final class CoreNavigationRegistrationTest extends TestCase
     {
         $items = $this->registrations();
 
-        foreach (['notifications', 'audit-logs', 'tenant-billing', 'plugins', 'translations', 'approval-gating'] as $id) {
+        foreach (['notifications', 'audit-logs', 'problem-reports', 'tenant-billing', 'plugins', 'translations', 'approval-gating'] as $id) {
             self::assertArrayHasKey($id, $items);
             self::assertFalse($items[$id]['systemTenantOnly'], "{$id} works for a workspace, so it must stay visible");
         }

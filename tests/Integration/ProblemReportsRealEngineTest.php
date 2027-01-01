@@ -279,6 +279,9 @@ final class ProblemReportsRealEngineTest extends TestCase
     {
         $steps = [
             ['at' => '2026-12-30T07:58:00Z', 'kind' => 'opened', 'label' => 'forms:form.send', 'text' => 'SECRET-A'],
+            ['at' => '2026-12-30T07:58:10Z', 'kind' => 'opened', 'label' => '/documents/[id]'],
+            ['at' => '2026-12-30T07:58:20Z', 'kind' => 'opened', 'label' => '/documents/4821'],
+            ['at' => '2026-12-30T07:58:30Z', 'kind' => 'pressed', 'label' => '/documents/[id]'],
             ['at' => '2026-12-30T07:59:00.123Z', 'kind' => 'pressed', 'label' => 'Pay SECRET-B now', 'count' => 3],
             ['at' => '2026-12-30T07:59:30Z', 'kind' => 'failed', 'label' => 'forms:form.sending', 'status' => 500, 'reference' => '7f3a-91c2', 'message' => 'SECRET-C'],
             ['at' => '2026-12-30T07:59:40Z', 'kind' => 'failed', 'status' => 99999, 'reference' => 'SECRET-D at line 3'],
@@ -296,6 +299,9 @@ final class ProblemReportsRealEngineTest extends TestCase
         self::assertSame(['width' => 390, 'height' => 844], $seen['screen']);
         self::assertSame([
             ['at' => '2026-12-30T07:58:00Z', 'kind' => 'opened', 'label' => 'forms:form.send', 'count' => 1, 'status' => null, 'reference' => null],
+            ['at' => '2026-12-30T07:58:10Z', 'kind' => 'opened', 'label' => '/documents/[id]', 'count' => 1, 'status' => null, 'reference' => null],
+            ['at' => '2026-12-30T07:58:20Z', 'kind' => 'opened', 'label' => null, 'count' => 1, 'status' => null, 'reference' => null],
+            ['at' => '2026-12-30T07:58:30Z', 'kind' => 'pressed', 'label' => null, 'count' => 1, 'status' => null, 'reference' => null],
             ['at' => '2026-12-30T07:59:00Z', 'kind' => 'pressed', 'label' => null, 'count' => 3, 'status' => null, 'reference' => null],
             ['at' => '2026-12-30T07:59:30Z', 'kind' => 'failed', 'label' => 'forms:form.sending', 'count' => 1, 'status' => 500, 'reference' => '7f3a-91c2'],
             ['at' => '2026-12-30T07:59:40Z', 'kind' => 'failed', 'label' => null, 'count' => 1, 'status' => null, 'reference' => null],

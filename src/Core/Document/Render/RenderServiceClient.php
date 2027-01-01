@@ -152,7 +152,7 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
             return RenderReadiness::unreachable($app, $base);
         }
 
-        return RenderReadiness::ready($app, $reported);
+        return RenderReadiness::ready($app, $reported, $contract->current);
     }
 
     /**
@@ -215,13 +215,35 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
      */
     public function renderFlow(array $payload): RenderedDocument
     {
-        [$pdf, $lines] = $this->postForPdf('/render/flow', $payload);
+        // Columns and a code in the letterhead print in an older way on an older
+        // renderer, rather than not at all.
+        $older = RenderContract::neededBy($payload) >= 10 ? RenderContract::forOlder($payload) : null;
+        $simplified = $older !== null && $this->servesLessThan(10, false);
+        try {
+            [$pdf, $lines] = $this->postForPdf('/render/flow', $simplified ? $older : $payload);
+        } catch (DocumentRenderRejectedException $e) {
+            // The renderer was swapped for an older one since it was last asked.
+            if ($older === null || $simplified || !$this->servesLessThan(10, true)) {
+                throw $e;
+            }
+            $simplified = true;
+            [$pdf, $lines] = $this->postForPdf('/render/flow', $older);
+        }
 
         return new RenderedDocument(
             $pdf,
             self::headerInt($lines, 'x-render-page-count'),
             self::headerInt($lines, 'x-render-front-matter-pages'),
+            simplified: $simplified,
         );
+    }
+
+    /** Whether a renderer that is ready to print is older than `$contract`. */
+    private function servesLessThan(int $contract, bool $fresh): bool
+    {
+        $readiness = $this->readiness($fresh);
+
+        return $readiness->isReady() && ($readiness->contract ?? 0) < $contract;
     }
 
     /**
@@ -299,6 +321,7 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
      * @param array<string, mixed> $payload
      * @return array{0: string, 1: list<string>}
      * @throws RenderServiceUnavailableException
+     * @throws DocumentRenderRejectedException When the service refuses the document.
      */
     private function postForPdf(string $path, array $payload): array
     {
@@ -404,8 +427,11 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
             ScrubbedErrorLog::write('[RenderServiceClient] this payload needs render contract ' . $needed . '; the render service serves '
                 . $contract->describe() . '; PDF refused');
             throw DocumentRenderRejectedException::because(
-                'The print service here is older than this app and cannot print labels with a dark band yet. Choose the '
-                    . 'plain arrangement, or ask the person who runs this server to update the print service.',
+                $needed === 9
+                    ? 'The print service here is older than this app and cannot print labels with a dark band yet. Choose the '
+                        . 'plain arrangement, or ask the person who runs this server to update the print service.'
+                    : 'The print service here is older than this app and cannot print this layout yet. Ask the person who '
+                        . 'runs this server to update the print service.',
                 'print_layout_unsupported',
             );
         }

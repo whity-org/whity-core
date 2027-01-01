@@ -79,7 +79,7 @@ final class BrandingApiRealEngineTest extends TestCase
         self::assertSame(200, $res->getStatusCode());
         $body = json_decode($res->getBody(), true);
         self::assertSame('Acme', $body['data']['siteName']);
-        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize', 'productName'], array_keys($body['data']));
+        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize', 'productName', 'workspaceSite'], array_keys($body['data']));
         self::assertStringNotContainsString('secret@acme.com', $res->getBody());
     }
 
@@ -88,6 +88,18 @@ final class BrandingApiRealEngineTest extends TestCase
         $res = $this->handler->get($this->req('/api/v1/branding', ['Host' => 'acme.whity.app']));
         self::assertSame(200, $res->getStatusCode());
         self::assertSame('Acme', json_decode($res->getBody(), true)['data']['siteName']);
+    }
+
+    /** WHIT-2180: the browser asks before anybody is signed in, and a session elsewhere changes nothing. */
+    public function testItSaysWhetherTheAddressIsAWorkspacesOwnSite(): void
+    {
+        $asked = fn (string $host): mixed => json_decode($this->handler->get($this->req('/api/v1/branding', ['Host' => $host]))->getBody(), true)['data']['workspaceSite'];
+
+        self::assertTrue($asked('app.acme.com'));
+        self::assertTrue($asked('acme.whity.app:443'));
+        self::assertFalse($asked('whity.app'));
+        TenantContext::setTenantId(1);
+        self::assertFalse($asked('whity.app'));
     }
 
     public function testUnknownHostFallsBackToGlobal(): void

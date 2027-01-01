@@ -18,7 +18,9 @@
  *
  * Only a payload that needs more than the service serves (RenderContract::
  * neededBy) may be refused, and it must be: an older service ignores a word it
- * doesn't know and prints something else.
+ * doesn't know and prints something else. Or the app may send it the same
+ * document in older words (RenderContract::forOlder), which then prints as the
+ * payload `<name>-older` does.
  *
  * WHEN IT FAILS after raising the contract, CURRENT went up and ORDINARY went
  * with it, or neededBy() doesn't name the new thing. If every document really
@@ -38,7 +40,12 @@ function judge(sides, prints, expected, compare) {
     const print = prints.find((p) => p.name === name);
     if (!print) problems.push(`${name}: was never printed`);
     else if (print.failed) problems.push(`${name}: ${print.failed}`);
-    else if (print.needs > sides.service) {
+    else if (print.simplified) {
+      const older = expected[`${name}-older`];
+      if (print.needs <= sides.service) problems.push(`${name}: was printed the older way, though ${sides.service} is enough`);
+      else if (!older) problems.push(`${name}: was printed the older way, and has no "${name}-older" to compare with`);
+      else problems.push(...compare(older, print.layout).slice(0, 5).map((line) => `${name}, the older way: ${line}`));
+    } else if (print.needs > sides.service) {
       if (!print.refused) problems.push(`${name}: needs contract ${print.needs} and was taken from a service on ${sides.service}`);
       else if (!print.reason || print.reason === 'print_rejected') problems.push(`${name}: was refused without a reason a screen can explain`);
     } else if (print.refused) problems.push(`${name}: refused, though ${sides.service} is enough: ${print.refused}`);
@@ -74,7 +81,7 @@ async function main([step, root]) {
     return 1;
   }
   const refused = prints.filter((p) => p.refused).map((p) => p.name);
-  console.log(`${title}: ${prints.length - refused.length} documents print as promised${refused.length ? `; refused with a reason: ${refused.join(', ')}` : ''}`);
+  console.log(`${title}: ${prints.length - refused.length} documents print as promised${prints.some((p) => p.simplified) ? `; the older way: ${prints.filter((p) => p.simplified).map((p) => p.name).join(', ')}` : ''}${refused.length ? `; refused with a reason: ${refused.join(', ')}` : ''}`);
   return 0;
 }
 

@@ -12,6 +12,9 @@ use PDO;
  */
 final class PrintedDataRepository
 {
+    /** Kept beside the blocks; no record or chart has this name ({@see PrintedData}). */
+    private const COLUMNS_BESIDE = 'layout columns';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -26,8 +29,11 @@ final class PrintedDataRepository
             return null;
         }
         $blocks = json_decode((string) $row['blocks'], true);
+        $blocks = is_array($blocks) ? $blocks : [];
+        $beside = isset($blocks[self::COLUMNS_BESIDE]);
+        unset($blocks[self::COLUMNS_BESIDE]);
 
-        return new PrintedData($row['record_label'] !== null ? (string) $row['record_label'] : null, (string) $row['lang'], is_array($blocks) ? $blocks : []);
+        return new PrintedData($row['record_label'] !== null ? (string) $row['record_label'] : null, (string) $row['lang'], $blocks, $beside);
     }
 
     public function save(int $documentId, int $tenantId, PrintedData $printed): void
@@ -43,7 +49,7 @@ final class PrintedDataRepository
             ':tenant_id' => $tenantId,
             ':label' => $printed->recordLabel,
             ':lang' => $printed->lang,
-            ':blocks' => json_encode((object) $printed->blocks(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION),
+            ':blocks' => json_encode((object) ($printed->blocks() + ($printed->columnsBeside ? [self::COLUMNS_BESIDE => ['beside' => true]] : [])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION),
         ]);
     }
 }

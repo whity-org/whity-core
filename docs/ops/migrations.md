@@ -126,6 +126,10 @@ equivalence test) until the baseline is made again.
 Do it when many migrations have piled up after N, not every release. All the
 migrations up to the new N must already be on `develop`.
 
+**Not before the baseline loads in smaller steps (WHIT-2328).** A first install
+loads it in one transaction, and through every migration (511 on 1 January 2027)
+that would hold 9,299 locks, so new installs would fail on small servers.
+
 ```bash
 # A PostgreSQL 15 server you may create databases on, and pg_dump for it.
 export BASELINE_PG_DSN='pgsql:host=127.0.0.1;port=5432;dbname=postgres'

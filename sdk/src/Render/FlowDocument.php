@@ -454,6 +454,101 @@ final class FlowDocument
         return $this;
     }
 
+    /**
+     * The top of the sheet: a name (and lines under it) at the start, a title
+     * at the end, and a QR code after that for somebody to scan (SDK 1.298).
+     *
+     * @param list<string> $lines    Up to six short lines under the name.
+     * @param list<string> $endLines Up to six short lines under the title.
+     * @param string|null  $code     What the code says, usually an address; at most 512 characters.
+     * @param string|null  $codeCaption A few words under the code, such as "Scan for status".
+     * @param string|null  $logo     An embedded picture (`data:`), 8.5 mm tall above the name.
+     *
+     * @throws RenderRejectedException On a logo that is not a `data:` URI.
+     */
+    public function letterhead(
+        string $name,
+        array $lines = [],
+        string $title = '',
+        array $endLines = [],
+        ?string $code = null,
+        ?string $codeCaption = null,
+        ?string $logo = null,
+    ): self {
+        if ($logo !== null && !str_starts_with($logo, 'data:')) {
+            throw RenderRejectedException::because('A logo must be a data: URI — remote images are not fetched by the renderer');
+        }
+        $block = [
+            'type' => 'letterhead',
+            'start' => ['name' => $name, 'lines' => $lines]
+                + ($logo !== null ? ['image' => ['src' => $logo, 'alt' => $name, 'heightMm' => 8.5]] : []),
+            'end' => ['title' => $title, 'lines' => $endLines],
+        ];
+        if ($code !== null && $code !== '') {
+            $block['qr'] = ['value' => $code] + ($codeCaption !== null && $codeCaption !== '' ? ['caption' => $codeCaption] : []);
+        }
+        $this->content[] = $block;
+
+        return $this;
+    }
+
+    /**
+     * One bordered row of key facts (SDK 1.298), one to six.
+     *
+     * @param array<string, string> $facts label => value
+     *
+     * @throws RenderRejectedException When there are none, or more than six.
+     */
+    public function facts(array $facts): self
+    {
+        if ($facts === [] || count($facts) > 6) {
+            throw RenderRejectedException::because('A row of facts holds one to six of them');
+        }
+        $items = [];
+        foreach ($facts as $label => $value) {
+            $items[] = ['label' => (string) $label, 'value' => $value];
+        }
+        $this->content[] = ['type' => 'facts', 'items' => $items];
+
+        return $this;
+    }
+
+    /**
+     * Two columns side by side (SDK 1.298). Each function is handed an empty
+     * document and adds to it with the same methods: text, tables, facts, and
+     * your own picture with {@see figure()}.
+     *
+     * The first column stands at the reading side, so at the right in Arabic.
+     * Where a column would be too narrow to read, they print one under the
+     * other. Long columns go on together on the next page.
+     *
+     * @param callable(self): mixed $first
+     * @param callable(self): mixed $second
+     *
+     * @throws RenderRejectedException When both are empty, or one holds a page
+     *         break, a letterhead or columns of its own.
+     */
+    public function columns(callable $first, callable $second): self
+    {
+        $columns = [];
+        foreach ([$first, $second] as $fill) {
+            $column = new self($this->page, $this->direction);
+            $fill($column);
+            foreach ($column->content as $block) {
+                if (in_array($block['type'], ['columns', 'letterhead', 'pageBreak'], true)) {
+                    throw RenderRejectedException::because('A column cannot hold a page break, a letterhead or more columns');
+                }
+            }
+            $columns[] = $column->content;
+        }
+        if ($columns === [[], []]) {
+            throw RenderRejectedException::because('Two empty columns print nothing: add something to one of them');
+        }
+        $this->content[] = ['type' => 'columns', 'columns' => $columns];
+
+        return $this;
+    }
+
     /** Start the next block on a new page. */
     public function pageBreak(): self
     {

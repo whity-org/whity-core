@@ -47,6 +47,8 @@ final class RenderReadiness
         public readonly string $message,
         public readonly string $fix,
         private readonly bool $setUp = true,
+        /** The newest contract a ready renderer serves; null when it does not say. */
+        public readonly ?int $contract = null,
     ) {
     }
 
@@ -65,7 +67,7 @@ final class RenderReadiness
         return $this->state === self::READY;
     }
 
-    public static function ready(string $appVersion, ?string $renderVersion): self
+    public static function ready(string $appVersion, ?string $renderVersion, ?int $contract = null): self
     {
         return new self(
             self::READY,
@@ -73,6 +75,7 @@ final class RenderReadiness
             $renderVersion,
             'The document renderer is connected',
             '',
+            contract: $contract,
         );
     }
 

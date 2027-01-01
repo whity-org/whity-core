@@ -45,7 +45,7 @@ namespace Whity\Core\Document\Render;
 final class RenderContract
 {
     /** The contract this release's app is written for, and its renderer speaks. */
-    public const CURRENT = 9;
+    public const CURRENT = 10;
 
     /** The oldest contract this release's renderer still prints unchanged. */
     public const OLDEST_SERVED = 1;
@@ -106,7 +106,50 @@ final class RenderContract
     {
         // Contract 9: a label sheet's arrangement (WHIT-2324). An older renderer
         // ignores the word and prints a plain label, so the app has to ask.
-        return ($payload['layout'] ?? 'plain') === 'plain' ? self::ORDINARY : 9;
+        if (($payload['layout'] ?? 'plain') !== 'plain') {
+            return 9;
+        }
+
+        // Contract 10: two columns, and a code in the letterhead.
+        return self::forOlder($payload) === $payload ? self::ORDINARY : 10;
+    }
+
+    /**
+     * The same document in the words every renderer knows: columns one under
+     * the other, and the letterhead's code under the letterhead. Nothing is
+     * left out, so a renderer that is not updated yet still prints it.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public static function forOlder(array $payload): array
+    {
+        if (!is_array($payload['content'] ?? null)) {
+            return $payload;
+        }
+        $content = [];
+        foreach ($payload['content'] as $block) {
+            $type = is_array($block) ? ($block['type'] ?? null) : null;
+            if ($type === 'columns') {
+                foreach (is_array($block['columns'] ?? null) ? $block['columns'] : [] as $column) {
+                    array_push($content, ...array_values(is_array($column) ? $column : []));
+                }
+                continue;
+            }
+            $code = $type === 'letterhead' ? ($block['qr'] ?? null) : null;
+            if ($code !== null) {
+                unset($block['qr']);
+            }
+            $content[] = $block;
+            if (is_array($code)) {
+                $content[] = ['type' => 'qr', 'value' => $code['value'] ?? '']
+                    + (isset($code['caption']) ? ['reference' => $code['caption']] : []);
+            }
+        }
+
+        $payload['content'] = $content;
+
+        return $payload;
     }
 
     /** Whether an app written for `$contract` gets its own layout from this renderer. */

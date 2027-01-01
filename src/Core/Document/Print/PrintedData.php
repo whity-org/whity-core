@@ -17,13 +17,18 @@ final class PrintedData
         public readonly ?string $recordLabel,
         public readonly string $lang,
         private array $blocks = [],
+        /**
+         * Whether its columns print side by side. They printed one under the
+         * other until contract 10, and a document printed then stays that way.
+         */
+        public bool $columnsBeside = true,
     ) {
     }
 
     /** For a correction: the same name and language, with the blocks read again (E.16). */
     public function readAgain(): self
     {
-        return new self($this->recordLabel, $this->lang);
+        return new self($this->recordLabel, $this->lang, [], $this->columnsBeside);
     }
 
     /**

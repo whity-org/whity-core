@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.298
+
+TWO COLUMNS, AND A CODE AT THE TOP OF THE SHEET (WHIT-2331): `FlowDocument::columns($first, $second)` prints two columns side by side, each filled with the same methods as the page, your own picture (`figure()`) included. `FlowDocument::letterhead()` prints a name, a title and, after them, a QR code with a few words under it. `FlowDocument::facts()` prints a row of key facts. A print service from before this prints the columns one under the other and the code under the letterhead.
+
+Additive: three methods. An older host doesn't have them, so require `^1.298`.
+
 ## 1.297
 
 STAGES IN A ROW, LARGE NUMBERS, OPEN GROUPS (WHIT-2330): the `stages` block reads one of the plugin's collections and shows each row as a stage, in order, with an arrow to the next: `labelField`, `valueField`, and optionally `hintField`, `statusField` and `toneField`. It stands in a row where there is room and one under the other where there isn't. A skin's `components.stat` also takes `figure`: a large number in the text's own colour, in its box. In a skin's `shell.menus`, an entry with `open: true` keeps its group open from the start.
