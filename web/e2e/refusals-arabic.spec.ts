@@ -107,8 +107,11 @@ for (const [device, use] of Object.entries(DEVICES)) {
       await page.getByRole('option', { name: 'نسبة الفوز' }).click();
       await page.locator('#reports-period').click();
       await page.getByRole('option', { name: 'اختر التواريخ' }).click();
-      await page.locator('#reports-from').fill('2026-12-31');
-      await page.locator('#reports-to').fill('2026-12-01');
+      // The last day before the first.
+      for (const [field, day] of [['#reports-from', '20'], ['#reports-to', '10']]) {
+        await page.locator(field).click();
+        await page.locator('[data-slot="popover-content"]').last().getByRole('button', { name: day, exact: true }).click();
+      }
       const why = page.getByText('اختر مدة لا تزيد على سنتين، على ألا يأتي اليوم الأول بعد الأخير.');
       await why.scrollIntoViewIfNeeded();
       await expect(why).toBeInViewport();
