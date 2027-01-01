@@ -54,6 +54,9 @@ const LABEL_LAYOUT_CSS = `
 .flow-label-banded .flow-facts { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 2mm; border: 0; border-radius: 0; }
 .flow-label-banded .flow-fact { display: contents; }
 .flow-label-banded .flow-fact-value { overflow-wrap: anywhere; }
+/* Words such as "Scan for status", close under the code: its own empty border is the gap. */
+.flow-label-banded .flow-qr { text-align: center; }
+.flow-label-banded .flow-qr-reference { margin-top: 0; font-family: inherit; letter-spacing: normal; }
 .flow-label-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; border-top: 0.5mm solid #000; padding-top: 1mm; font-weight: 600; }
 .flow-label-foot > * { margin: 0; }
 .flow-label-foot > :not(:first-child) { text-align: end; }
