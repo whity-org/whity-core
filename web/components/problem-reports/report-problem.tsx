@@ -143,8 +143,12 @@ export function ReportInEditor() {
  */
 export function ReportAtFoot({ known, className }: { known: boolean; className?: string }) {
   const { workspaceSite, workspaceSiteName } = useBranding();
-  const page = usePublicReportTo();
-  const where: Where | null = known ? page : workspaceSite === true ? { to: { kind: 'site' }, readers: workspaceSiteName ?? null } : null;
+  if (known) return <AtFoot className={className} />;
+  return workspaceSite === true ? <ReportButton to={{ kind: 'site' }} readers={workspaceSiteName ?? null} place="page" className={className} /> : null;
+}
+
+function AtFoot({ className }: { className?: string }) {
+  const where = usePublicReportTo();
   return where === null ? null : <ReportButton {...where} place="page" className={className} />;
 }
 

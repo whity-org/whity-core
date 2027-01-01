@@ -259,7 +259,7 @@ final class PublicFormsApiHandler
 
             return $name === '' || $this->branding === null ? null : $this->branding->nameForPublicPage($tenantId, $name);
         } catch (\Throwable $e) {
-            error_log('[PublicFormsApiHandler] the workspace name failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[PublicFormsApiHandler] the workspace name failed', $e);
 
             return null;
         }
