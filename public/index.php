@@ -5556,7 +5556,8 @@ $formUploadsHandler = new \Whity\Api\FormUploadsApiHandler(
     $formRepository,
     $formFieldRepository,
     $formUploadStore,
-    new DatabaseSharedStore($db->getPdo())
+    new DatabaseSharedStore($db->getPdo()),
+    $uploadRetries = new \Whity\Core\Form\UploadRetries(new DatabaseSharedStore($db->getPdo()), $formUploadRepository)
 );
 $router->register('POST', '/api/forms/{id:\d+}/uploads', [$formUploadsHandler, 'upload'], null, null, CorePermissions::FORMS_SUBMIT);
 
@@ -6024,6 +6025,7 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     $guidedRuns,
     // WHIT-2180: who reads a problem reported on the form's page.
     new \Whity\Core\Branding\TenantHostRepository($db->getPdo()),
+    $uploadRetries,
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,

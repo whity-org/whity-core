@@ -208,14 +208,15 @@ final class RateLimitRule
     }
 
     /**
-     * Refuse when the key is already at the limit; count nothing. For the
-     * places that count only some outcomes (a failure, a send) afterwards.
+     * Refuse when the key is already at the limit, or has no room for `$amount`;
+     * count nothing. For the places that count only some outcomes (a failure, a
+     * send) afterwards.
      *
      * @phpstan-impure
      */
-    public function blocked(\Whity\Core\Store\SharedStoreInterface $store, string $key): ?\Whity\Core\Response
+    public function blocked(\Whity\Core\Store\SharedStoreInterface $store, string $key, int $amount = 1): ?\Whity\Core\Response
     {
-        if ($store->count($key) >= $this->limit) {
+        if ($store->count($key) + $amount > $this->limit) {
             return RateLimited::response($store->ttl($key));
         }
 
@@ -247,17 +248,17 @@ final class RateLimitRule
     }
 
     /**
-     * Refuse at the limit, otherwise count one. The count itself decides, so
+     * Refuse at the limit, otherwise count one (or `$amount`). The count itself decides, so
      * requests at the same moment cannot share the last place; a refused one
      * gives its count back.
      *
      * @phpstan-impure
      */
-    public function take(\Whity\Core\Store\SharedStoreInterface $store, string $key): ?\Whity\Core\Response
+    public function take(\Whity\Core\Store\SharedStoreInterface $store, string $key, int $amount = 1): ?\Whity\Core\Response
     {
-        $refused = $this->blocked($store, $key);
-        if ($refused === null && $this->record($store, $key) > $this->limit) {
-            $store->decrement($key);
+        $refused = $this->blocked($store, $key, $amount);
+        if ($refused === null && $store->increment($key, $this->window, $amount) > $this->limit) {
+            $store->decrement($key, $amount);
             $refused = RateLimited::response($store->ttl($key));
         }
 

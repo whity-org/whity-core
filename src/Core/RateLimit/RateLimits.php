@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\RateLimit;
 
+use Whity\Core\Form\FormUploadPolicy;
+
 /**
  * Every limit a handler counts against a key, in one list (merge map
  * plumbing, WHIT-1158). Each is a keyed {@see RateLimitRule}: its name, how
@@ -204,10 +206,13 @@ final class RateLimits
         return RateLimitRule::keyed('platform.apply', 20, self::HOUR);
     }
 
-    /** Files sent with an application to a platform, per person (WHIT-1519). */
-    public static function platformUploadPerPerson(): RateLimitRule
+    /**
+     * Files sent with an application to a platform, per person (WHIT-1519): room
+     * for what its form asks, as for a public form.
+     */
+    public static function platformUploadPerPerson(int $filesAsked = 1): RateLimitRule
     {
-        return RateLimitRule::keyed('platform.upload', 20, self::HOUR);
+        return RateLimitRule::keyed('platform.upload', FormUploadPolicy::roomFor($filesAsked, 20, 200), self::HOUR);
     }
 
     /** Paying for a plan on a platform and asking the provider about it, per person (WHIT-1519). */
@@ -223,13 +228,22 @@ final class RateLimits
     }
 
     /**
-     * Signed-in form uploads, per person. Sized so a long checklist (20 questions,
-     * several files each) fits in one sitting; {@see formUploadsPerPersonDaily()}
-     * bounds the storage one person can fill in a day.
+     * Signed-in uploads to one form, per person: room for what that form asks
+     * (WHIT-2078). {@see formUploadsPerPerson()} bounds all forms together.
+     */
+    public static function formUploadsPerPersonAndForm(int $filesAsked = 1): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_uploads.person_form', FormUploadPolicy::roomFor($filesAsked, 120, 300), self::HOUR);
+    }
+
+    /**
+     * Signed-in form uploads, per person, over every form;
+     * {@see formUploadsPerPersonDaily()} bounds the storage one person can fill in
+     * a day.
      */
     public static function formUploadsPerPerson(): RateLimitRule
     {
-        return RateLimitRule::keyed('form_uploads.person', 120, self::HOUR);
+        return RateLimitRule::keyed('form_uploads.person', 300, self::HOUR);
     }
 
     /** Signed-in form uploads, per person, over a day. */
@@ -445,10 +459,42 @@ final class RateLimits
         return RateLimitRule::keyed('public_forms.submit', 20, self::HOUR);
     }
 
-    /** Uploading a file to a public form, per address. */
+    /*
+     * Uploading to a public form (WHIT-2078). Counting files alone stopped an honest
+     * applicant at the tenth, while one question can ask for twenty. So the number of
+     * files follows what the form asks for, and what one address can store is bounded
+     * in bytes: 300 MiB an hour, and 1,200 MiB a day, which is what ten files of
+     * 5 MiB an hour came to. {@see \Whity\Core\Form\PublicUploadAllowance} counts them.
+     */
+
+    /** Tries to upload to any public form, real or not, per address: counted before the link is looked at. */
     public static function publicFormUploadPerAddress(): RateLimitRule
     {
-        return RateLimitRule::keyed('public_forms.upload', 10, self::HOUR);
+        return RateLimitRule::keyed('public_forms.upload', 300, self::HOUR);
+    }
+
+    /** Uploads to one public form, per address: room for what that form asks. */
+    public static function publicFormUploadPerAddressAndForm(int $filesAsked = 1): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.upload_address_form', FormUploadPolicy::roomFor($filesAsked, 20, 200), self::HOUR);
+    }
+
+    /** KiB one address may store through every public form, an hour. */
+    public static function publicFormUploadSizePerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.upload_size', 300 * 1024, self::HOUR);
+    }
+
+    /** KiB one address may store through every public form, a day. */
+    public static function publicFormUploadSizePerAddressDaily(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.upload_size_daily', 1200 * 1024, self::DAY);
+    }
+
+    /** Files from one address that no sent form has used yet; sending a form frees its own. */
+    public static function publicFormFilesWaitingPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.files_waiting', 240, self::DAY);
     }
 
     /**
@@ -472,10 +518,16 @@ final class RateLimits
         return RateLimitRule::keyed('public_forms.submit_form', 300, self::HOUR);
     }
 
-    /** Uploads to one public form from every address. */
-    public static function publicFormUploadPerForm(): RateLimitRule
+    /** Uploads to one public form from every address: ten addresses' worth, and never under 400. */
+    public static function publicFormUploadPerForm(int $filesAsked = 1): RateLimitRule
     {
-        return RateLimitRule::keyed('public_forms.upload_form', 400, self::HOUR);
+        return RateLimitRule::keyed('public_forms.upload_form', max(400, 10 * FormUploadPolicy::roomFor($filesAsked, 20, 200)), self::HOUR);
+    }
+
+    /** KiB one public form takes from every address, an hour. */
+    public static function publicFormUploadSizePerForm(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.upload_form_size', 4000 * 1024, self::HOUR);
     }
 
     /** Self-registration (`POST /register`), per address (READINESS CE-8). */

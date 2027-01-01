@@ -17,24 +17,24 @@ final class ArraySharedStore implements SharedStoreInterface
     /** @var array<string, array{counter: int, expires_at: float|null}> */
     private array $entries = [];
 
-    public function increment(string $key, int $ttlSeconds): int
+    public function increment(string $key, int $ttlSeconds, int $by = 1): int
     {
         $now = microtime(true);
         $entry = $this->entries[$key] ?? null;
 
         if ($entry === null || ($entry['expires_at'] !== null && $entry['expires_at'] <= $now)) {
             $this->entries[$key] = [
-                'counter'    => 1,
+                'counter'    => $by,
                 'expires_at' => $now + $ttlSeconds,
             ];
-            return 1;
+            return $by;
         }
 
-        $this->entries[$key]['counter']++;
+        $this->entries[$key]['counter'] += $by;
         return $this->entries[$key]['counter'];
     }
 
-    public function decrement(string $key): int
+    public function decrement(string $key, int $by = 1): int
     {
         $now   = microtime(true);
         $entry = $this->entries[$key] ?? null;
@@ -45,7 +45,7 @@ final class ArraySharedStore implements SharedStoreInterface
 
         // max(0, …) rather than a plain subtraction: a negative budget would be
         // silently spent by the next increments instead of refusing them.
-        $this->entries[$key]['counter'] = max(0, $entry['counter'] - 1);
+        $this->entries[$key]['counter'] = max(0, $entry['counter'] - $by);
 
         return $this->entries[$key]['counter'];
     }

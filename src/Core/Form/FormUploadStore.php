@@ -76,7 +76,7 @@ final class FormUploadStore
      * @param string $contentType The SNIFFED type from
      *        {@see FormUploadPolicy::assertAcceptable()}, never the client's.
      *
-     * @return array{storage_key: string, content_type: string, byte_size: int,
+     * @return array{id: int, storage_key: string, content_type: string, byte_size: int,
      *               checksum_sha256: string, filename: ?string}
      *
      * @throws StorageException When the address is taken (which must not happen)
@@ -97,7 +97,7 @@ final class FormUploadStore
 
         $filename = StoredFiles::safeFilename($clientFilename);
 
-        $this->uploads->record($tenantId, [
+        $id = $this->uploads->record($tenantId, [
             'form_id'                => $formId,
             'storage_key'            => $key,
             'content_type'           => $contentType,
@@ -112,6 +112,7 @@ final class FormUploadStore
         ]);
 
         return [
+            'id'              => $id,
             'storage_key'     => $key,
             'content_type'    => $contentType,
             'byte_size'       => strlen($bytes),

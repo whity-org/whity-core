@@ -64,6 +64,18 @@ final class RateLimitedTest extends TestCase
         self::assertSame(3, $store->count('k'), 'a refused take counts nothing');
     }
 
+    public function testAnAmountIsTakenWholeOrNotAtAll(): void
+    {
+        $store = new ArraySharedStore();
+        $rule = RateLimitRule::keyed('test.size', 100, 3600);
+
+        self::assertNull($rule->take($store, 'k', 60));
+        self::assertSame(429, $rule->take($store, 'k', 41)?->getStatusCode());
+        self::assertSame(60, $store->count('k'), 'a refused amount counts nothing');
+        self::assertNull($rule->take($store, 'k', 40));
+        self::assertNotNull($rule->blocked($store, 'k'));
+    }
+
     public function testRequestsAtTheSameMomentDoNotShareTheLastPlace(): void
     {
         $rule = RateLimitRule::keyed('test.take', 1, 3600);
@@ -72,13 +84,13 @@ final class RateLimitedTest extends TestCase
             public function __construct(public readonly ArraySharedStore $real)
             {
             }
-            public function increment(string $key, int $ttlSeconds): int
+            public function increment(string $key, int $ttlSeconds, int $by = 1): int
             {
-                return $this->real->increment($key, $ttlSeconds);
+                return $this->real->increment($key, $ttlSeconds, $by);
             }
-            public function decrement(string $key): int
+            public function decrement(string $key, int $by = 1): int
             {
-                return $this->real->decrement($key);
+                return $this->real->decrement($key, $by);
             }
             public function count(string $key): int
             {

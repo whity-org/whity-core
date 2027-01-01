@@ -16,6 +16,7 @@ use Whity\Core\Form\GuidedMode;
 use Whity\Core\Form\GuidedRunReport;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
+use Whity\Core\Form\PublicUploadAllowance;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Plugin\PublicForm\BotCheck;
@@ -164,14 +165,14 @@ use Whity\Storage\StorageException;
  * WHAT THE TENANT IS ACTUALLY EXPOSED TO IS BYTES, and bytes are bounded rather
  * than argued away — the same posture point 6 takes about volume:
  *
- *   - a per-IP hourly ceiling on uploads, TIGHTER than the submit ceiling
- *     (`RateLimits::publicFormUploadPerAddress()`), because an upload costs storage where a submission
- *     costs rows;
- *   - a per-FORM hourly ceiling that holds across many addresses, so a
+ *   - ceilings on the BYTES one address may store an hour and a day, and on its
+ *     files that no sent form has used yet ({@see PublicUploadAllowance});
+ *   - a per-address number of files that follows what the form asks for, so an
+ *     honest applicant isn't stopped halfway through a question;
+ *   - per-FORM hourly ceilings that hold across many addresses, so a
  *     distributed flood is bounded too;
  *   - a size ceiling of {@see FormUploadPolicy::PUBLIC_MAX_BYTES} — HALF the
- *     authenticated one — so the product of the two limits (bytes per address
- *     per hour) is what is capped, not just the count;
+ *     authenticated one;
  *   - a three-entry content-type allow-list checked against the LEADING BYTES,
  *     never the client's label;
  *   - the 256-bit slug, the opt-in that minted it, and the submission window,
@@ -198,6 +199,9 @@ final class PublicFormsApiHandler
     /** WHIT-1707: set only while a form tests the guided way, so a visitor keeps their version. */
     private const VISITOR_COOKIE = 'whity_form_visitor';
 
+    /** WHIT-2078: an answer's header after the bot check passed, sent with the next uploads. */
+    private const UPLOAD_PASS_HEADER = 'X-Upload-Pass';
+
     /** Ninety days. */
     private const VISITOR_COOKIE_SECONDS = 7_776_000;
 
@@ -207,14 +211,12 @@ final class PublicFormsApiHandler
      * Per address, they are defence in depth behind the slug's 256-bit entropy,
      * so they are not sized against guessing: they bound the work one address
      * can commission. Render is loose (a person reloads, leaves, comes back on a
-     * phone); submit is tight because the honest use is once. Uploads are
-     * tighter still because they cost metered storage (ten an hour at 5 MiB is
-     * 50 MiB), but more than one so a person can retry a wrong file.
+     * phone); submit is tight because the honest use is once. Uploads cost metered
+     * storage, so they are bounded in bytes as well as in number (WHIT-2078).
      *
      * Per form, across every address, they bound what a distributed flood can
      * do to the organisation that opened the form: each submission costs a
-     * `documents` row, a route and an inbox entry. Uploads per form are sized
-     * against submissions per form plus room for retries. Keyed on the tenant
+     * `documents` row, a route and an inbox entry. Keyed on the tenant
      * and form id, never the slug, so the credential that is the link is never
      * copied into the shared store.
      */
@@ -243,6 +245,8 @@ final class PublicFormsApiHandler
         private readonly ?\Whity\Core\Form\GuidedRuns $guidedRuns = null,
         // WHIT-2180: whose form it is, by name. Null: the page names nobody.
         private readonly ?\Whity\Core\Branding\TenantHostRepository $workspaces = null,
+        // WHIT-2078: an upload whose answer was lost, sent again. Null: every one is new.
+        private readonly ?\Whity\Core\Form\UploadRetries $retries = null,
     ) {
     }
 
@@ -407,9 +411,10 @@ final class PublicFormsApiHandler
      * The ORDER of the gates is deliberate and mirrors {@see self::submit()}:
      * the per-IP throttle is counted BEFORE the slug is examined, so the
      * boundary carries no information about whether a slug was real; then the
-     * 404-collapse; then the form's own state; then the per-form ceiling, which
-     * can only be counted once the form is known and costs nothing because
-     * reaching it required a live slug; and only then are any bytes read.
+     * 404-collapse; then the form's own state; then the trap and the bot check;
+     * then the ceilings that depend on the form, which can only be counted once it
+     * is known and cost nothing because reaching them required a live slug; and
+     * only then are any bytes read.
      *
      * WHY THE FORM MUST ASK FOR A FILE. Without that check this is a write into
      * a tenant's storage that anybody holding ANY of that tenant's public slugs
@@ -419,6 +424,19 @@ final class PublicFormsApiHandler
      * @param array<string, string> $params
      */
     public function upload(Request $request, array $params): Response
+    {
+        $pass = null;
+        $answer = $this->takeUpload($request, $params, $pass);
+
+        return $pass === null ? $answer : $answer->withHeaders([self::UPLOAD_PASS_HEADER => $pass]);
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @param string|null $newPass Set once this request's own bot-check token has passed,
+     *        also when the file is then refused: the token is spent either way.
+     */
+    private function takeUpload(Request $request, array $params, ?string &$newPass): Response
     {
         $throttled = $this->throttle($request, 'upload', RateLimits::publicFormUploadPerAddress());
         if ($throttled instanceof Response) {
@@ -447,7 +465,8 @@ final class PublicFormsApiHandler
                 return Response::error('This form is not accepting submissions right now', 422);
             }
 
-            if (!self::asksForAFile($fields)) {
+            $filesAsked = FormFieldRepository::filesAsked($fields);
+            if ($filesAsked === 0) {
                 return Response::error('This form does not ask for a file', 422);
             }
 
@@ -457,12 +476,20 @@ final class PublicFormsApiHandler
                 'bot_token' => $request->getHeader('X-Bot-Token')
                     ?? (is_string($_POST['bot_token'] ?? null) ? $_POST['bot_token'] : ''),
             ];
-            $notAPerson = $this->botRefusal($request, $botPayload);
+            // WHIT-2078: a bot-check token works once, and one question can ask for
+            // twenty files. The first upload that passes gets a pass for the rest.
+            $passes = RateLimits::publicFormUploadPerAddressAndForm($filesAsked);
+            $hasPass = $this->uploadPass($request, $passes, $tenantId, $formId);
+            $notAPerson = $this->botRefusal($request, $botPayload, $hasPass);
             if ($notAPerson instanceof Response) {
                 return $notAPerson;
             }
+            if (!$hasPass && $this->bot !== null && $this->bot->isRequired()) {
+                $newPass = $this->newUploadPass($passes, $tenantId, $formId);
+            }
 
-            $ceiling = RateLimits::publicFormUploadPerForm()->take($this->store, 'pubform:upload:form:' . $tenantId . ':' . $formId);
+            $allowance = $this->allowance($request, $tenantId, $formId, $filesAsked);
+            $ceiling = $allowance->tryOne();
             if ($ceiling instanceof Response) {
                 return $ceiling;
             }
@@ -477,19 +504,33 @@ final class PublicFormsApiHandler
                 FormUploadPolicy::PUBLIC_MAX_BYTES,
             );
 
-            $stored = $this->uploads->put(
-                $tenantId,
-                $formId,
-                $part['bytes'],
-                $contentType,
-                $part['filename'],
-                // NO UPLOADER, for the reason point 5 gives about the submitter:
-                // null rather than a sentinel profile. The claim at submit time
-                // compares null to null, so an anonymous upload can only be
-                // spent by an anonymous submission — a signed-in member cannot
-                // adopt one, and vice versa.
-                null,
-            );
+            $stored = $this->retries?->earlier($request, $tenantId, $formId, null, $part['bytes']);
+            if ($stored === null) {
+                $size = strlen($part['bytes']);
+                $full = $allowance->keep($size);
+                if ($full instanceof Response) {
+                    return $full;
+                }
+                try {
+                    $stored = $this->uploads->put(
+                        $tenantId,
+                        $formId,
+                        $part['bytes'],
+                        $contentType,
+                        $part['filename'],
+                        // NO UPLOADER, for the reason point 5 gives about the submitter:
+                        // null rather than a sentinel profile. The claim at submit time
+                        // compares null to null, so an anonymous upload can only be
+                        // spent by an anonymous submission — a signed-in member cannot
+                        // adopt one, and vice versa.
+                        null,
+                    );
+                } catch (\Throwable $e) {
+                    $allowance->giveBack($size);
+                    throw $e;
+                }
+                $this->retries?->remember($request, $tenantId, $formId, null, $stored['id']);
+            }
 
             return Response::json([
                 'data' => [
@@ -625,6 +666,7 @@ final class PublicFormsApiHandler
             }
 
             $this->guidedSubmitted($request, $form);
+            $this->filesSent($request, $tenantId, $formId, $fields, $submission);
 
             return Response::json([
                 // NOT the submission row. It carries `id`, `tenant_id`,
@@ -769,26 +811,70 @@ final class PublicFormsApiHandler
         return hash('sha256', $formId . ':' . $token);
     }
 
+    /** What this address may still upload to this form (WHIT-2078). */
+    private function allowance(Request $request, int $tenantId, int $formId, int $filesAsked): PublicUploadAllowance
+    {
+        $ip = ClientIp::fromRequest($request);
+
+        return new PublicUploadAllowance($this->store, $ip === null ? null : ClientIp::countingKey($ip), $tenantId, $formId, $filesAsked);
+    }
+
     /**
-     * Whether any of the form's PUBLICLY-SERVED fields is a `file` field.
-     *
-     * Asked of the already-filtered list rather than of every field on the form,
-     * so a `file` field that some future rule stripped from the public surface
-     * cannot be the thing that authorises an anonymous upload. Same discipline
-     * the submit applies: what a stranger may be asked and what a stranger may
-     * send are computed from ONE list.
+     * The files a sent form took with it wait no longer: each once, however many
+     * questions name it. Read from the stored answers, where every file was claimed.
+     * It can only fail quietly: the form has been sent.
      *
      * @param list<array<string, mixed>> $fields
+     * @param array<string, mixed> $submission
      */
-    private static function asksForAFile(array $fields): bool
+    private function filesSent(Request $request, int $tenantId, int $formId, array $fields, array $submission): void
     {
+        $answers = is_array($submission['data'] ?? null) ? $submission['data'] : [];
+        $files = [];
         foreach ($fields as $field) {
-            if ((string) ($field['field_type'] ?? '') === FieldType::FILE) {
-                return true;
+            if ((string) ($field['field_type'] ?? '') !== FieldType::FILE) {
+                continue;
+            }
+            foreach ((array) ($answers[(string) $field['field_key']] ?? []) as $reference) {
+                if (is_string($reference) && $reference !== '') {
+                    $files[$reference] = true;
+                }
             }
         }
+        try {
+            $this->allowance($request, $tenantId, $formId, 0)->sent(count($files));
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[PublicFormsApiHandler] counting sent files failed', $e);
+        }
+    }
 
-        return false;
+    /**
+     * Whether this upload carries a pass of ours for this form with uses
+     * left: as many as one address may upload there. Counted here, so it can't be
+     * used without end.
+     */
+    private function uploadPass(Request $request, RateLimitRule $uses, int $tenantId, int $formId): bool
+    {
+        $pass = (string) ($request->getHeader(self::UPLOAD_PASS_HEADER) ?? '');
+        if (preg_match('/^[a-f0-9]{64}$/D', $pass) !== 1) {
+            return false;
+        }
+        $key = self::uploadPassKey($pass, $tenantId, $formId);
+
+        return $this->store->count($key) > 0 && $uses->take($this->store, $key) === null;
+    }
+
+    private function newUploadPass(RateLimitRule $uses, int $tenantId, int $formId): string
+    {
+        $pass = bin2hex(random_bytes(32));
+        $uses->record($this->store, self::uploadPassKey($pass, $tenantId, $formId));
+
+        return $pass;
+    }
+
+    private static function uploadPassKey(string $pass, int $tenantId, int $formId): string
+    {
+        return 'pubform:upload:pass:' . hash('sha256', $tenantId . ':' . $formId . ':' . $pass);
     }
 
     /**
@@ -852,13 +938,13 @@ final class PublicFormsApiHandler
      *
      * @param array<string, mixed> $body
      */
-    private function botRefusal(Request $request, array $body): ?Response
+    private function botRefusal(Request $request, array $body, bool $alreadyPassed = false): ?Response
     {
         $trap = $body['website'] ?? '';
         if (!is_string($trap) || $trap !== '') {
             return Response::error('We could not take this form. Please try again.', 422);
         }
-        if ($this->bot === null || !$this->bot->isRequired()) {
+        if ($alreadyPassed || $this->bot === null || !$this->bot->isRequired()) {
             return null;
         }
         if (!$this->bot->isReady()) {

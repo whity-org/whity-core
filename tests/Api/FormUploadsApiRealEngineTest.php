@@ -40,10 +40,14 @@ use Whity\Commands\FormUploadsSweepCommand;
 use Whity\Core\Form\PrefillResolver;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\SubmissionIssuer;
+use Whity\Core\Form\UploadRetries;
 use Whity\Core\Group\GroupResolver;
 use Whity\Core\Group\GroupRuleResolver;
 use Whity\Core\Group\UserGroupRepository;
+use Whity\Core\Http\HttpClient;
+use Whity\Core\Plugin\PublicForm\BotCheck;
 use Whity\Core\Request;
+use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -101,6 +105,9 @@ final class FormUploadsApiRealEngineTest extends TestCase
     private FormsApiHandler $manage;
     private FormUploadRepository $uploadRows;
     private LocalStorageDriver $storage;
+    private GlobalSettingsRepository $globals;
+    /** Every question asked of the bot check's provider. */
+    private \ArrayObject $botChecks;
     private string $storageRoot;
 
     protected function setUp(): void
@@ -164,6 +171,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             $this->fields,
             $uploadStore,
             new DatabaseSharedStore($this->pdo),
+            new UploadRetries(new DatabaseSharedStore($this->pdo), $this->uploadRows),
         );
         $this->submissions = new FormSubmissionsApiHandler(
             $this->forms,
@@ -179,6 +187,12 @@ final class FormUploadsApiRealEngineTest extends TestCase
             $issuer,
             new DatabaseSharedStore($this->pdo),
             $uploadStore,
+            bot: new BotCheck(
+                $this->globals = new GlobalSettingsRepository($this->pdo),
+                new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'),
+                $this->personProvider(),
+            ),
+            retries: new UploadRetries(new DatabaseSharedStore($this->pdo), $this->uploadRows),
         );
         $this->manage = new FormsApiHandler(
             $this->forms,
@@ -1229,6 +1243,287 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(25, $this->countRows('form_uploads', self::TENANT));
     }
 
+    // ── as many files as the form asks for (WHIT-2078) ───────────────────────
+
+    public function testOneQuestionTakesTwentyFilesFromOneAddressAndTheFormIsSent(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+
+        $references = [];
+        for ($i = 0; $i < 20; $i++) {
+            $references[] = self::reference($this->publicUpload($slug, self::PAPER . $i));
+        }
+        $sent = $this->publicSubmit($slug, ['papers' => $references]);
+
+        self::assertSame(201, $sent->getStatusCode(), $sent->getBody());
+        self::assertSame(0, $this->counted('pubform:upload:waiting:ip:' . self::ADDRESS), 'a sent form frees its files');
+    }
+
+    public function testAnAddressIsStillStoppedOnOneForm(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+
+        for ($i = 0; $i < 50; $i++) {
+            self::assertSame(201, $this->publicUpload($slug, self::PAPER . $i)->getStatusCode());
+        }
+
+        $this->assertTooMany($this->publicUpload($slug, self::PAPER));
+        self::assertSame(201, $this->publicUpload($slug, self::PAPER, '203.0.113.8')->getStatusCode(), 'somebody else goes on');
+    }
+
+    public function testAnInventedLinkSpendsTheSameRoomAsARealOne(): void
+    {
+        $slug = $this->publicFormWithPapers(1);
+
+        $this->spend('pubform:upload:ip:' . self::ADDRESS, 299);
+        self::assertSame(404, $this->publicUpload('a-form-that-is-not-here', self::PAPER)->getStatusCode());
+
+        $invented = $this->publicUpload('a-form-that-is-not-here', self::PAPER);
+        $real = $this->publicUpload($slug, self::PAPER);
+        $this->assertTooMany($invented);
+        $this->assertTooMany($real);
+    }
+
+    public function testWhatOneAddressCanStoreIsBoundedInBytesOverEveryForm(): void
+    {
+        $first = $this->publicFormWithPapers(20);
+        $second = $this->publicFormWithPapers(20);
+        $this->spend('pubform:upload:size:ip:' . self::ADDRESS, 300 * 1024 - 1);
+
+        self::assertSame(201, $this->publicUpload($first, self::PAPER)->getStatusCode(), 'the last KiB');
+        $this->assertTooMany($this->publicUpload($second, self::PAPER));
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT), 'the refused file is not kept');
+        self::assertSame(1, $this->counted('pubform:upload:waiting:ip:' . self::ADDRESS), 'nor counted');
+    }
+
+    public function testFilesThatNoFormUsesCannotPileUp(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+        $reference = self::reference($this->publicUpload($slug, self::PAPER));
+        $this->spend('pubform:upload:waiting:ip:' . self::ADDRESS, 239);
+
+        $this->assertTooMany($this->publicUpload($slug, self::PAPER . 'again'));
+        self::assertSame(201, $this->publicSubmit($slug, ['papers' => [$reference]])->getStatusCode(), 'what was sent is not lost');
+        self::assertSame(201, $this->publicUpload($slug, self::PAPER . 'again')->getStatusCode());
+    }
+
+    public function testTheWholeFormIsBoundedInBytesToo(): void
+    {
+        $formId = null;
+        $slug = $this->publicFormWithPapers(1, $formId);
+        $this->spend('pubform:upload:size:form:' . self::TENANT . ':' . $formId, 4000 * 1024);
+
+        $this->assertTooMany($this->publicUpload($slug, self::PAPER));
+        self::assertSame(0, $this->counted('pubform:upload:size:ip:' . self::ADDRESS));
+    }
+
+    public function testTheServerRefusesAWrongOrTooLargeFileWhateverThePageDid(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+
+        $kind = $this->publicUpload($slug, "MZ\x90\x00 not a paper");
+        $size = $this->publicUpload($slug, self::PAPER . str_repeat('x', FormUploadPolicy::PUBLIC_MAX_BYTES));
+
+        self::assertSame('file_kind_refused', self::body($kind)['details']['reason'] ?? null, $kind->getBody());
+        self::assertSame('file_too_large', self::body($size)['details']['reason'] ?? null, $size->getBody());
+        self::assertSame(0, $this->counted('pubform:upload:size:ip:' . self::ADDRESS), 'a refused file takes up no room');
+    }
+
+    public function testOneBotCheckLetsTheRestOfTheFilesThrough(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+        $this->useBotCheck();
+
+        $first = $this->publicUpload($slug, self::PAPER, headers: ['X-Bot-Token' => 'a-token']);
+        $pass = self::header($first, 'X-Upload-Pass');
+        self::assertSame(201, $first->getStatusCode(), $first->getBody());
+        self::assertNotNull($pass);
+
+        $second = $this->publicUpload($slug, self::PAPER . '2', headers: ['X-Upload-Pass' => $pass]);
+        self::assertSame(201, $second->getStatusCode(), $second->getBody());
+        self::assertCount(1, $this->botChecks, 'the token is checked once');
+
+        self::assertSame(422, $this->publicUpload($slug, self::PAPER . '3')->getStatusCode(), 'no pass, no token');
+        self::assertSame(422, $this->publicUpload($slug, self::PAPER . '3', headers: ['X-Upload-Pass' => str_repeat('a', 64)])->getStatusCode());
+        $other = $this->publicFormWithPapers(20);
+        self::assertSame(422, $this->publicUpload($other, self::PAPER . '3', headers: ['X-Upload-Pass' => $pass])->getStatusCode(), 'for this form only');
+    }
+
+    public function testAPassIsGoodForWhatTheFormAsksAndNoMore(): void
+    {
+        $slug = $this->publicFormWithPapers(1);
+        $this->useBotCheck();
+        $pass = self::header($this->publicUpload($slug, self::PAPER, headers: ['X-Bot-Token' => 'a-token']), 'X-Upload-Pass');
+        self::assertNotNull($pass);
+
+        for ($i = 1; $i < 20; $i++) {
+            self::assertSame(201, $this->publicUpload($slug, self::PAPER . $i, '203.0.113.' . $i, ['X-Upload-Pass' => $pass])->getStatusCode());
+        }
+
+        self::assertSame(422, $this->publicUpload($slug, self::PAPER, '203.0.113.99', ['X-Upload-Pass' => $pass])->getStatusCode());
+    }
+
+    // ── an answer that never arrived (WHIT-2078) ─────────────────────────────
+
+    public function testAFileSentAgainAfterALostAnswerIsNotDoubled(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+        $again = ['X-Upload-Id' => str_repeat('a1', 16)];
+
+        $first = self::reference($this->publicUpload($slug, self::PAPER, headers: $again));
+        $second = self::reference($this->publicUpload($slug, self::PAPER, headers: $again));
+
+        self::assertSame($first, $second);
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(1, $this->counted('pubform:upload:waiting:ip:' . self::ADDRESS));
+        self::assertNotSame($first, self::reference($this->publicUpload($slug, self::PAPER . 'other', headers: $again)), 'other bytes are another file');
+    }
+
+    public function testASentAgainFileIsNeverOneThatASubmissionHasTaken(): void
+    {
+        $slug = $this->publicFormWithPapers(20);
+        $again = ['X-Upload-Id' => str_repeat('b2', 16)];
+        $first = self::reference($this->publicUpload($slug, self::PAPER, headers: $again));
+        self::assertSame(201, $this->publicSubmit($slug, ['papers' => [$first]])->getStatusCode());
+
+        self::assertNotSame($first, self::reference($this->publicUpload($slug, self::PAPER, headers: $again)));
+    }
+
+    public function testAnotherPersonWithTheSameIdGetsTheirOwnFile(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $again = ['X-Upload-Id' => str_repeat('c3', 16)];
+
+        $mine = $this->upload($formId, self::PAPER, headers: $again);
+
+        self::assertSame($mine, $this->upload($formId, self::PAPER, headers: $again));
+        self::assertNotSame($mine, $this->upload($formId, self::PAPER, profileId: self::SECOND_MEMBER, headers: $again));
+    }
+
+    public function testASignedInPersonHasRoomForALongFormAndIsStillStopped(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        for ($i = 1; $i <= 7; $i++) {
+            $this->addField($formId, 'papers_' . $i, FieldType::FILE, self::TENANT, false, ['maxFiles' => 20]);
+        }
+        $person = 'formupload:profile:' . self::APPLICANT;
+        $this->spend($person . ':form:' . self::TENANT . ':' . $formId, 291);
+        $this->upload($formId, self::PAPER);
+
+        $this->enterTenant(self::TENANT);
+        $request = self::multipart(self::PAPER, 'paper.pdf', 'application/pdf', self::APPLICANT);
+        $this->assertTooMany($this->uploads->upload($request, ['id' => (string) $formId]));
+    }
+
+    private const ADDRESS = '203.0.113.7';
+
+    /** A public form with one question that takes this many files. */
+    private function publicFormWithPapers(int $maxFiles, ?int &$formId = null): string
+    {
+        $formId = $this->forms->create(self::TENANT, 'papers-' . bin2hex(random_bytes(4)), ['en' => 'Papers'], null, null, self::APPLICANT);
+        $this->addField($formId, 'papers', FieldType::FILE, self::TENANT, true, $maxFiles > 1 ? ['maxFiles' => $maxFiles] : []);
+        $this->forms->transition(self::TENANT, $formId, 'draft', 'published');
+
+        return $this->openPublicLink($formId);
+    }
+
+    /** @param array<string, string> $headers */
+    private function publicUpload(string $slug, string $bytes, string $address = self::ADDRESS, array $headers = []): Response
+    {
+        self::leaveTenant();
+
+        return $this->public->upload(
+            self::multipart($bytes, 'paper.pdf', 'application/pdf', null, $headers + ['X-Whity-Client-Ip' => $address]),
+            ['slug' => $slug],
+        );
+    }
+
+    /** @param array<string, mixed> $answers */
+    private function publicSubmit(string $slug, array $answers): Response
+    {
+        self::leaveTenant();
+        $request = new Request(
+            'POST',
+            '/x',
+            ['Content-Type' => 'application/json', 'X-Whity-Client-Ip' => self::ADDRESS],
+            json_encode(['data' => $answers], JSON_THROW_ON_ERROR),
+        );
+
+        return $this->public->submit($request, ['slug' => $slug]);
+    }
+
+    private static function reference(Response $response): string
+    {
+        self::assertSame(201, $response->getStatusCode(), $response->getBody());
+
+        return (string) self::data($response)['reference'];
+    }
+
+    private function spend(string $key, int $amount): void
+    {
+        (new DatabaseSharedStore($this->pdo))->increment($key, 3600, $amount);
+    }
+
+    private function counted(string $key): int
+    {
+        return (new DatabaseSharedStore($this->pdo))->count($key);
+    }
+
+    private function useBotCheck(): void
+    {
+        $this->globals->set(BotCheck::SETTING_PROVIDER, 'turnstile');
+        $this->globals->set(BotCheck::SETTING_SITE_KEY, 'a-site-key');
+        (new BotCheck($this->globals, new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'), $this->personProvider()))->setSecret('a-secret');
+    }
+
+    /** Answers "a person" to every token, and keeps count. */
+    private function personProvider(): HttpClient
+    {
+        $this->botChecks ??= new \ArrayObject();
+
+        return new class ($this->botChecks) implements HttpClient {
+            public function __construct(private readonly \ArrayObject $calls)
+            {
+            }
+            public function getJson(string $url): ?array
+            {
+                throw new \LogicException('The bot check only posts');
+            }
+            public function postForm(string $url, #[\SensitiveParameter] array $params): ?array
+            {
+                $this->calls->append($url);
+
+                return ['success' => true];
+            }
+        };
+    }
+
+    private function assertTooMany(Response $response): void
+    {
+        self::assertSame(429, $response->getStatusCode(), $response->getBody());
+        self::assertGreaterThan(0, (int) self::header($response, 'Retry-After'), 'says when it can go on');
+    }
+
+    private static function header(Response $response, string $name): ?string
+    {
+        foreach ($response->getHeaders() as $key => $value) {
+            if (strcasecmp((string) $key, $name) === 0) {
+                return (string) $value;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed> */
+    private static function body(Response $response): array
+    {
+        $body = json_decode($response->getBody(), true);
+        self::assertIsArray($body);
+
+        return $body;
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     /**
@@ -1240,10 +1535,11 @@ final class FormUploadsApiRealEngineTest extends TestCase
         string $bytes,
         int $tenantId = self::TENANT,
         int $profileId = self::APPLICANT,
+        array $headers = [],
     ): string {
         $this->enterTenant($tenantId);
         $response = $this->uploads->upload(
-            self::multipart($bytes, 'paper.pdf', 'application/pdf', $profileId),
+            self::multipart($bytes, 'paper.pdf', 'application/pdf', $profileId, $headers),
             ['id' => (string) $formId],
         );
         self::assertSame(201, $response->getStatusCode(), (string) $response->getBody());
@@ -1309,6 +1605,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         string $filename,
         string $contentType,
         ?int $profileId = null,
+        array $headers = [],
     ): Request {
         $boundary = '----WhityFormUpload' . bin2hex(random_bytes(6));
         $body = "--{$boundary}\r\n"
@@ -1320,7 +1617,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
 
         $request = new Request('POST', '/x', [
             'Content-Type' => "multipart/form-data; boundary={$boundary}",
-        ], $body);
+        ] + $headers, $body);
         if ($profileId !== null) {
             $request->user = (object) ['profile_id' => $profileId];
         }

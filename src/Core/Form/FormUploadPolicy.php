@@ -53,10 +53,9 @@ namespace Whity\Core\Form;
  *
  * The public ceiling is HALF, because the two callers are not comparable. A
  * signed-in member is a known person inside the organisation whose upload is
- * attributable and revocable. An anonymous caller is bounded by a rate limit and
- * nothing else, so the product of the two limits — how many bytes one address
- * can commission per hour — is what actually matters, and the size is the half
- * of it that costs an honest applicant nothing.
+ * attributable and revocable. An anonymous caller is bounded by rate limits and
+ * nothing else; {@see PublicUploadAllowance} bounds the bytes one address can
+ * commission an hour and a day, which is what actually matters.
  *
  * These numbers are the APPLICATION's, and the deployment has to be able to
  * express them: PHP's own `upload_max_filesize` ships at 2 MiB, which would
@@ -116,6 +115,16 @@ final class FormUploadPolicy
      */
     private function __construct()
     {
+    }
+
+    /**
+     * Uploads a person may make to a form that asks for this many files: each one
+     * twice, for files that fail or are replaced, and a few more. Never under
+     * `$least`, so a small form isn't made tighter, nor over `$most`.
+     */
+    public static function roomFor(int $filesAsked, int $least, int $most): int
+    {
+        return max($least, min($most, 2 * max(0, $filesAsked) + 10));
     }
 
     /**

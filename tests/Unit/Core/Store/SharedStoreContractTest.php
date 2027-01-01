@@ -52,6 +52,16 @@ final class SharedStoreContractTest extends TestCase
         self::assertSame(2, $this->store->count('k1'));
     }
 
+    public function testAnAmountCountsInOneStepAndIsGivenBack(): void
+    {
+        self::assertSame(300, $this->store->increment('size', 60, 300));
+        self::assertSame(1024, $this->store->increment('size', 60, 724));
+        self::assertSame(1000, $this->store->decrement('size', 24));
+        self::assertSame(0, $this->store->decrement('size', 5000), 'never under nothing');
+        $this->store->increment('old', -1, 50);
+        self::assertSame(7, $this->store->increment('old', 60, 7), 'a new window starts at the amount');
+    }
+
     public function testDifferentKeysAreIndependent(): void
     {
         $this->store->increment('a', 60);

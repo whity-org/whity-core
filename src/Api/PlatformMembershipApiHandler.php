@@ -121,12 +121,13 @@ final class PlatformMembershipApiHandler
     public function upload(Request $request, array $params): Response
     {
         return $this->asPerson($request, function (int $tenantId, int $profileId) use ($request, $params): array|Response {
-            $limited = RateLimits::platformUploadPerPerson()->take($this->store, 'platform:upload:' . $profileId);
+            $owner = $this->owner($params);
+            $asked = $this->signup->filesAsked($owner);
+            $limited = RateLimits::platformUploadPerPerson($asked)->take($this->store, 'platform:upload:' . $profileId);
             if ($limited !== null) {
                 return $limited;
             }
-            $owner = $this->owner($params);
-            $limited = RateLimits::publicFormUploadPerForm()->take($this->store, 'platform:upload:to:' . $owner);
+            $limited = RateLimits::publicFormUploadPerForm($asked)->take($this->store, 'platform:upload:to:' . $owner);
             if ($limited !== null) {
                 return $limited;
             }
