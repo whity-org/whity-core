@@ -93,6 +93,69 @@ async function stranger(browser: Browser, baseURL: string, options: BrowserConte
   return { context, page: await context.newPage() };
 }
 
+/** The line between the browser and the site: it can lose an answer, and be cut with files on it. */
+async function lineTo(baseURL: string) {
+  const to = new URL(baseURL);
+  const stored: string[] = [];
+  let lose = false;
+  const between = createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
+    const upload = incoming.method === 'POST' && UPLOADS.test(incoming.url ?? '');
+    const headers = { ...incoming.headers, host: to.host, ...(incoming.headers.origin !== undefined ? { origin: to.origin } : {}), ...(upload ? { 'accept-encoding': 'identity' } : {}) };
+    const onward = ask({ host: to.hostname, port: to.port, path: incoming.url, method: incoming.method, headers }, (answer) => {
+      answer.on('error', () => outgoing.destroy());
+      if (!upload) {
+        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(outgoing);
+        return;
+      }
+      const parts: Buffer[] = [];
+      answer.on('data', (part: Buffer) => parts.push(part));
+      answer.on('end', () => {
+        const words = Buffer.concat(parts).toString();
+        const reference = /"reference":\s*"([^"]+)"/.exec(words)?.[1];
+        if (reference !== undefined) stored.push(reference);
+        if (lose) {
+          lose = false;
+          incoming.socket.destroy();
+          return;
+        }
+        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+        outgoing.end(Buffer.concat(parts));
+      });
+    });
+    onward.on('error', () => outgoing.destroy());
+    incoming.on('error', () => onward.destroy());
+    incoming.pipe(onward);
+  });
+  await new Promise<void>((ready) => between.listen(0, 'localhost', ready));
+  return {
+    address: `http://localhost:${(between.address() as AddressInfo).port}`,
+    /** The references the server gave out, also in an answer that was lost. */
+    stored,
+    loseAnAnswer: () => void (lose = true),
+    cut: () => between.closeAllConnections(),
+    close: () => {
+      between.closeAllConnections();
+      between.close();
+    },
+  };
+}
+
+/** How fast this page's line is, in bytes a second. Going offline only stops what starts after it, so the line is cut too. */
+async function speedOf(context: BrowserContext, page: Page, line: { cut: () => void }) {
+  const session = await context.newCDPSession(page);
+  await session.send('Network.enable');
+  const set = (offline: boolean, uploadThroughput: number) => session.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput });
+  return {
+    slow: (bytes: number) => set(false, bytes),
+    gone: async (bytes: number) => {
+      await set(true, bytes);
+      line.cut();
+    },
+    back: () => set(false, -1),
+  };
+}
+
 const box = (page: Page, key: string) => page.getByTestId(`field-${key}-input`);
 const rows = (page: Page, key: string, state: string) => page.getByTestId(`field-${key}-${state}`);
 
@@ -110,21 +173,20 @@ test.afterAll(async () => {
 test('a connection that drops in the middle keeps what has arrived, and the rest goes on by itself', async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   const slug = await link('drop');
-  const { context, page } = await stranger(browser, baseURL!);
+  const line = await lineTo(baseURL!);
+  const { context, page } = await stranger(browser, line.address);
   await page.goto(`/f/${slug}`);
   await box(page, 'papers').setInputFiles([pdf('degree.pdf'), pdf('diploma.pdf')]);
   await expect(rows(page, 'papers', 'attached')).toHaveCount(2);
 
   // A slow line, cut while two files are on it and a third waits.
-  const line = await context.newCDPSession(page);
-  const speed = (offline: boolean, uploadThroughput: number) => line.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput });
-  await line.send('Network.enable');
-  await speed(false, 200 * 1024);
+  const speed = await speedOf(context, page, line);
+  await speed.slow(200 * 1024);
   await box(page, 'papers').setInputFiles([pdf('course one.pdf', 2000), pdf('course two.pdf', 2000), pdf('course three.pdf')]);
   await expect(rows(page, 'papers', 'sending')).toHaveCount(2);
   await expect(rows(page, 'papers', 'queued')).toContainText('course three.pdf');
   await expect.poll(async () => Number(await page.getByRole('progressbar', { name: 'course one.pdf' }).getAttribute('aria-valuenow'))).toBeGreaterThan(3);
-  await speed(true, 0);
+  await speed.gone(200 * 1024);
   await expect(page.getByText(WORDS.en.offline)).toBeVisible();
   await expect(rows(page, 'papers', 'held')).toHaveCount(3);
   await expect(rows(page, 'papers', 'attached')).toHaveCount(2);
@@ -133,56 +195,29 @@ test('a connection that drops in the middle keeps what has arrived, and the rest
   await page.getByRole('button', { name: WORDS.en.send, exact: true }).click();
   await expect(page.getByTestId('files-on-the-way')).toContainText(WORDS.en.waits);
   const sent = page.waitForRequest((request) => request.url().endsWith('/submissions') && request.method() === 'POST', { timeout: 60_000 });
-  await speed(false, -1);
+  await speed.back();
   const body = (await sent).postDataJSON() as { data: { papers: string[] } };
   expect(body.data.papers).toHaveLength(5);
   expect(new Set(body.data.papers).size).toBe(5);
   expect((await (await sent).response())!.status()).toBe(201);
   await context.close();
+  line.close();
 });
 
 test('an answer that gets lost leaves one copy', async ({ browser, baseURL }) => {
   const slug = await link('lost');
-  const to = new URL(baseURL!);
-  const stored: string[] = [];
-  let lose = true;
-  // Between the browser and the site: the file arrives, and the first answer to it is cut off.
-  const between = createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
-    const headers = { ...incoming.headers, host: to.host, ...(incoming.headers.origin !== undefined ? { origin: to.origin } : {}) };
-    const onward = ask({ host: to.hostname, port: to.port, path: incoming.url, method: incoming.method, headers }, (answer) => {
-      if (!UPLOADS.test(incoming.url ?? '')) {
-        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.pipe(outgoing);
-        return;
-      }
-      const parts: Buffer[] = [];
-      answer.on('data', (part: Buffer) => parts.push(part));
-      answer.on('end', () => {
-        stored.push((JSON.parse(Buffer.concat(parts).toString()) as { data: { reference: string } }).data.reference);
-        if (lose) {
-          lose = false;
-          incoming.socket.destroy();
-          return;
-        }
-        outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
-        outgoing.end(Buffer.concat(parts));
-      });
-    });
-    onward.on('error', () => outgoing.destroy());
-    incoming.pipe(onward);
-  });
-  await new Promise<void>((ready) => between.listen(0, 'localhost', ready));
-  const { context, page } = await stranger(browser, `http://localhost:${(between.address() as AddressInfo).port}`);
+  const line = await lineTo(baseURL!);
+  line.loseAnAnswer();
+  const { context, page } = await stranger(browser, line.address);
   try {
     await page.goto(`/f/${slug}`);
     await box(page, 'papers').setInputFiles(pdf('degree.pdf'));
     await expect(rows(page, 'papers', 'attached')).toHaveCount(1, { timeout: 20_000 });
-    expect(stored).toHaveLength(2);
-    expect(stored[1]).toBe(stored[0]);
+    expect(line.stored).toHaveLength(2);
+    expect(line.stored[1]).toBe(line.stored[0]);
   } finally {
     await context.close();
-    between.closeAllConnections();
-    between.close();
+    line.close();
   }
 });
 
@@ -334,12 +369,14 @@ for (const [language, device, theme] of [
     test.setTimeout(180_000);
     const words = WORDS[language];
     const slug = await link(`states_${language}_${device}_${theme}`);
-    const { context, page } = await stranger(browser, baseURL!, {
-      locale: language === 'ar' ? 'ar' : 'en-GB',
+    const line = await lineTo(baseURL!);
+    const { context, page } = await stranger(browser, line.address, {
       colorScheme: theme,
       reducedMotion: 'reduce',
       ...(device === 'phone' ? { ...PHONE, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 900 } }),
     });
+    // The language they chose at the foot of the page on an earlier visit.
+    await page.addInitScript((code) => window.localStorage.setItem('i18n_language', code), language);
     const papers = page.getByTestId('field-papers-files');
     const letter = page.getByTestId('field-letter-files');
     const state = async (name: string, key = 'papers') => {
@@ -378,19 +415,18 @@ for (const [language, device, theme] of [
     await state('missing');
 
     // A slow line shows files on their way, then no line at all.
-    const line = await context.newCDPSession(page);
-    const speed = (offline: boolean, uploadThroughput: number) => line.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput });
-    await line.send('Network.enable');
+    const speed = await speedOf(context, page, line);
     await box(page, 'papers').setInputFiles([await photo(page, 'Certificate.jpg', 'rgb(15, 118, 110)')]);
     await expect(rows(page, 'papers', 'attached')).toHaveCount(1);
-    await speed(false, 350 * 1024);
+    await speed.slow(350 * 1024);
     await box(page, 'papers').setInputFiles([pdf('Training 2025.pdf', 2400), pdf('Training 2026.pdf', 1800), await photo(page, 'Diploma.jpg', 'rgb(154, 52, 18)')]);
     await expect.poll(async () => Number(await page.getByRole('progressbar', { name: 'Training 2025.pdf' }).getAttribute('aria-valuenow'))).toBeGreaterThan(15);
     await state('sending');
-    await speed(true, 0);
+    await speed.gone(350 * 1024);
     await expect(papers.getByText(words.offline)).toBeVisible();
+    await expect(rows(page, 'papers', 'held')).toHaveCount(3);
     await state('offline');
-    await speed(false, -1);
+    await speed.back();
     await expect(rows(page, 'papers', 'attached')).toHaveCount(4, { timeout: 30_000 });
     await state('attached');
 
@@ -441,5 +477,6 @@ for (const [language, device, theme] of [
     await expect(papers.getByText(words.stuck)).toBeVisible({ timeout: 20_000 });
     await state('failed');
     await context.close();
+    line.close();
   });
 }
