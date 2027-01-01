@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.298.0";
+export const SDK_VERSION = "1.299.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -34,6 +34,7 @@ export const BLOCK_CONTRACT = {
       "title": { kind: "string", required: false },
       "description": { kind: "string", required: false },
       "featured": { kind: "bool", required: false },
+      "tinted": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -162,6 +163,7 @@ export const BLOCK_CONTRACT = {
       "label": { kind: "string", required: true },
       "href": { kind: "relPath", required: true },
       "variant": { kind: "enum", required: false, values: ["primary","secondary","outline","ghost","destructive"] },
+      "wide": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -301,6 +303,17 @@ export const BLOCK_CONTRACT = {
       "default": { kind: "string", required: false },
       "syncToUrl": { kind: "bool", required: false },
       "allowAll": { kind: "bool", required: false },
+      "visibleWhen": { kind: "visibilityRule", required: false },
+    },
+  },
+  "search": {
+    container: false,
+    slots: [],
+    props: {
+      "name": { kind: "inputName", required: true },
+      "label": { kind: "string", required: true },
+      "placeholder": { kind: "string", required: false },
+      "href": { kind: "relPath", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -690,6 +703,7 @@ export const BLOCK_CONTRACT = {
       "label": { kind: "string", required: true },
       "requiredPermission": { kind: "string", required: false },
       "variant": { kind: "enum", required: false, values: ["primary","secondary","outline","ghost","destructive"] },
+      "wide": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -702,6 +716,7 @@ export const BLOCK_CONTRACT = {
       "requiredPermission": { kind: "string", required: false },
       "confirm": { kind: "string", required: false },
       "variant": { kind: "enum", required: false, values: ["primary","secondary","outline","ghost","destructive"] },
+      "wide": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },

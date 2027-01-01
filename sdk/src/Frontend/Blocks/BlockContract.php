@@ -243,7 +243,7 @@ final class BlockContract
 
     /**
      * Whether a type is a field of a form: a leaf that submits a value under
-     * its `name`. A `selector` names its choice too, and stands outside forms.
+     * its `name`. A `selector` and a `search` name their choice too, and stand outside forms.
      *
      * @param BlockRule $rule
      */
@@ -251,7 +251,7 @@ final class BlockContract
     {
         return !$rule['container']
             && ($rule['props']['name']['type'] ?? null) === 'inputName'
-            && $type !== 'selector';
+            && !\in_array($type, ['selector', 'search'], true);
     }
 
     /**
@@ -277,6 +277,7 @@ final class BlockContract
                     'title' => ['type' => 'string', 'required' => false],
                     'description' => ['type' => 'string', 'required' => false],
                     'featured' => ['type' => 'bool', 'required' => false],
+                    'tinted' => ['type' => 'bool', 'required' => false],
                 ],
             ],
             'grid' => [
@@ -391,6 +392,7 @@ final class BlockContract
                     'label' => ['type' => 'string', 'required' => true],
                     'href' => ['type' => 'relPath', 'required' => true],
                     'variant' => ['type' => 'enum', 'required' => false, 'values' => ['primary', 'secondary', 'outline', 'ghost', 'destructive']],
+                    'wide' => ['type' => 'bool', 'required' => false],
                 ],
             ],
             'icon' => [
@@ -540,6 +542,14 @@ final class BlockContract
                 'default'      => ['type' => 'string',          'required' => false],
                 'syncToUrl'    => ['type' => 'bool',            'required' => false],
                 'allowAll'     => ['type' => 'bool',            'required' => false],
+            ]],
+
+            // SDK 1.299: words that filter this page, or open another with them.
+            'search' => ['container' => false, 'props' => [
+                'name'        => ['type' => 'inputName', 'required' => true],
+                'label'       => ['type' => 'string',    'required' => true],
+                'placeholder' => ['type' => 'string',    'required' => false],
+                'href'        => ['type' => 'relPath',   'required' => false],
             ]],
 
             // ---- workflow blocks (#868) ----
@@ -1307,6 +1317,7 @@ final class BlockContract
                 'requiredPermission' => ['type' => 'string', 'required' => false],
                 'variant'            => ['type' => 'enum',   'required' => false,
                     'values' => ['primary', 'secondary', 'outline', 'ghost', 'destructive']],
+                'wide'               => ['type' => 'bool',   'required' => false],
             ]],
             'actionButton' => ['container' => false, 'props' => [
                 'label'              => ['type' => 'string',     'required' => true],
@@ -1315,6 +1326,7 @@ final class BlockContract
                 'confirm'            => ['type' => 'string',     'required' => false],
                 'variant'            => ['type' => 'enum',       'required' => false,
                     'values' => ['primary', 'secondary', 'outline', 'ghost', 'destructive']],
+                'wide'               => ['type' => 'bool',       'required' => false],
             ]],
 
             // ---- overlay containers (WC-relations-ui): in-place edit/detail ----

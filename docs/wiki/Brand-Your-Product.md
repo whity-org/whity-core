@@ -81,6 +81,7 @@ The keys that take one of a few names:
 | `components.avatar` | `round`, `square` |
 | `components.header` | `line`, `rule`, `plain` |
 | `components.featured` | `brand`, `ink`, `tint` |
+| `components.action` | `plain`, `highlighter`, `brand` |
 | `typography.headingCase` | `normal`, `upper` |
 | `typography.headingScale` | `standard`, `loud`, `poster` |
 | `typography.headingWeight` | `300`, `400`, `500`, `600`, `700`, `800`, `900` |
@@ -151,6 +152,12 @@ Good to know:
   number tile with `featured: true`, and `components.featured` says how it
   looks: on your main colour, on your dark, or on a soft tint. Mark one per page. With
   tinted cards take `brand` or `ink`, so it still stands out.
+- **The button on that card** (SDK 1.299): `components.action` puts its main
+  button in your `highlighter` (a pale brand colour goes there) or main colour,
+  with that colour's own words on it. Where the button would hardly show on the
+  card, in light or dark, it stays `plain`: the card's two colours swapped.
+- **A card that invites** (SDK 1.299): a page marks a card with `tinted: true` and
+  it stands on a soft tint of your main colour, with its fields on white.
 - **Joined tabs** (SDK 1.295): `components.tab: segmented` puts all tabs on one
   soft ground with the open one raised on it.
 - **Heavier type** (SDK 1.257): `headingWeight` goes to 900 and `labelWeight`

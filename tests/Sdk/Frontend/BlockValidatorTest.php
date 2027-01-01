@@ -627,6 +627,8 @@ final class BlockValidatorTest extends TestCase
             'timeInput', 'weeklyHours', 'checkboxGroup',
             // SDK 1.297
             'stages',
+            // SDK 1.299
+            'search',
         ];
         sort($expected);
 

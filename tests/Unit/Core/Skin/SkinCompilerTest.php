@@ -132,4 +132,18 @@ final class SkinCompilerTest extends TestCase
         $child = SkinCompiler::resolve(['brand' => ['logo' => ['light' => 'assets/own.svg']]], $skin);
         self::assertSame(['light' => 'assets/own.svg'], $child['brand']['logo']);
     }
+
+    /** SDK 1.299: the same cases as packages/plugin-sdk/test/skin.test.ts. */
+    public function test_a_featured_cards_button_takes_the_brands_colour_only_where_it_shows(): void
+    {
+        $blush = ['highlighter' => '#f5d0d6', 'on-highlighter' => '#032230'];
+        $look = static fn (array $components): string => SkinCompiler::compile([
+            'schemaVersion' => 1, 'id' => 'orbit.one', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'], 'brand' => ['colour' => '#0c95d4', 'ink' => '#032230'],
+            'theme' => ['colour' => ['overrides' => ['light' => $blush, 'dark' => $blush]]], 'components' => $components,
+        ], static fn (string $path): string => $path)['payload']['attributes']['action'];
+        self::assertSame('plain', $look([]));
+        self::assertSame('highlighter', $look(['featured' => 'ink', 'action' => 'highlighter']));
+        self::assertSame('plain', $look(['featured' => 'tint', 'action' => 'highlighter']));
+        self::assertSame('plain', $look(['featured' => 'brand', 'action' => 'brand']));
+    }
 }

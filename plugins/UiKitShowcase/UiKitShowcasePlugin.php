@@ -1831,6 +1831,28 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                              'params' => [['param' => 'role', 'from' => 'roleFilter']]]
                             PHP,
                     ),
+                    $this->demo(
+                        'search on a tinted card',
+                        'A search field. With `href` it opens that page with the words in `?name=`; '
+                            . 'without one it filters its own page through the other blocks’ `params`. '
+                            . 'The card is `tinted` and the button is `wide`.',
+                        [
+                            'type' => 'card',
+                            'title' => 'Start an order',
+                            'description' => 'Find the customer first.',
+                            'tinted' => true,
+                            'children' => [
+                                ['type' => 'search', 'name' => 'customer', 'label' => 'Customer', 'href' => '/admin'],
+                                ['type' => 'button', 'label' => 'New order', 'href' => '/admin', 'variant' => 'primary', 'wide' => true],
+                            ],
+                        ],
+                        <<<'PHP'
+                            ['type' => 'card', 'title' => 'Start an order', 'tinted' => true, 'children' => [
+                                ['type' => 'search', 'name' => 'customer', 'label' => 'Customer', 'href' => '/admin'],
+                                ['type' => 'button', 'label' => 'New order', 'href' => '/admin', 'wide' => true],
+                            ]]
+                            PHP,
+                    ),
                     $this->dataBoundDemo(
                         'dataStat',
                         'A metric tile whose value, trend, and hint are fetched from a plugin endpoint.',

@@ -286,3 +286,17 @@ test("the app's icon, the standalone logo, a loader and drawings (SDK 1.256)", (
   assert.deepEqual([own.standalone, own.icon], [null, null]);
   assert.deepEqual(child({ icon: { app: 'assets/own.png' } }).icon, { app: 'assets/own.png', maskable: null, tab: null });
 });
+
+// SDK 1.299: the same cases as tests/Unit/Core/Skin/SkinCompilerTest.php.
+test("a featured card's button takes the brand's colour only where it shows on the card", () => {
+  const blush = { highlighter: '#f5d0d6', 'on-highlighter': '#032230' };
+  const look = (components: Skin['components']) =>
+    compileSkin(defineSkin({
+      id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit' }, brand: { colour: '#0c95d4', ink: '#032230' },
+      theme: { colour: { overrides: { light: blush, dark: blush } } }, components,
+    })).payload.attributes.action;
+  assert.equal(look({}), 'plain');
+  assert.equal(look({ featured: 'ink', action: 'highlighter' }), 'highlighter');
+  assert.equal(look({ featured: 'tint', action: 'highlighter' }), 'plain');
+  assert.equal(look({ featured: 'brand', action: 'brand' }), 'plain');
+});

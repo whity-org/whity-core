@@ -3,6 +3,7 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { namedIcon } from '@/lib/named-icon';
 import type { Icon } from '@tabler/icons-react';
 import {
@@ -69,6 +70,7 @@ import type {
   RowBlock,
   SectionBlock,
   SelectBlock,
+  SearchBlock,
   SelectorBlock,
   SliderBlock,
   SourceParam,
@@ -102,6 +104,7 @@ import { ColorPicker } from '@whity/ui/color-picker';
 import { BilingualInput } from '@/components/bilingual-input';
 import { renderMarkdown } from '@/lib/safe-markdown';
 import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@whity/ui/search-field';
 import { Textarea } from '@whity/ui/textarea';
 import {
   Select,
@@ -411,7 +414,7 @@ function CardRenderer({ block }: { block: CardBlock }) {
   const hasHeader =
     isNonEmptyString(block.title) || isNonEmptyString(block.description);
   return (
-    <Card data-featured={block.featured === true ? '' : undefined}>
+    <Card data-featured={block.featured === true ? '' : undefined} data-tinted={block.tinted === true && block.featured !== true ? '' : undefined}>
       {hasHeader && (
         <CardHeader>
           {isNonEmptyString(block.title) && <CardTitle>{block.title}</CardTitle>}
@@ -783,6 +786,13 @@ const BUTTON_VARIANT: Record<
   destructive: 'destructive',
 };
 
+/** SDK 1.299: a button as wide as what it stands in. */
+const wideClass = (block: { wide?: boolean }) => (block.wide === true ? 'w-full' : undefined);
+
+/** Its own box, so the gap to the next block is the container's: a main button has a small margin of its own. */
+const WideBox = ({ block, children }: { block: { wide?: boolean }; children: React.ReactNode }) =>
+  block.wide === true ? <div>{children}</div> : children;
+
 function ButtonRenderer({ block }: { block: ButtonBlock }) {
   const variant = block.variant ? BUTTON_VARIANT[block.variant] : 'default';
   // Navigate only for internal, same-origin paths; any other href is inert (no
@@ -795,7 +805,7 @@ function ButtonRenderer({ block }: { block: ButtonBlock }) {
     !block.href.startsWith('/\\');
   if (isInternal) {
     return (
-      <Button asChild variant={variant}>
+      <Button asChild variant={variant} className={wideClass(block)}>
         {/* An API address is a file, not a page: the router would prefetch it. */}
         {block.href.startsWith('/api/') ? (
           <a href={block.href}>{block.label}</a>
@@ -806,7 +816,7 @@ function ButtonRenderer({ block }: { block: ButtonBlock }) {
     );
   }
   return (
-    <Button type="button" variant={variant} disabled aria-disabled>
+    <Button type="button" variant={variant} disabled aria-disabled className={wideClass(block)}>
       {block.label}
     </Button>
   );
@@ -959,7 +969,7 @@ export interface SelectorSpec {
 }
 
 /**
- * Every `selector` anywhere in the tree, whatever slot it sits in (a modal's
+ * Every `selector`, and every `search` that filters its page, anywhere in the tree, whatever slot it sits in (a modal's
  * children, an accessGate's branches). A plain deep walk rather than a slot
  * list, so a slot added later is not silently skipped.
  */
@@ -972,6 +982,9 @@ export function collectSelectors(tree: unknown): SelectorSpec[] {
     }
     if (typeof value !== 'object' || value === null) return;
     const node = value as Record<string, unknown>;
+    if (node.type === 'search' && typeof node.name === 'string' && node.name !== '' && node.href === undefined) {
+      found.push({ name: node.name, parents: [], syncToUrl: true });
+    }
     if (node.type === 'selector' && typeof node.name === 'string' && node.name !== '') {
       const parents = Array.isArray(node.params)
         ? (node.params as unknown[]).flatMap((p) => {
@@ -1603,6 +1616,77 @@ function SelectorRenderer({ block }: { block: SelectorBlock }) {
           </SelectContent>
         </Select>
       )}
+    </div>
+  );
+}
+
+// ---- search (SDK 1.299) ----
+
+/** How long somebody stops typing before the page is filtered by their words. */
+const SEARCH_PAUSE_MS = 300;
+
+function SearchRenderer({ block }: { block: SearchBlock }) {
+  return isNonEmptyString(block.href) ? <SearchElsewhere block={block} href={block.href} /> : <SearchHere block={block} />;
+}
+
+/** The words filter this page. The list follows a moment after the last key, or at once on Enter. */
+function SearchHere({ block }: { block: SearchBlock }) {
+  const t = useTranslation('plugin');
+  const md = useMasterDetail();
+  const chosen = md?.selections[block.name] ?? '';
+  const [words, setWords] = React.useState(chosen);
+  const [shown, setShown] = React.useState(chosen);
+  // Changed from outside: Back, or a link to this page with other words.
+  if (shown !== chosen) {
+    setShown(chosen);
+    setWords(chosen);
+  }
+  const choose = md?.chooseSelection;
+  React.useEffect(() => {
+    if (words.trim() === chosen) return;
+    const timer = setTimeout(() => choose?.(block.name, words.trim()), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [words, chosen, choose, block.name]);
+  usePrintSelection(block.name, chosen === '' ? null : { label: block.label, value: chosen });
+  return (
+    <SearchField
+      label={block.label}
+      placeholder={block.placeholder ?? block.label}
+      clearLabel={t('blocks.search.clear', 'Clear the search')}
+      value={words}
+      onValueChange={setWords}
+      onSearch={(value) => choose?.(block.name, value.trim())}
+    />
+  );
+}
+
+/** The words open another page, in its address. */
+function SearchElsewhere({ block, href }: { block: SearchBlock; href: string }) {
+  const t = useTranslation('plugin');
+  const router = useRouter();
+  const [words, setWords] = React.useState('');
+  // The same rule as a button's link: a page of this app, or nothing happens.
+  const inside = href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/\\');
+  const go = () => {
+    if (!inside) return;
+    const asked = words.trim();
+    router.push(asked === '' ? href : `${href}${href.includes('?') ? '&' : '?'}${block.name}=${encodeURIComponent(asked)}`);
+  };
+  return (
+    <div role="search" aria-label={block.label} className="flex gap-2">
+      <SearchField
+        inPlace
+        className="flex-1"
+        label={block.label}
+        placeholder={block.placeholder ?? block.label}
+        clearLabel={t('blocks.search.clear', 'Clear the search')}
+        value={words}
+        onValueChange={setWords}
+        onSearch={go}
+      />
+      <Button type="button" variant="outline" disabled={!inside} onClick={go}>
+        {t('blocks.search.go', 'Search')}
+      </Button>
     </div>
   );
 }
@@ -4937,13 +5021,13 @@ function SubmitButtonRenderer({ block }: { block: SubmitButtonBlock }) {
   const blocked = ctx.isSubmitting || ctx.submitHeld;
   if (isNonEmptyString(block.requiredPermission)) {
     return (
-      <PermissionButton permission={block.requiredPermission} variant={variant} disabled={blocked} onClick={() => ctx.submit()}>
+      <PermissionButton permission={block.requiredPermission} variant={variant} className={wideClass(block)} disabled={blocked} onClick={() => ctx.submit()}>
         {label}
       </PermissionButton>
     );
   }
   return (
-    <Button type="button" variant={variant} disabled={blocked} onClick={() => ctx.submit()}>
+    <Button type="button" variant={variant} className={wideClass(block)} disabled={blocked} onClick={() => ctx.submit()}>
       {label}
     </Button>
   );
@@ -4984,13 +5068,13 @@ function ActionButtonRenderer({ block }: { block: ActionButtonBlock }) {
   const renderTrigger = (onClick?: () => void) => {
     if (isNonEmptyString(block.requiredPermission)) {
       return (
-        <PermissionButton permission={block.requiredPermission} variant={variant} disabled={isSubmitting} onClick={onClick}>
+        <PermissionButton permission={block.requiredPermission} variant={variant} className={wideClass(block)} disabled={isSubmitting} onClick={onClick}>
           {triggerLabel}
         </PermissionButton>
       );
     }
     return (
-      <Button type="button" variant={variant} disabled={isSubmitting} onClick={onClick}>
+      <Button type="button" variant={variant} className={wideClass(block)} disabled={isSubmitting} onClick={onClick}>
         {triggerLabel}
       </Button>
     );
@@ -5337,7 +5421,7 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
             'ghost',
             'destructive',
           ])) ? (
-        <ButtonRenderer block={block} />
+        <WideBox block={block}><ButtonRenderer block={block} /></WideBox>
       ) : (
         <UnsupportedBlock type="button" />
       );
@@ -5387,6 +5471,8 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
       ) : (
         <UnsupportedBlock type="chart" />
       );
+    case 'search':
+      return isNonEmptyString(block.name) && isNonEmptyString(block.label) ? <SearchRenderer block={block} /> : <UnsupportedBlock type="search" />;
     case 'selector':
       return isNonEmptyString(block.name) && isNonEmptyString(block.label) && isNonEmptyString(block.source) && isNonEmptyString(block.valueField) && isNonEmptyString(block.labelField) ? <SelectorRenderer block={block} /> : <UnsupportedBlock type="selector" />;
     case 'timeline':
@@ -5475,7 +5561,7 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
     case 'ouScopePicker':
       return isNonEmptyString(block.name) && isNonEmptyString(block.label) ? <OuScopePickerRenderer block={block} /> : <UnsupportedBlock type="ouScopePicker" />;
     case 'submitButton':
-      return isNonEmptyString(block.label) ? <SubmitButtonRenderer block={block} /> : <UnsupportedBlock type="submitButton" />;
+      return isNonEmptyString(block.label) ? <WideBox block={block}><SubmitButtonRenderer block={block} /></WideBox> : <UnsupportedBlock type="submitButton" />;
     case 'actionButton':
       return isNonEmptyString(block.label) && isValidSubmitSpec(block.action) ? <ActionButtonRenderer block={block} /> : <UnsupportedBlock type="actionButton" />;
     case 'dataRecord':

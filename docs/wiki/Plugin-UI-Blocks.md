@@ -90,7 +90,7 @@ screen kind.
 | type | props |
 |---|---|
 | `section` | `title?` |
-| `card` | `title?`, `description?`, `featured?` (SDK 1.295) |
+| `card` | `title?`, `description?`, `featured?` (SDK 1.295), `tinted?` (SDK 1.299) |
 | `grid` | `columns: 1\|2\|3\|4` (responsive) |
 | `row` | `align?: start\|center\|end\|between` (horizontal) |
 | `tabs` | — (children must be `tab`) |
@@ -109,7 +109,8 @@ screen kind.
 | `keyValue` | `items: { label, value }[]` |
 | `list` | `ordered?: bool`, `items: string[]` |
 | `table` | `columns: { key, label }[]`, `rows: Record<string,string>[]` (static) |
-| `button` | `label`, `href` (relative, starts `/`), `variant?: primary\|secondary\|outline\|ghost\|destructive` |
+| `button` | `label`, `href` (relative, starts `/`), `variant?: primary\|secondary\|outline\|ghost\|destructive`, `wide?` (SDK 1.299) |
+| `search` (SDK 1.299) | `name`, `label`, `placeholder?`, `href?` (relative, starts `/`). With `href`, opens that page with `?name=` and the words; without it, filters this page through the other blocks' `params` |
 | `icon` | `name` (Tabler icon kebab-name), `tone?: default\|muted` |
 | `code` | `language?`, `content` (monospace, non-executed) |
 
@@ -263,8 +264,8 @@ standalone one-click mutation. Inputs and `submitButton` are valid **only inside
 | `weeklyHours` | `name`, `label`, `firstDay?: 1-7`, `required?`, `default?: {weekday, start_time, end_time}[]` | 1.113. A week of opening or working hours: a switch per day, from–to times, "Add a break", "Copy to every open day". Submits the calendar's own rows (ISO weekday 1 Monday … 7 Sunday; a closed day has none), so a plugin passes them straight to `PUT /api/calendar/staff/{id}/hours` |
 | `checkboxGroup` | `name`, `label`, `options: { value, label }[]`, `required?`, `default?: string[]` | 1.113. Several choices; submits the ticked values as a list, in the options' order |
 | `fieldArray` | `name`, `label`, `itemLabel?`, `addLabel?`, `min?`, `max?`, `default?: {…}[]`, `source?`, `params?`; children are the row's inputs | A repeating group with an "Add" button; submits a list of row objects. `default` (1.113) is the rows it starts with, keyed by the row inputs' names (a checkbox as `'true'`/`'false'`), for a ready list to tick and edit; ignored with `source`, which edits stored rows instead |
-| `submitButton` | `label`, `requiredPermission?`, `variant?` | the form's trigger; only inside a `form` |
-| `actionButton` | `label`, `action: { method, endpoint }`, `requiredPermission?`, `confirm?`, `variant?` | standalone |
+| `submitButton` | `label`, `requiredPermission?`, `variant?`, `wide?` | the form's trigger; only inside a `form` |
+| `actionButton` | `label`, `action: { method, endpoint }`, `requiredPermission?`, `confirm?`, `variant?`, `wide?` | standalone |
 
 ### Help under a field
 

@@ -102,6 +102,10 @@
 [data-skin-card="ruled"] [data-slot="card"] :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
   padding-inline: 0;
 }
+/* On a ground of its own (`featured`, `tinted`) the words keep off its edge. */
+[data-skin-card="ruled"] [data-slot="card"]:is([data-featured], [data-tinted]) :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
+  padding-inline: 1rem;
+}
 [data-skin-card="ruled"] [data-slot="card-title"] {
   font-size: var(--text-lg);
 }
@@ -777,6 +781,35 @@
   --primary-hover: color-mix(in oklab, var(--featured-ink) 90%, var(--featured-ground));
   --primary-pressed: color-mix(in oklab, var(--featured-ink) 82%, var(--featured-ground));
   color: var(--featured-ink);
+}
+/* Its main button in a colour of the brand (SDK 1.299), with that colour's own words. The compiler allows one only where it shows on the card. */
+:root { --featured-action: var(--primary); --featured-action-ink: var(--primary-foreground); --featured-action-hover: var(--primary-hover); --featured-action-pressed: var(--primary-pressed); }
+[data-skin-action="highlighter"] {
+  --featured-action: var(--highlighter, var(--primary-tint));
+  --featured-action-ink: var(--on-highlighter, var(--primary-tint-foreground));
+  --featured-action-hover: color-mix(in oklab, var(--featured-action) 92%, white);
+  --featured-action-pressed: var(--featured-action);
+}
+:is([data-skin-action="highlighter"], [data-skin-action="brand"]) [data-featured] [data-slot="button"][data-variant="default"] {
+  --primary: var(--featured-action);
+  --primary-foreground: var(--featured-action-ink);
+  --primary-hover: var(--featured-action-hover);
+  --primary-pressed: var(--featured-action-pressed);
+}
+/* A card that invites (SDK 1.299): the soft main colour, with its fields on the card's own colour. */
+:root { --invite-ground: var(--primary-tint); --invite-ink: var(--primary-tint-foreground); }
+[data-tinted] {
+  --foreground: var(--invite-ink);
+  --heading: var(--invite-ink);
+  --muted-foreground: var(--invite-ink);
+  --link: var(--invite-ink);
+  --border: color-mix(in oklab, var(--invite-ink) 20%, var(--invite-ground));
+  color: var(--invite-ink);
+}
+[data-tinted][data-tinted][data-tinted][data-tinted] { background: var(--invite-ground); }
+[data-tinted] :is(input, textarea, [data-slot="select-trigger"]) { color: var(--card-foreground); }
+@media (forced-colors: active) {
+  [data-tinted] { border: 1px solid CanvasText !important; }
 }
 /* Over a skin's own card surface, whichever it is. */
 [data-featured][data-featured][data-featured][data-featured] { background: var(--featured-ground); }

@@ -18,7 +18,7 @@ final class SkinCompiler
 {
     /** The variants of each family; the first is Whity's own. */
     private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint',
-        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line', 'featured' => 'brand'];
+        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line', 'featured' => 'brand', 'action' => 'plain'];
 
     /** How icons are drawn (SDK 1.257); the first is Whity's own. */
     private const ICONS = ['weight' => 'standard', 'ends' => 'round', 'fill' => 'outline', 'container' => 'none', 'open' => 'plain'];
@@ -127,6 +127,21 @@ final class SkinCompiler
         if ($mark === 'marker' && TenantTheme::contrast($light['heading'] ?? $light['foreground'], $light['highlighter'] ?? $light['primary-tint']) < 4.5) {
             $mark = 'block';
         }
+        // The words on a featured card's button come with its colour; the button itself must show on the card.
+        $components = [...self::COMPONENTS, ...($skin['components'] ?? [])];
+        foreach ($components['action'] === 'plain' ? [] : ['light', 'dark'] as $mode) {
+            $colours = [...ThemeCompiler::base($mode), ...$compiled[$mode]];
+            $ground = match ($components['featured']) {
+                'ink' => $colours['ink'] ?? '#171717',
+                'tint' => $colours['primary-tint'],
+                default => $colours['primary'],
+            };
+            $button = $components['action'] === 'highlighter' ? ($colours['highlighter'] ?? $colours['primary-tint']) : $colours['primary'];
+            if (TenantTheme::contrast($button, $ground) < 3) {
+                $components['action'] = 'plain';
+                break;
+            }
+        }
         $icons = [];
         foreach (self::ICONS as $name => $own) {
             $icons["icon-{$name}"] = $skin['icons'][$name] ?? $own;
@@ -141,8 +156,7 @@ final class SkinCompiler
                 'version' => $skin['version'],
                 'name' => $skin['name'],
                 'attributes' => [
-                    ...self::COMPONENTS,
-                    ...($skin['components'] ?? []),
+                    ...$components,
                     'tone' => $shell['tone'],
                     'heading-case' => $type['headingCase'] ?? 'normal',
                     'heading-scale' => $type['headingScale'] ?? 'standard',
