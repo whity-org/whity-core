@@ -14,8 +14,8 @@ const DEVICES = {
   computer: { viewport: { width: 1280, height: 900 } },
 } as const;
 const WORDS = {
-  en: { notSet: 'Not set', reduced: 'Reduced · 8%', none: 'No tax', uses: 'uses the standard rate, 16%', stays: 'Changing it never touches', archived: '(archived)', asks: 'Type the tax for this line', onRate: 'Items that use this rate: 1', move: 'Move them to another rate', leave: 'Leave them as they are' },
-  ar: { notSet: 'غير محددة', reduced: 'مخفّضة · 8%', none: 'بدون ضريبة', uses: 'بالنسبة الأساسية، 16%', stays: 'تغييرها لا يمسّ', archived: '(مؤرشفة)', asks: 'اكتب ضريبة هذا السطر', onRate: 'الأصناف على هذه النسبة: 1', move: 'نقلها إلى نسبة أخرى', leave: 'تركها كما هي' },
+  en: { notSet: 'Not set', reduced: 'Reduced · 8%', none: 'No tax', uses: 'uses the standard rate, 16%', stays: 'Changing it never touches', archived: '(archived)', asks: 'Type the tax for this line', onRate: 'Items that use this rate: 1', move: 'Move them to another rate', leave: 'Leave them as they are', noTotal: 'Total without tax', again: 'Choose another tax in Details' },
+  ar: { notSet: 'غير محددة', reduced: 'مخفّضة · 8%', none: 'بدون ضريبة', uses: 'بالنسبة الأساسية، 16%', stays: 'تغييرها لا يمسّ', archived: '(مؤرشفة)', asks: 'اكتب ضريبة هذا السطر', onRate: 'الأصناف على هذه النسبة: 1', move: 'نقلها إلى نسبة أخرى', leave: 'تركها كما هي', noTotal: 'الإجمالي بدون ضريبة', again: 'اختر ضريبة أخرى من التفاصيل' },
 } as const;
 
 const made = async (api: APIRequestContext, path: string, data: object) => {
@@ -177,6 +177,16 @@ for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en
       const saved = async () => (await (await api.get(`/api/v1/sales/quotes/${quote}`)).json()).data;
       expect(await saved()).toMatchObject({ tax_minor: 500, total_minor: 10500 });
 
+      const catalog = await made(api, 'proposals/catalogs', { name: { en: `Cakes ${stamp}`, ar: `كعكات ${stamp}` } });
+      const group = await made(api, `proposals/catalogs/${catalog.id}/groups`, { key: 'party', name: { en: 'The party', ar: 'الحفلة' } });
+      const option = await made(api, `proposals/catalogs/${catalog.id}/options`, { key: 'cake', group_id: group.id, name: { en: 'Three cakes', ar: 'ثلاث كعكات' }, pricing: 'fixed', fixed_price_minor: 30000 });
+      expect((await api.post(`/api/v1/proposals/options/${option.id}/publish`, { data: {} })).ok()).toBe(true);
+      const proposal = await made(api, 'proposals', { catalog_id: catalog.id, contact_id: customer, title: 'Example Café party' });
+      expect((await api.post(`/api/v1/proposals/${proposal.id}/items`, { data: { option_id: option.id } })).ok()).toBe(true);
+      expect((await api.patch(`/api/v1/proposals/${proposal.id}`, { data: { tax_category: `code:${rate.code.toLowerCase()}` } })).ok()).toBe(true);
+      await page.goto(`/sales/proposals/${proposal.id}`);
+      await expect(page.getByTestId('total-tax')).toContainText('5%');
+
       // Archived, and its item left as it is.
       const dialog = page.getByTestId('tax-archive-dialog');
       const archiveIt = async () => {
@@ -204,6 +214,21 @@ for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en
       await expect(asking.getByTestId('quote-line-tax-over')).toBeHidden();
       await asking.getByTestId('quote-save').click();
       await expect(page).toHaveURL(/\/sales\/quotes\/\d+$/);
+
+      // So does the draft proposal under it: it can't go out without one.
+      await page.goto(`/sales/proposals/${proposal.id}`);
+      await expect(page.getByTestId('proposal-tax-over')).toBeVisible();
+      await expect(page.getByTestId('total-total')).toContainText(words.noTotal);
+      await expect(page.getByTestId('proposal-problems')).toContainText(words.again);
+      await expect(page.getByTestId('proposal-send')).toBeDisabled();
+      await shot('7-proposal-asks', page.getByTestId('proposal-tax-over'));
+      await page.getByTestId('proposal-details').click();
+      await page.locator('#details-tax').click();
+      await page.getByRole('option', { name: language === 'en' ? 'Sales tax 16%' : 'ضريبة المبيعات 16%', exact: true }).click();
+      await shot('8-proposal-tax', page.locator('#details-tax'));
+      await page.getByTestId('details-save').click();
+      await expect(page.getByTestId('total-tax')).toContainText('16%');
+      await expect(page.getByTestId('proposal-send')).toBeEnabled();
 
       // Restored, then archived again and its item moved to a new rate.
       await page.goto('/money/settings');

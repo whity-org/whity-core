@@ -16,15 +16,15 @@ export const NO_TAX = 'zero';
 const NOT_SET = ':not-set';
 const AS_STORED = ':as-stored';
 
-const rateOf = (rates: InventoryTaxRate[] | null, category: string) => {
+export const rateOf = (rates: InventoryTaxRate[] | null, category: string) => {
   const held = category.trim().toLowerCase();
   // A rate added without a category has `code:` and its code, and is still found by it once it is given one.
   return rates?.find((r) => r.category === held) ?? rates?.find((r) => `code:${r.code.toLowerCase()}` === held);
 };
-const isNoTax = (rates: InventoryTaxRate[] | null, category: string) =>
+export const isNoTax = (rates: InventoryTaxRate[] | null, category: string) =>
   category.trim().toLowerCase() === NO_TAX && (rateOf(rates, NO_TAX)?.rate_bp ?? 0) === 0;
 
-function RateText({ rate, rates }: { rate: InventoryTaxRate; rates: InventoryTaxRate[] | null }) {
+export function RateText({ rate, rates }: { rate: InventoryTaxRate; rates: InventoryTaxRate[] | null }) {
   const t = useTranslation('admin');
   const language = useLanguageCode();
   // Two rates may have one name and one percent: their codes tell them apart.

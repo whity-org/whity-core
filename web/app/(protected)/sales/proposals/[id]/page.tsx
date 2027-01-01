@@ -319,7 +319,7 @@ function ProposalRecord({
           </div>
           <aside className="space-y-4 rounded-lg border border-border p-5 lg:sticky lg:top-20">
             <h2 className="text-lg font-semibold">{t('proposals.builder.summary', 'The price')}</h2>
-            <ProposalTotalsList totals={proposal.totals} taxBp={proposal.tax_bp} currency={proposal.currency} />
+            <ProposalTotalsList totals={proposal.totals} taxBp={proposal.tax_bp} taxOver={proposal.tax_over} currency={proposal.currency} />
             <dl className="space-y-2 border-t border-border pt-4 text-sm">
               <Fact label={t('sales.form.customer', 'Customer')}>
                 <UserText>{proposal.contact_name}</UserText>

@@ -93,6 +93,7 @@ export function useProposalsErrorText(): (error: unknown) => string {
         choose_source: t('proposals.refused.chooseSource', 'Choose a template, an earlier proposal or a catalog to start from.'),
         catalog_archived: t('proposals.refused.catalogArchived', 'This catalog is archived. Choose another one.'),
         choose_tax: t('proposals.refused.chooseTax', 'Choose a tax category.'),
+        tax_over: t('proposals.problem.taxOver', 'Its sales tax can’t be used any more. Choose another tax in Details.'),
         choose_option: t('proposals.refused.chooseOption', 'Choose a published option of this catalog.'),
         options_many: t('proposals.refused.optionsMany', 'A proposal has at most {max} options.', { max: value('max') }),
         fixed_price: t('proposals.refused.fixedPrice', 'This option has a fixed price, so its hours can’t change.'),

@@ -252,6 +252,17 @@ final class Taxes
     }
 
     /**
+     * For a paper that names one tax for all of it, such as a proposal: whether
+     * its tax is {@see self::isOver()}, and the ones to choose from.
+     *
+     * @return array{over: bool, rates: list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, state: string}>}
+     */
+    public function saleChoices(int $tenantId, string $category, string $date): array
+    {
+        return ['over' => self::isOver($this->db, $tenantId, $category, 'output', $date), 'rates' => self::saleCategories($this->db, $tenantId, $date)];
+    }
+
+    /**
      * An item's own rate among {@see self::saleRates()}; null when it has no
      * category or nothing is sold under it, so no tax is guessed.
      *
@@ -294,9 +305,10 @@ final class Taxes
     /**
      * A usable code by id or by code, in a direction, valid on a date.
      *
+     * @param list<int> $kept codes a draft already has, which it keeps once they are archived; the rest still holds
      * @return array<string, mixed>
      */
-    public function usable(int $tenantId, mixed $ref, string $direction, string $date, string $field): array
+    public function usable(int $tenantId, mixed $ref, string $direction, string $date, string $field, array $kept = []): array
     {
         $this->workspace->ensure($tenantId);
         $row = null;
@@ -305,7 +317,7 @@ final class Taxes
         } elseif (is_string($ref) && $ref !== '') {
             $row = $this->db->one('SELECT ' . self::COLUMNS . ' FROM acc_tax_codes WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $ref]);
         }
-        if ($row === null || $row['archived_at'] !== null) {
+        if ($row === null || ($row['archived_at'] !== null && !in_array((int) $row['id'], $kept, true))) {
             throw AccountingRejectedException::field($field, $field . ' is not a tax code here')->because('tax_code_unusable');
         }
         if ($row['direction'] !== $direction) {

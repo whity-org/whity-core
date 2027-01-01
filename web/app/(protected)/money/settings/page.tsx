@@ -146,9 +146,9 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
         {(codes.data ?? []).map((c) => (
           <li key={c.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3">
             <span>
-              <bdi dir="ltr" className="me-2 font-mono text-sm text-muted-foreground">
-                {c.code}
-              </bdi>
+              <span className="me-2 font-mono text-sm text-muted-foreground">
+                <bdi dir="ltr">{c.code}</bdi>
+              </span>
               {taxCodeText(c, language)}
               <span className="ms-2 text-sm text-muted-foreground">
                 {c.direction === 'output' ? t('money.settings.onSales', 'on sales') : t('money.settings.onPurchases', 'on purchases')}

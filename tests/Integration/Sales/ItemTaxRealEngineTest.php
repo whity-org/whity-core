@@ -406,6 +406,71 @@ final class ItemTaxRealEngineTest extends TestCase
         self::assertSame([116000, 100000], [$take([], 'shop:1'), $take(['taxBp' => 0], 'shop:2')]);
     }
 
+    /** A draft keeps an archived code, and nothing else about the code is let through. */
+    public function testADraftMovedPastItsRatesLastDayIsRefusedAsBefore(): void
+    {
+        $line = ['description' => 'Cake', 'quantity' => '1', 'unit_price_minor' => 100000];
+        $id = $this->addRate('GST-8', 800, 'Reduced');
+        $purchase = $this->addRate('BUY-8', 800, 'Buying', 'input');
+        $archived = $this->invoice($line + ['tax_code' => $id]);
+        $this->taxes->update(1, $id, ['valid_to' => '2026-12-31']);
+        $draft = $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'issue_date' => '2026-12-31', 'lines' => [$line + ['tax_code' => $id]]])['invoice'];
+        $move = fn (string $date, int $code): array => $this->invoices->update(1, $draft['id'], ['issue_date' => $date, 'payment_terms_days' => 0, 'lines' => [$line + ['tax_code' => $code]]]);
+
+        self::assertSame('tax_code_dates', $this->refusal(fn () => $move('2027-01-02', $id))['why']);
+        $this->taxes->archive(1, $id);
+        self::assertSame('tax_code_dates', $this->refusal(fn () => $move('2027-01-02', $id))['why'], 'archived as well');
+        self::assertSame('tax_code_for_buying', $this->refusal(fn () => $move('2026-12-31', $purchase))['why']);
+        self::assertSame(108000, $move('2026-12-30', $id)['total_minor'], 'archived only, on a day it was valid');
+
+        $this->taxes->update(1, $id, ['valid_to' => null]);
+        self::assertSame(108000, $this->invoices->update(1, $archived['id'], ['lines' => [$line + ['tax_code' => $id]]])['total_minor'], 'archived, without dates');
+    }
+
+    /** Codes may share a category, and then only the first serves it. */
+    public function testItemsMoveToTheVeryRateChosen(): void
+    {
+        $archiving = new \Whity\Core\Accounting\TaxArchiving(new AccountingDb($this->pdo), $this->taxes, $this->items, fn (): \DateTimeImmutable => $this->now);
+        $shared = fn (string $code, int $rate, string $category): int => $this->taxes->create(1, ['code' => $code, 'name' => $code, 'direction' => 'output', 'rate_bp' => $rate, 'category' => $category])['id'];
+        $ten = $shared('GST-10', 1000, 'shared');
+        $twelve = $shared('GST-12', 1200, 'shared');
+        $total = fn (array $item): int => $this->quote($item)['total_minor'];
+        $invoiced = fn (array $item): int => $this->invoice($item)['total_minor'];
+        $category = fn (array $item): string => (string) ($this->items->variantForStock(1, $item['variant_id'])['item']['tax_category'] ?? '');
+
+        foreach ([['A-8', $ten, 110000, 'shared'], ['B-8', $twelve, 112000, 'code:gst-12']] as [$code, $to, $becomes, $held]) {
+            $old = $this->addRate($code, 800, $code);
+            $item = ['variant_id' => $this->item('code:' . strtolower($code))];
+            self::assertSame(1, $archiving->archive(1, $old, self::AMRO, $to)['items_moved']);
+            self::assertSame([$becomes, $becomes, $held], [$total($item), $invoiced($item), $category($item)]);
+        }
+
+        // To one in the category of the code that is archived.
+        $item = ['variant_id' => $this->item('shared')];
+        $third = $shared('GST-14', 1400, 'shared');
+        $archiving->archive(1, $ten, self::AMRO, $third);
+        self::assertSame([114000, 114000], [$total($item), $invoiced($item)]);
+    }
+
+    /** A plugin's order is refused too, by the reason and the field the SDK already has. */
+    public function testAPluginsOrderForAnItemWhoseTaxIsArchivedIsRefused(): void
+    {
+        $id = $this->addRate('GST-8', 800, 'Reduced');
+        $item = $this->item('code:gst-8');
+        $this->taxes->archive(1, $id);
+        $plugin = new HostSalesOrders($this->orders, static fn (): bool => true, static fn (): int => 1);
+        $take = static fn (array $line): \Whity\Sdk\Sales\SalesOrder => $plugin->create(['contactId' => 41, 'lines' => [$line + ['variantId' => $item, 'quantity' => '1']]], self::AMRO, 'shop:1');
+
+        try {
+            $take([]);
+            self::fail('It was not refused');
+        } catch (\Whity\Sdk\Sales\SalesOrderRefused $e) {
+            self::assertSame([\Whity\Sdk\Sales\SalesOrderRefused::INVALID, 'lines[0]'], [$e->reason, $e->field]);
+            self::assertStringContainsString('the tax of "Wedding cake" is archived', $e->getMessage());
+        }
+        self::assertSame(116000, $take(['taxBp' => 1600])->totalMinor, 'with a tax named it is taken, by the same reference');
+    }
+
     private function addRate(string $code, int $rateBp, string $name, string $direction = 'output'): int
     {
         return $this->taxes->create(1, ['code' => $code, 'name' => ['en' => $name], 'direction' => $direction, 'rate_bp' => $rateBp])['id'];

@@ -58,17 +58,16 @@ final class TaxArchiving
         $before = $this->taxes->get($tenantId, $id);
         $moved = $this->db->transaction(function () use ($tenantId, $id, $before, $moveTo): array {
             $this->db->holdBooks($tenantId);
-            $moved = [];
+            $target = null;
             if ($moveTo !== null) {
                 $target = $this->taxes->usable($tenantId, $moveTo, 'output', $this->today($tenantId), 'move_items_to');
-                if ($before['direction'] !== 'output' || $moveTo === $id || $target['category'] === $before['category']) {
-                    throw AccountingRejectedException::field('move_items_to', 'move_items_to is another sales tax code, with a category of its own')->because('tax_code_unusable');
+                if ($before['direction'] !== 'output' || $moveTo === $id) {
+                    throw AccountingRejectedException::field('move_items_to', 'move_items_to is another sales tax code')->because('tax_code_unusable');
                 }
-                $moved = $this->items->moveTax($tenantId, self::categories($before), (string) $target['category']);
             }
             $this->taxes->archive($tenantId, $id);
 
-            return $moved;
+            return $target === null ? [] : $this->items->moveTax($tenantId, self::categories($before), $this->categoryOfExactly($tenantId, $target));
         });
         $this->items->announceTaxMoved($tenantId, $moved, $actor);
         if ($before['archived'] !== true || $moved !== []) {
@@ -82,6 +81,24 @@ final class TaxArchiving
         }
 
         return $this->taxes->get($tenantId, $id) + ['items_moved' => count($moved)];
+    }
+
+    /**
+     * What an item holds to get exactly this code. Several codes may share a
+     * category, and only the first of them serves it; the code's own name for
+     * itself is then the one that finds it.
+     *
+     * @param array<string, mixed> $code
+     */
+    private function categoryOfExactly(int $tenantId, array $code): string
+    {
+        foreach (self::categories($code) as $category) {
+            if (($this->taxes->codeFor($tenantId, $category, 'output', $this->today($tenantId))['id'] ?? null) === $code['id']) {
+                return $category;
+            }
+        }
+
+        throw AccountingRejectedException::field('move_items_to', 'No item can be given this tax code, because another one answers to its category')->because('tax_code_unusable');
     }
 
     /**

@@ -1080,8 +1080,7 @@ final class Invoices
                     ? AccountingRejectedException::field($field, $field . ': the tax of "' . $description . '" is archived or not valid on ' . $date . '; choose a tax_code')
                         ->because('item_tax_over', ['name' => $description, 'line' => (int) filter_var($field, FILTER_SANITIZE_NUMBER_INT) + 1])
                     : AccountingRejectedException::field($field, $field . ': no tax code fits the tax category "' . $category . '"; choose a tax_code')->because('no_tax_code_fits')),
-            is_int($line['tax_code']) && in_array($line['tax_code'], $kept, true) => $this->taxes->get($tenantId, $line['tax_code']),
-            default => $this->taxes->usable($tenantId, $line['tax_code'], $side['direction'], $date, $field . '.tax_code'),
+            default => $this->taxes->usable($tenantId, $line['tax_code'], $side['direction'], $date, $field . '.tax_code', $kept),
         };
         $accountId = $sideName === 'purchase'
             ? $this->costAccount($tenantId, $line['account_id'] ?? null, $line['account_code'] ?? null, $field)

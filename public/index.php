@@ -7965,6 +7965,7 @@ $proposals = new \Whity\Core\Proposals\Proposals(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     static fn (int $tenantId, string $category, string $date): int => (int) ($accountingTaxes->codeFor($tenantId, $category, 'output', $date)['rate_bp'] ?? 0),
     $hookManager,
+    taxChoices: $accountingTaxes->saleChoices(...),
 );
 \Whity\register_service(\Whity\Core\Proposals\Rates::class, $proposalRates); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Core\Proposals\Proposals::class, $proposals); // @phpstan-ignore-line

@@ -44123,6 +44123,10 @@ export interface components {
             tax_category: string;
             /** @description Sales tax in basis points: 1600 = 16%. */
             tax_bp: number;
+            /** @description For a draft: its tax is archived or not valid today, so its total has none and it can't go out before another is chosen. */
+            tax_over: boolean;
+            /** @description For a draft: the sales taxes to choose from, as `tax_category`. */
+            tax_rates: components["schemas"]["InventoryTaxRate"][];
             terms: {
                 en?: string;
                 ar?: string;

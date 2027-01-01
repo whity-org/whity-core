@@ -247728,6 +247728,17 @@
                         "type": "integer",
                         "description": "Sales tax in basis points: 1600 = 16%."
                     },
+                    "tax_over": {
+                        "type": "boolean",
+                        "description": "For a draft: its tax is archived or not valid today, so its total has none and it can't go out before another is chosen."
+                    },
+                    "tax_rates": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InventoryTaxRate"
+                        },
+                        "description": "For a draft: the sales taxes to choose from, as `tax_category`."
+                    },
                     "terms": {
                         "type": "object",
                         "properties": {
@@ -248074,6 +248085,8 @@
                     "rate_minor",
                     "tax_category",
                     "tax_bp",
+                    "tax_over",
+                    "tax_rates",
                     "terms",
                     "payment_terms",
                     "notes",

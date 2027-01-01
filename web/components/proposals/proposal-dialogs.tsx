@@ -15,6 +15,7 @@
 
 import { useState } from 'react';
 import { BilingualField } from '@/components/proposals/bits';
+import { NO_TAX, RateText, isNoTax, rateOf } from '@/components/inventory/item-tax';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -54,6 +55,7 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
   const [terms, setTerms] = useState<Bilingual>({ ...proposal.terms });
   const [deposit, setDeposit] = useState(percentText(proposal.deposit_bp));
   const [notes, setNotes] = useState(proposal.notes);
+  const [tax, setTax] = useState('');
   const [signature, setSignature] = useState(proposal.ask_signature);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,6 +79,7 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
           payment_terms: filled(payment) as never,
           terms: filled(terms) as never,
           notes: notes.trim(),
+          ...(tax !== '' && { tax_category: tax }),
         })
       );
     } catch (e) {
@@ -84,6 +87,9 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
       setBusy(false);
     }
   };
+
+  const rates = proposal.tax_rates;
+  const ownTax = isNoTax(rates, proposal.tax_category) ? NO_TAX : (rateOf(rates, proposal.tax_category)?.category ?? '');
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -111,6 +117,29 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
           </div>
           <DatePicker label={t('sales.form.validUntil', 'Valid until')} value={validUntil} onChange={(d) => d && setValidUntil(dayOf(d))} />
         </div>
+        {rates.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor="details-tax" className="text-xs font-semibold text-foreground">
+              {t('proposals.details.tax', 'Sales tax')}
+            </label>
+            <Select value={tax !== '' ? tax : ownTax} onValueChange={setTax}>
+              <SelectTrigger id="details-tax" className="w-full">
+                <SelectValue placeholder={t('proposals.details.chooseTax', 'Choose a tax')} />
+              </SelectTrigger>
+              <SelectContent>
+                {rates
+                  .filter((rate) => !isNoTax(rates, rate.category))
+                  .map((rate) => (
+                    <SelectItem key={rate.category} value={rate.category}>
+                      <RateText rate={rate} rates={rates} />
+                    </SelectItem>
+                  ))}
+                {(rateOf(rates, NO_TAX)?.rate_bp ?? 0) === 0 && <SelectItem value={NO_TAX}>{t('inventory.tax.none', 'No tax')}</SelectItem>}
+              </SelectContent>
+            </Select>
+            {proposal.tax_over && tax === '' && <p className="text-sm text-destructive">{t('proposals.problem.taxOver', 'Its sales tax can’t be used any more. Choose another tax in Details.')}</p>}
+          </div>
+        )}
         <Input
           id="details-deposit"
           dir="ltr"

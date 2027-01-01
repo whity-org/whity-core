@@ -187,6 +187,53 @@ final class ProposalAnswersRealEngineTest extends TestCase
         self::assertStringStartsWith(self::BASE . '/proposal/', $this->delivery->newLink(1, $id));
     }
 
+    /** WHIT-2334: archiving a rate used to turn the drafts under it to no tax, and they could go out like that. */
+    public function testADraftWhoseTaxIsArchivedWaitsForAnotherAndWhatWentOutStays(): void
+    {
+        $accounting = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        $taxes = new \Whity\Core\Accounting\Taxes($accounting, new \Whity\Core\Accounting\AccountingWorkspace($accounting, static fn (int $t): string => 'JOD'));
+        $about = fn (int $id): array => array_intersect_key($this->proposals->get(1, $id), ['tax_bp' => 1, 'tax_over' => 1]) + ['total' => $this->proposals->get(1, $id)['totals']['total_minor']];
+
+        $none = $this->draft();
+        $p = $this->proposals->update(1, $none, ['tax_category' => 'luxury']);
+        self::assertSame([0, false, []], [$p['tax_bp'], $p['tax_over'], $p['problems']], 'a category no code here ever had stays as it was');
+
+        $standard = (int) array_column($taxes->list(1), 'id', 'code')['JO-GST-16'];
+        $taxes->create(1, ['code' => 'GST-8.5', 'name' => 'Reduced', 'direction' => 'output', 'rate_bp' => 850]);
+        [$sent] = $this->sent();
+        [$accepted] = $this->sent();
+        foreach ($this->phases($accepted) as $phase) {
+            $this->pdo->exec("UPDATE sales_quotes SET status = 'accepted' WHERE id = (SELECT quote_id FROM prop_phase_quotes WHERE id = {$phase})");
+        }
+        $draft = $this->draft();
+        $before = [$about($sent), $about($accepted)];
+        self::assertSame([1600, 1600], [$before[0]['tax_bp'], $about($draft)['tax_bp']]);
+
+        $taxes->archive(1, $standard);
+        self::assertSame($before, [$about($sent), $about($accepted)]);
+        $p = $this->proposals->get(1, $draft);
+        self::assertSame([0, true, ['tax_over']], [$p['tax_bp'], $p['tax_over'], array_column($p['problems'], 'code')]);
+        self::assertSame(['code:gst-8.5', 'exempt', 'zero'], array_column($p['tax_rates'], 'category'));
+        $code = function () use ($draft): string {
+            try {
+                $this->proposals->send(1, $draft, self::AMRO, true);
+            } catch (\Whity\Core\Proposals\ProposalsRejectedException $e) {
+                return (string) $e->extra['code'];
+            }
+            self::fail('It went out without tax');
+        };
+        self::assertSame('tax_over', $code());
+
+        $p = $this->proposals->update(1, $draft, ['tax_category' => 'code:gst-8.5']);
+        self::assertSame([850, false, []], [$p['tax_bp'], $p['tax_over'], $p['problems']]);
+        $out = $this->proposals->send(1, $draft, self::AMRO, true)['proposal'];
+        self::assertSame(['sent', 850, $p['totals']['total_minor']], [$out['status'], $out['tax_bp'], $out['totals']['total_minor']]);
+
+        $free = $this->draft();
+        self::assertSame([], $this->proposals->update(1, $free, ['tax_category' => 'zero'])['problems'], 'no tax is a choice');
+        $this->refused('tax_category', fn () => $this->proposals->update(1, $free, ['tax_category' => 'code:' . str_repeat('a', 36)]));
+    }
+
     public function testItGoesOutEvenWhenThePaperCannotBeMade(): void
     {
         $this->render->throwOnRender = true;

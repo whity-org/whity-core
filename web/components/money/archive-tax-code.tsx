@@ -30,7 +30,7 @@ export function ArchiveTaxCode({ code, codes, onOpenChange, onDone }: { code: Ta
 
   const items = use.data?.items ?? 0;
   const mayMove = use.data?.may_move === true;
-  const others = codes.filter((c) => c.direction === 'output' && !c.archived && c.category !== code.category);
+  const others = codes.filter((c) => c.direction === 'output' && !c.archived && c.id !== code.id);
   const twice = (c: TaxCode) => others.some((o) => o.id !== c.id && taxCodeText(o, language) === taxCodeText(c, language));
   const ready = use.data !== null && (items === 0 || !mayMove || choice === 'leave' || (choice === 'move' && target !== ''));
 
