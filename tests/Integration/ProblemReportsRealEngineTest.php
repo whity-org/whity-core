@@ -449,7 +449,7 @@ final class ProblemReportsRealEngineTest extends TestCase
         self::assertTrue($this->data($this->visit(['words' => self::WORDS, 'email' => 'guest@example.com', 'language' => 'ar']))['answer_by_email']);
         $this->visit(['words' => 'No address']);
         self::assertCount(0, $this->mail, 'nothing goes to a typed address');
-        self::assertSame(0, (int) $this->value("SELECT COUNT(*) FROM jobs WHERE payload LIKE '%guest@example.com%'"));
+        self::assertSame(0, (int) $this->value("SELECT COUNT(*) FROM jobs WHERE CAST(payload AS TEXT) LIKE '%guest@example.com%'"));
 
         $answer = $this->as(self::AMRO, self::BAKERY, 'answer', ['number' => '1001'], ['body' => 'جرّب الآن <b>من فضلك</b>']);
         self::assertSame([201, true], [$answer->getStatusCode(), $this->body($answer)['emailed']]);

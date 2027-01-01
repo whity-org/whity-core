@@ -8,7 +8,7 @@ namespace Whity\Core\ProblemReports;
 final class ReportRefused extends \RuntimeException
 {
     /** @param array<string, int|string> $values what the sentence names, for the screens' own wording */
-    public function __construct(string $sentence, public readonly int $status, public readonly string $reason, public readonly array $values = [])
+    public function __construct(public readonly string $sentence, public readonly int $status, public readonly string $reason, public readonly array $values = [])
     {
         parent::__construct($sentence);
     }

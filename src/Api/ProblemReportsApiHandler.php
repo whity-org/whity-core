@@ -566,9 +566,10 @@ final class ProblemReportsApiHandler
         }
     }
 
+    /** The sentence was written for the person; no other exception's text gets here. */
     public static function refused(ReportRefused $e): Response
     {
-        return Response::error($e->getMessage(), $e->status, ['code' => $e->reason] + $e->values);
+        return Response::error($e->sentence, $e->status, ['code' => $e->reason] + $e->values);
     }
 
     private function limited(int $tenantId, int $profileId): ?Response

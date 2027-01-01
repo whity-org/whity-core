@@ -135,6 +135,11 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'GET /api/v1/public/plugin-forms/{key}',
                 ],
             ],
+            'problems on a public page' => [
+                'A visitor saying that a workspace\'s public page went wrong (WHIT-2180). The workspace is found by the page\'s own '
+                . 'key, token or @handle, or by the host, never from the body. It only adds a report there; nothing is read back.',
+                ['POST /api/v1/public/problem-reports', 'POST /api/v1/public/problem-reports/{page}/{key}'],
+            ],
             'customer area' => [
                 'A customer\'s own records at /@handle. The handler checks an active membership in the handle\'s '
                 . 'workspace and reads only through CustomerRecords, which binds the workspace and the person\'s own contacts.',
@@ -202,7 +207,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 130: an invitation page saying it was opened; the invited person isn't signed in, and every token gets the same answer (WHIT-2025).
         // 137: a computer that prints: pairing with a one-time code, then its own jobs with its own credential (WHIT-2155).
         // 138: whether the email with a sign-in code came back, told only to the browser that asked for the code (WHIT-2260).
-        self::assertLessThanOrEqual(138, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 140: reporting a problem on a workspace's public page, by the host or by the page's key (WHIT-2180).
+        self::assertLessThanOrEqual(140, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */
