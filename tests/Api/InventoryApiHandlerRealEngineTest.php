@@ -206,6 +206,28 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertNull($cleared['purchase_price_minor'], 'somebody who sees it may clear it');
     }
 
+    /** #3460: a quote's line shows the item's tax before it is saved, whoever writes it. */
+    public function testAnItemSaysTheTaxItIsSoldAtWithoutAccountingPermission(): void
+    {
+        TenantContext::setTenantId(1);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $profile, string $permission): bool => str_starts_with($permission, 'inventory:'));
+        $this->handler = ($this->handlerFor)($roles);
+        $make = fn (string $sku, string $category): array => $this->call('createItem', 'POST', '/api/inventory/items', ['name' => $sku, 'unit' => 'pc', 'sku' => $sku, 'tax_category' => $category])['body']['data'];
+        $cake = $make('CAKE', 'standard');
+        $make('CUP', '');
+        self::assertNull($cake['sale_tax_bp'], 'the workspace has no tax codes yet');
+        self::assertSame(0, $this->stored('SELECT COUNT(*) FROM acc_books'), 'and looking at items makes none');
+
+        $books = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        (new \Whity\Core\Accounting\Taxes($books, new \Whity\Core\Accounting\AccountingWorkspace($books, static fn (int $t): string => 'JOD')))->list(1);
+
+        $rates = fn (array $items): array => array_column($items, 'sale_tax_bp', 'name');
+        self::assertEquals(['CAKE' => 1600, 'CUP' => null], $rates($this->call('listItems', 'GET', '/api/inventory/items')['body']['data']));
+        self::assertSame(1600, $this->call('showItem', 'GET', '/api/inventory/items/' . $cake['id'], null, ['id' => (string) $cake['id']])['body']['data']['sale_tax_bp']);
+        self::assertSame(1600, $this->call('lookupItem', 'GET', '/api/inventory/items/lookup?code=CAKE')['body']['data']['item']['sale_tax_bp']);
+    }
+
     public function testAdjustmentsCountsTransfersAndSettingsThroughTheRoutes(): void
     {
         TenantContext::setTenantId(1);

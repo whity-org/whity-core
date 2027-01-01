@@ -6,6 +6,7 @@ namespace Whity\Core\Sales;
 
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices;
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
@@ -673,7 +674,8 @@ final class SalesOrders
         $locationId = InventoryDb::int($row['location_id']);
         $held = $this->reservations->heldByLine($tenantId, self::SOURCE, $id);
         $order['location_name'] = $locationId === null ? null : $this->placeName($tenantId, $locationId);
-        $order['lines'] = array_map(function (array $l) use ($tenantId, $locationId, $held): array {
+        $rates = $this->items->saleTaxRates($tenantId, $this->today($tenantId));
+        $order['lines'] = array_map(function (array $l) use ($tenantId, $locationId, $held, $rates): array {
             $dec = static fn (int $steps): string => (new Quantity($steps, $l['quantity_decimals']))->toDecimal();
             $stock = null;
             if ($locationId !== null && $l['needs_delivery'] && $l['variant_id'] !== null) {
@@ -691,7 +693,8 @@ final class SalesOrders
                 'invoiced' => $dec($l['invoiced']), 'to_deliver' => $l['needs_delivery'] ? $dec(max(0, $l['quantity'] - $l['delivered'])) : '0',
                 'to_invoice' => $dec(max(0, $l['quantity'] - $l['invoiced'])), 'needs_delivery' => $l['needs_delivery'],
                 'price_minor' => $l['price_minor'], 'discount_bp' => $l['discount_bp'], 'tax_category' => $l['tax_category'],
-                'tax_bp' => $l['tax_bp'], 'line_total_minor' => $l['line_total_minor'], 'stock' => $stock,
+                'tax_bp' => $l['tax_bp'], 'item_tax_bp' => Taxes::rateOf($rates, $l['item_tax_category']),
+                'line_total_minor' => $l['line_total_minor'], 'stock' => $stock,
             ];
         }, $this->lineRows($tenantId, $id));
         $order['deliveries'] = array_map(
@@ -920,7 +923,12 @@ final class SalesOrders
             'base_quantity' => $steps['steps'],
             'needs_delivery' => $found['item']['kind'] !== 'service',
             'price_minor' => self::price($field, $line['price_minor'] ?? null, $default),
-        ] + self::rates($field, $line, (string) ($found['item']['tax_category'] ?? ''));
+        ] + self::rates(
+            $field,
+            $line,
+            (string) ($found['item']['tax_category'] ?? ''),
+            fn (string $category): ?int => Taxes::rateOf($this->items->saleTaxRates($tenantId, $this->today($tenantId)), $category)
+        );
     }
 
     private static function price(string $field, mixed $price, int $default): int
@@ -935,9 +943,10 @@ final class SalesOrders
 
     /**
      * @param array<string, mixed> $line
+     * @param (\Closure(string): ?int)|null $own an item's own rate from its category, for a tax left out; null for a free line
      * @return array{discount_bp: int, tax_bp: int, tax_category: string}
      */
-    private static function rates(string $field, array $line, string $category): array
+    private static function rates(string $field, array $line, string $category, ?\Closure $own = null): array
     {
         foreach (['discount_bp', 'tax_bp'] as $bp) {
             $v = $line[$bp] ?? 0;
@@ -946,11 +955,13 @@ final class SalesOrders
             }
         }
         $given = $line['tax_category'] ?? null;
+        $category = is_string($given) ? mb_substr(trim($given), 0, 40) : $category;
 
         return [
             'discount_bp' => (int) ($line['discount_bp'] ?? 0),
-            'tax_bp' => (int) ($line['tax_bp'] ?? 0),
-            'tax_category' => is_string($given) ? mb_substr(trim($given), 0, 40) : $category,
+            // Left out isn't 0: an item then has its own tax, and a typed 0 stays 0.
+            'tax_bp' => (int) ($line['tax_bp'] ?? ($own === null ? 0 : $own($category)) ?? 0),
+            'tax_category' => $category,
         ];
     }
 
@@ -1120,7 +1131,7 @@ final class SalesOrders
     }
 
     /**
-     * @return list<array{id: int, variant_id: ?int, unit_id: ?int, item_id: ?int, sku: ?string, unit: ?string, base_unit: ?string,
+     * @return list<array{id: int, variant_id: ?int, unit_id: ?int, item_id: ?int, item_tax_category: string, sku: ?string, unit: ?string, base_unit: ?string,
      *     base_decimals: ?int, description: string, quantity: int, quantity_decimals: int, base_quantity: ?int, base_delivered: int,
      *     delivered: int, invoiced: int, needs_delivery: bool, price_minor: int, discount_bp: int, tax_category: string, tax_bp: int,
      *     line_total_minor: int}>
@@ -1130,7 +1141,7 @@ final class SalesOrders
         $rows = $this->db->all(
             'SELECT l.id, l.variant_id, l.unit_id, l.description, l.quantity, l.quantity_decimals, l.base_quantity, l.delivered_quantity,
                     l.invoiced_quantity, l.needs_delivery, l.price_minor, l.discount_bp, l.tax_category, l.tax_bp, l.line_total_minor,
-                    v.item_id, v.sku, u.code AS unit, bu.code AS base_unit, bu.decimals AS base_decimals,
+                    v.item_id, v.sku, i.tax_category AS item_tax_category, u.code AS unit, bu.code AS base_unit, bu.decimals AS base_decimals,
                     (SELECT SUM(dl.base_quantity) FROM sales_delivery_lines dl WHERE dl.tenant_id = l.tenant_id AND dl.order_line_id = l.id) AS base_delivered
                FROM sales_order_lines l
                LEFT JOIN inv_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
@@ -1144,7 +1155,7 @@ final class SalesOrders
 
         return array_map(static fn (array $r): array => [
             'id' => (int) $r['id'], 'variant_id' => InventoryDb::int($r['variant_id']), 'unit_id' => InventoryDb::int($r['unit_id']),
-            'item_id' => InventoryDb::int($r['item_id']), 'sku' => is_string($r['sku']) ? $r['sku'] : null,
+            'item_id' => InventoryDb::int($r['item_id']), 'item_tax_category' => (string) $r['item_tax_category'], 'sku' => is_string($r['sku']) ? $r['sku'] : null,
             'unit' => is_string($r['unit']) ? $r['unit'] : null, 'base_unit' => is_string($r['base_unit']) ? $r['base_unit'] : null,
             'base_decimals' => InventoryDb::int($r['base_decimals']), 'description' => (string) $r['description'],
             'quantity' => (int) $r['quantity'], 'quantity_decimals' => (int) $r['quantity_decimals'],

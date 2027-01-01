@@ -227070,6 +227070,11 @@
                     "tax_category": {
                         "type": "string"
                     },
+                    "sale_tax_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it."
+                    },
                     "owner_plugin": {
                         "type": "string",
                         "nullable": true
@@ -261285,6 +261290,11 @@
                     "tax_bp": {
                         "type": "integer"
                     },
+                    "item_tax_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The item's own tax rate today in basis points: what the line gets when it is saved without `tax_bp`. Null for a free line, or an item with no rate."
+                    },
                     "line_total_minor": {
                         "type": "integer"
                     },
@@ -261856,6 +261866,11 @@
                     "tax_bp": {
                         "type": "integer"
                     },
+                    "item_tax_bp": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The item's own tax rate today in basis points: what the line gets when it is saved without `tax_bp`. Null for a free line, or an item with no rate."
+                    },
                     "line_total_minor": {
                         "type": "integer",
                         "description": "Quantity times price, less the discount."
@@ -261900,7 +261915,7 @@
                     },
                     "tax_bp": {
                         "type": "integer",
-                        "description": "Tax rate in basis points, 0 to 10000 (1600 is 16%)."
+                        "description": "Tax rate in basis points, 0 to 10000 (1600 is 16%). Left out, an item line takes the item's own rate: the sales tax code for its tax category today, or no tax when it has none. A free line then has no tax. 0 is kept as 0."
                     },
                     "tax_category": {
                         "type": "string",

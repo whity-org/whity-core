@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
@@ -683,11 +684,12 @@ final class Quotes
         ) ?? throw SalesRejectedException::notFound('Quote');
         $quote = $this->present($tenantId, $row);
         $quote['contact_email'] = (string) ($row['contact_email'] ?? '');
+        $rates = $this->items->saleTaxRates($tenantId, $this->today($tenantId)->format('Y-m-d'));
         $quote['lines'] = array_map(static fn (array $l): array => [
             'id' => $l['id'], 'variant_id' => $l['variant_id'], 'item_id' => $l['item_id'], 'sku' => $l['sku'], 'unit' => $l['unit'],
             'description' => $l['description'], 'quantity' => (new Quantity($l['quantity'], $l['quantity_decimals']))->toDecimal(),
             'price_minor' => $l['price_minor'], 'discount_bp' => $l['discount_bp'], 'tax_category' => $l['tax_category'],
-            'tax_bp' => $l['tax_bp'], 'line_total_minor' => $l['line_total_minor'],
+            'tax_bp' => $l['tax_bp'], 'item_tax_bp' => Taxes::rateOf($rates, $l['item_tax_category']), 'line_total_minor' => $l['line_total_minor'],
         ], $this->lineRows($tenantId, $id));
         $quote['conversions'] = [];
         foreach ($this->conversionsOf($tenantId, $id) as $key => $c) {
@@ -913,7 +915,12 @@ final class Quotes
             'quantity_decimals' => (int) ($this->units->row($tenantId, $steps['unit_id'])['decimals'] ?? 0),
             'base_quantity' => $steps['steps'],
             'price_minor' => self::price($field, $line['price_minor'] ?? null, $default),
-        ] + self::rates($field, $line, (string) ($found['item']['tax_category'] ?? ''));
+        ] + self::rates(
+            $field,
+            $line,
+            (string) ($found['item']['tax_category'] ?? ''),
+            fn (string $category): ?int => Taxes::rateOf($this->items->saleTaxRates($tenantId, $this->today($tenantId)->format('Y-m-d')), $category)
+        );
     }
 
     private static function price(string $field, mixed $price, int $default): int
@@ -928,9 +935,10 @@ final class Quotes
 
     /**
      * @param array<string, mixed> $line
+     * @param (\Closure(string): ?int)|null $own an item's own rate from its category, for a tax left out; null for a free line
      * @return array{discount_bp: int, tax_bp: int, tax_category: string}
      */
-    private static function rates(string $field, array $line, string $category): array
+    private static function rates(string $field, array $line, string $category, ?\Closure $own = null): array
     {
         foreach (['discount_bp', 'tax_bp'] as $bp) {
             $v = $line[$bp] ?? 0;
@@ -939,11 +947,13 @@ final class Quotes
             }
         }
         $given = $line['tax_category'] ?? null;
+        $category = is_string($given) ? mb_substr(trim($given), 0, 40) : $category;
 
         return [
             'discount_bp' => (int) ($line['discount_bp'] ?? 0),
-            'tax_bp' => (int) ($line['tax_bp'] ?? 0),
-            'tax_category' => is_string($given) ? mb_substr(trim($given), 0, 40) : $category,
+            // Left out isn't 0: an item then has its own tax, and a typed 0 stays 0.
+            'tax_bp' => (int) ($line['tax_bp'] ?? ($own === null ? 0 : $own($category)) ?? 0),
+            'tax_category' => $category,
         ];
     }
 
@@ -1022,7 +1032,7 @@ final class Quotes
     {
         $rows = $this->db->all(
             'SELECT l.id, l.variant_id, l.unit_id, l.description, l.quantity, l.quantity_decimals, l.base_quantity, l.price_minor, l.discount_bp,
-                    l.tax_category, l.tax_bp, l.line_total_minor, v.item_id, v.sku, u.code AS unit, bu.decimals AS base_decimals
+                    l.tax_category, l.tax_bp, l.line_total_minor, v.item_id, v.sku, i.tax_category AS item_tax_category, u.code AS unit, bu.decimals AS base_decimals
                FROM sales_quote_lines l
                LEFT JOIN inv_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
                LEFT JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
@@ -1035,7 +1045,7 @@ final class Quotes
 
         return array_map(static fn (array $r): array => [
             'id' => (int) $r['id'], 'variant_id' => InventoryDb::int($r['variant_id']), 'unit_id' => InventoryDb::int($r['unit_id']),
-            'item_id' => InventoryDb::int($r['item_id']), 'sku' => is_string($r['sku']) ? $r['sku'] : null,
+            'item_id' => InventoryDb::int($r['item_id']), 'item_tax_category' => (string) $r['item_tax_category'], 'sku' => is_string($r['sku']) ? $r['sku'] : null,
             'unit' => is_string($r['unit']) ? $r['unit'] : null, 'description' => (string) $r['description'],
             'quantity' => (int) $r['quantity'], 'quantity_decimals' => (int) $r['quantity_decimals'],
             'base_quantity' => InventoryDb::int($r['base_quantity']), 'base_decimals' => InventoryDb::int($r['base_decimals']),

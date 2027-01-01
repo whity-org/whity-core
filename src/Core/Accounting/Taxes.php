@@ -101,6 +101,40 @@ final class Taxes
     }
 
     /**
+     * What items of each tax category are sold at on a date, in basis points,
+     * picked as {@see self::codeFor()} picks a code. It only reads: looking at
+     * an item never sets up books, so a workspace without them has no rates.
+     *
+     * @return array<array-key, int> category => basis points
+     */
+    public static function saleRates(AccountingDb $db, int $tenantId, string $date): array
+    {
+        $rates = [];
+        foreach ($db->all(
+            "SELECT category, rate_bp FROM acc_tax_codes
+              WHERE tenant_id = :tenant_id AND direction = 'output' AND category <> '' AND archived_at IS NULL
+                AND (valid_from IS NULL OR valid_from <= :date) AND (valid_to IS NULL OR valid_to >= :date2)
+              ORDER BY valid_from DESC, id",
+            [':tenant_id' => $tenantId, ':date' => $date, ':date2' => $date]
+        ) as $row) {
+            $rates[(string) $row['category']] ??= (int) $row['rate_bp'];
+        }
+
+        return $rates;
+    }
+
+    /**
+     * An item's own rate among {@see self::saleRates()}; null when it has no
+     * category or nothing is sold under it, so no tax is guessed.
+     *
+     * @param array<array-key, int> $rates
+     */
+    public static function rateOf(array $rates, string $category): ?int
+    {
+        return $rates[strtolower(trim($category))] ?? null;
+    }
+
+    /**
      * The sales code for a line a customer already accepted at a rate, valid on
      * a date (#3460): its category's code when that has the rate, else a code
      * with exactly this rate. Null when none has it, so nobody is charged a

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Accounting\Taxes;
 use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\i18n\WorkspaceTimeZone;
 use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
@@ -113,7 +115,7 @@ final class InventoryApiHandler
             ], $perPage, ($page - 1) * $perPage, $places);
 
             return Response::json($places->stamp([
-                'data' => $this->worth($tenantId, $actor, $result['data']),
+                'data' => $this->sold($tenantId, $actor, $result['data']),
                 'pagination' => [
                     'page' => $page,
                     'perPage' => $perPage,
@@ -133,21 +135,23 @@ final class InventoryApiHandler
                 return Response::error('No item has that barcode or SKU', 404);
             }
 
-            return Response::json(['data' => $this->worth($tenantId, $actor, $hit)]);
+            $hit['item'] = $this->sold($tenantId, $actor, [$hit['item']])[0];
+
+            return Response::json(['data' => $hit]);
         });
     }
 
     public function createItem(Request $request): Response
     {
         return $this->run($request, 'create', function (int $tenantId, ?int $actor) use ($request): Response {
-            return Response::json(['data' => $this->worth($tenantId, $actor, $this->items->create($tenantId, JsonBody::parsed($request), $actor, $this->permissions($tenantId, $actor)))], 201);
+            return Response::json(['data' => $this->sold($tenantId, $actor, [$this->items->create($tenantId, JsonBody::parsed($request), $actor, $this->permissions($tenantId, $actor))])[0]], 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function showItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'show', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->show($tenantId, (int) $params['id'], $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ)))]));
+        return $this->run($request, 'show', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->sold($tenantId, $actor, [$this->items->show($tenantId, (int) $params['id'], $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ))])[0]]));
     }
 
     /** @param array<string, string> $params */
@@ -160,20 +164,20 @@ final class InventoryApiHandler
                 $body = $this->keepBuyingPrices($tenantId, (int) $params['id'], $body);
             }
 
-            return Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->update($tenantId, (int) $params['id'], $body, $actor, $can)))]);
+            return Response::json(['data' => $this->sold($tenantId, $actor, [$this->theirs($tenantId, $actor, $this->items->update($tenantId, (int) $params['id'], $body, $actor, $can))])[0]]);
         });
     }
 
     /** @param array<string, string> $params */
     public function archiveItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], true, $actor)))]));
+        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->sold($tenantId, $actor, [$this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], true, $actor))])[0]]));
     }
 
     /** @param array<string, string> $params */
     public function restoreItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], false, $actor)))]));
+        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->sold($tenantId, $actor, [$this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], false, $actor))])[0]]));
     }
 
     // ── places ──────────────────────────────────────────────────────────
@@ -807,6 +811,25 @@ final class InventoryApiHandler
 
             return Response::error('Something went wrong with inventory. Try again.', 500);
         }
+    }
+
+    /**
+     * Items as they are answered: their worth hidden where it must be, and
+     * `sale_tax_bp`, the tax a quote or order line gets when it names none
+     * (#3460). The rate is no secret of the books: whoever reads the item
+     * reads it, so a person who writes quotes needs no accounting permission.
+     *
+     * @param list<array<string, mixed>> $items
+     * @return list<array<string, mixed>>
+     */
+    private function sold(int $tenantId, ?int $actor, array $items): array
+    {
+        $rates = $this->items->saleTaxRates($tenantId, (new WorkspaceTimeZone($this->settings))->now($tenantId)->format('Y-m-d'));
+
+        return array_map(
+            fn (array $item): array => $this->worth($tenantId, $actor, $item) + ['sale_tax_bp' => Taxes::rateOf($rates, (string) $item['tax_category'])],
+            $items
+        );
     }
 
     /**
