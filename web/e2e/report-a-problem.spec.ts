@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { createAuthedApi } from './support/api';
+import { SYSTEM_ADMIN } from './support/constants';
 import { speak } from './support/phone';
 import { adminStatePath, userStatePath } from './support/storage';
 
@@ -133,11 +134,18 @@ test.describe('signed in', () => {
 
 test.describe('from a public form', () => {
   let api: APIRequestContext;
+  let platform: APIRequestContext;
+  let withoutCheck = false;
   let formId = 0;
   let slug = '';
+  const BOT_CHECK = '/api/v1/settings/public-forms/bot-check';
 
   test.beforeAll(async ({ baseURL }) => {
     api = await createAuthedApi(baseURL!);
+    // This test server has no bot check, and takes public reports only when it is told that none is needed.
+    platform = await createAuthedApi(baseURL!, SYSTEM_ADMIN);
+    withoutCheck = (await (await platform.get(BOT_CHECK)).json()).data.allow_without_bot_check;
+    expect((await platform.put(BOT_CHECK, { data: { allow_without_bot_check: true } })).ok()).toBe(true);
     const made = async (path: string, data?: unknown) => {
       const response = await api.post(path, data === undefined ? {} : { data });
       expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBe(true);
@@ -149,6 +157,8 @@ test.describe('from a public form', () => {
     slug = (await made(`/api/v1/forms/${formId}/public-link`, {})).public_slug as string;
   });
   test.afterAll(async () => {
+    await platform.put(BOT_CHECK, { data: { allow_without_bot_check: withoutCheck } });
+    await platform.dispose();
     await api.delete(`/api/v1/forms/${formId}/public-link`);
     await api.post(`/api/v1/forms/${formId}/archive`);
     await api.dispose();
