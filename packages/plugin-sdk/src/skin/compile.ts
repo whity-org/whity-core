@@ -172,7 +172,8 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
   }
 
   // A heading font's own 700 is used without asking, in headings only (docs/design/50-skins.md, question 6).
-  const headingWeight = type.headingWeight ?? (weightsOf(skin, 'heading').has(700) ? 700 : 600);
+  // A weight the brand names is used as it is, 600 too; "standard" is Whity's own, lighter on card titles.
+  const headingWeight = type.headingWeight ?? (weightsOf(skin, 'heading').has(700) ? 700 : 'standard');
 
   // Half a marker leaves letters half on the page: they must read on both, or the whole line is marked.
   const all = fullColours(compiled.light, 'light');
@@ -186,7 +187,7 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
       id: skin.id,
       version: skin.version,
       name: skin.name,
-      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard', 'heading-weight': headingWeight === 600 ? 'standard' : headingWeight === 700 ? 'bold' : String(headingWeight), numbers: type.numbers ?? 'mono',
+      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard', 'heading-weight': headingWeight === 700 ? 'bold' : String(headingWeight), numbers: type.numbers ?? 'mono',
         'label-weight': type.labelWeight === undefined ? 'standard' : String(type.labelWeight), 'heading-mark': mark, 'text-line': type.textLine ?? 'standard', ...icons },
       fonts: (skin.fonts ?? []).map((font) => ({
         variable: `font-skin-${font.id}`,
