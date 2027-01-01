@@ -20,11 +20,22 @@ async function as<T>(browser: Browser, storageState: string, what: (page: Page) 
   }
 }
 
-/** The menu with every group open, so that an entry that is missing is missing and not folded away. */
-async function openMenu(page: Page): Promise<void> {
+/** Every entry of the menu. Opening one group closes the last, so they are read one by one. */
+async function menu(page: Page): Promise<string[]> {
   await expect(page.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
-  const closed = page.locator('[data-slot="app-sidebar-group-toggle"][aria-expanded="false"]');
-  while ((await closed.count()) > 0) await closed.first().click();
+  const toggles = page.locator('[data-slot="app-sidebar-group-toggle"]');
+  const found = new Set<string>();
+  const read = async () => {
+    for (const name of await page.getByRole('navigation', { name: 'Main' }).getByRole('link').allInnerTexts()) found.add(name.trim());
+  };
+  await read();
+  for (let i = 0; i < (await toggles.count()); i++) {
+    const toggle = toggles.nth(i);
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await read();
+  }
+  return [...found];
 }
 
 /** Reported through the same door as the screens, with a small real picture. */
@@ -70,7 +81,9 @@ for (const withPicture of [true, false]) {
 
     // The list, from the menu, which says how many are new.
     await page.goto('/dashboard');
-    await openMenu(page);
+    const group = page.locator('[data-slot="app-sidebar-group-toggle"][data-group-id="platform"]');
+    await expect(group).toBeVisible();
+    if ((await group.getAttribute('aria-expanded')) === 'false') await group.click();
     const entry = page.getByRole('link', { name: /^Problem reports/ });
     await expect(entry).toContainText(/\d/);
     await entry.click();
@@ -145,8 +158,7 @@ for (const withPicture of [true, false]) {
 test('somebody without the permission has no menu entry and no page', async ({ browser }) => {
   await as(browser, userStatePath, async (member) => {
     await member.goto('/dashboard');
-    await openMenu(member);
-    await expect(member.getByRole('link', { name: /^Problem reports|^Passed-on reports/ })).toHaveCount(0);
+    expect((await menu(member)).filter((name) => /Problem reports|Passed-on reports/.test(name))).toEqual([]);
     await member.goto('/admin/problem-reports');
     await expect(member.getByText('You don’t have access to problem reports')).toBeVisible();
     await member.goto('/admin/passed-on-problem-reports');
@@ -158,7 +170,7 @@ test('an administrator of a workspace can’t open what others passed on', async
   await page.goto('/admin/passed-on-problem-reports');
   await expect(page.getByText(/You don’t have access/)).toBeVisible();
   await page.goto('/dashboard');
-  await openMenu(page);
-  await expect(page.getByRole('link', { name: /^Problem reports/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Passed-on reports' })).toHaveCount(0);
+  const entries = await menu(page);
+  expect(entries.some((name) => name.startsWith('Problem reports'))).toBe(true);
+  expect(entries.some((name) => name.startsWith('Passed-on reports'))).toBe(false);
 });
