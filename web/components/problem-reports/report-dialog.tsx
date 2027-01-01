@@ -51,17 +51,26 @@ function Note({ icon, tone, alert = false, children }: { icon: 'image' | 'lock' 
   );
 }
 
-/** Shown from the file itself. */
+/** Drawn from the file itself: only its pixels ever reach the page. */
 function Preview({ file, alt }: { file: Blob; alt: string }) {
-  const [src, setSrc] = useState<string>();
+  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const made = URL.createObjectURL(file);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address exists only while this file is shown
-    setSrc(made);
-    return () => URL.revokeObjectURL(made);
+    let gone = false;
+    void (async () => {
+      const image = await createImageBitmap(file);
+      const at = canvas.current;
+      if (!gone && at !== null) {
+        at.width = image.width;
+        at.height = image.height;
+        at.getContext('2d')?.drawImage(image, 0, 0);
+      }
+      image.close();
+    })().catch(() => {}); // A file that is no picture stays empty here, and the server says so.
+    return () => {
+      gone = true;
+    };
   }, [file]);
-  // eslint-disable-next-line @next/next/no-img-element -- a file made in this page
-  return <img src={src} alt={alt} className="block max-h-96 w-full rounded-control border border-border object-contain object-top" data-testid="report-preview" />;
+  return <canvas ref={canvas} role="img" aria-label={alt} className="block max-h-96 w-full rounded-control border border-border object-contain object-top" data-testid="report-preview" />;
 }
 
 export function ReportDialog({

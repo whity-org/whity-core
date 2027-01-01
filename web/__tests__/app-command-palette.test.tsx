@@ -12,6 +12,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const push = jest.fn();
+jest.mock('@/components/problem-reports/report-problem', () => ({ ReportInBar: () => null, ReportInEditor: () => null, ReportOffer: () => null }));
 jest.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useRouter: () => ({ push }) }));
 
 let mockNav: { id: string; href: string; label: string; icon?: string; group?: string }[] = [];

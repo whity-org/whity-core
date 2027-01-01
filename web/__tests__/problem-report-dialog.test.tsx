@@ -27,10 +27,6 @@ const open = async () => {
   return dialog;
 };
 
-beforeAll(() => {
-  URL.createObjectURL = () => 'blob:picture';
-  URL.revokeObjectURL = () => {};
-});
 beforeEach(async () => {
   send.mockReset();
   forgetSteps();
