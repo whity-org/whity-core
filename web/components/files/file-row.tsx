@@ -13,7 +13,8 @@ import { fileSize, isPicture, kindName } from '@/lib/files/check-file';
 export function useFileSize(): (bytes: number) => string {
   const apart = useLeftToRight();
 
-  return (bytes) => apart(fileSize(bytes));
+  // The number and its unit stay on one line.
+  return (bytes) => apart(fileSize(bytes).replace(' ', '\u00a0'));
 }
 
 export function useLeftToRight(): (words: string) => string {
