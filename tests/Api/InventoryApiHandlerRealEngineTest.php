@@ -228,6 +228,72 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         self::assertSame(1600, $this->call('lookupItem', 'GET', '/api/inventory/items/lookup?code=CAKE')['body']['data']['item']['sale_tax_bp']);
     }
 
+    /** WHIT-2334: the item form's choices, for somebody with no accounting permission. */
+    public function testTheTaxesAnItemCanHaveAreTheWorkspacesOwnAndLookingMakesNoBooks(): void
+    {
+        $choices = fn (): array => $this->call('taxRates', 'GET', '/api/inventory/tax-rates')['body']['data'];
+        TenantContext::setTenantId(1);
+        self::assertSame([], $this->call('taxRates', 'GET', '/api/inventory/tax-rates')['body']['data']);
+        self::assertSame([0, 0], [$this->stored('SELECT COUNT(*) FROM acc_books'), $this->stored('SELECT COUNT(*) FROM acc_tax_codes')]);
+
+        $books = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        $taxes = new \Whity\Core\Accounting\Taxes($books, new \Whity\Core\Accounting\AccountingWorkspace($books, static fn (int $t): string => 'JOD'));
+        $taxes->create(1, ['code' => 'RED-8', 'name' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'direction' => 'output', 'rate_bp' => 800, 'category' => 'reduced_8']);
+        $taxes->create(1, ['code' => 'OLD', 'name' => 'Old', 'direction' => 'output', 'rate_bp' => 700, 'category' => 'old', 'valid_to' => '2020-01-01']);
+        $taxes->create(1, ['code' => 'BUY', 'name' => 'Buying', 'direction' => 'input', 'rate_bp' => 500, 'category' => 'buying']);
+        $taxes->create(2, ['code' => 'LUX', 'name' => 'Luxury', 'direction' => 'output', 'rate_bp' => 2500, 'category' => 'luxury']);
+
+        self::assertSame(['standard' => 1600, 'reduced_8' => 800, 'exempt' => 0, 'zero' => 0], array_column($choices(), 'rate_bp', 'category'));
+        self::assertSame(['category' => 'reduced_8', 'name' => 'Reduced', 'names' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'rate_bp' => 800], $choices()[1], 'and nothing else from the books');
+
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        self::assertSame(['luxury', 'standard', 'exempt', 'zero'], array_column($choices(), 'category'));
+    }
+
+    public function testARateNoTaxAndNotSetAreKeptApart(): void
+    {
+        TenantContext::setTenantId(1);
+        $books = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        (new \Whity\Core\Accounting\Taxes($books, new \Whity\Core\Accounting\AccountingWorkspace($books, static fn (int $t): string => 'JOD')))->list(1);
+        $item = $this->call('createItem', 'POST', '/api/inventory/items', ['name' => 'Cake'])['body']['data'];
+        $params = ['id' => (string) $item['id']];
+        $path = '/api/inventory/items/' . $item['id'];
+        self::assertSame(['', null], [$item['tax_category'], $item['sale_tax_bp']], 'a new item is not set');
+
+        foreach ([['standard', 1600], ['zero', 0], ['exempt', 0], ['', null], ['luxury', null]] as [$category, $rate]) {
+            $this->call('updateItem', 'PATCH', $path, ['tax_category' => $category], $params);
+            $this->call('updateItem', 'PATCH', $path, ['sale_price_minor' => 5000], $params);
+            $shown = $this->call('showItem', 'GET', $path, null, $params)['body']['data'];
+            self::assertSame([$category, $rate], [$shown['tax_category'], $shown['sale_tax_bp']], 'kept when something else is saved');
+        }
+    }
+
+    /** The price and the tax are the same route and the same permission. */
+    public function testOnlyWhoeverMayChangeThePriceChangesTheTax(): void
+    {
+        TenantContext::setTenantId(1);
+        $item = $this->call('createItem', 'POST', '/api/inventory/items', ['name' => 'Cake', 'sale_price_minor' => 1000, 'tax_category' => 'standard'])['body']['data'];
+        $needs = array_column(array_filter(InventoryApiSchemas::routes(), static fn (array $r): bool => $r['method'] === 'PATCH' && $r['path'] === '/api/inventory/items/{id:\d+}'), 'requiredPermission')[0];
+        $change = function (array $held, array $body) use ($item, $needs): int {
+            $roles = $this->createStub(RoleChecker::class);
+            $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $profile, string $permission): bool => in_array($permission, $held, true));
+            $handler = ($this->handlerFor)($roles);
+            $request = new Request('PATCH', '/api/inventory/items/' . $item['id'], ['Content-Type' => 'application/json', 'Authorization' => 'Bearer test'], (string) json_encode($body));
+            $request->setAttribute(Request::ATTR_JWT_CLAIMS, ['type' => 'access', 'profile_id' => 11]);
+
+            return (new \Whity\Http\RbacMiddleware($this->createStub(\Whity\Auth\JwtParser::class), $roles))
+                ->handle($request, static fn (Request $r) => $handler->updateItem($r, ['id' => (string) $item['id']]), null, $needs)->getStatusCode();
+        };
+        $stored = fn (): array => array_intersect_key($this->call('showItem', 'GET', '/', null, ['id' => (string) $item['id']])['body']['data'], ['sale_price_minor' => 1, 'tax_category' => 1]);
+
+        $others = ['inventory:read', 'accounting:settings', 'invoices:write', 'quotes:write', 'purchases:write'];
+        self::assertSame([403, 403], [$change($others, ['sale_price_minor' => 1]), $change($others, ['tax_category' => 'zero'])]);
+        self::assertSame(['sale_price_minor' => 1000, 'tax_category' => 'standard'], $stored());
+        self::assertSame(200, $change(['inventory:read', 'inventory:write'], ['sale_price_minor' => 2000, 'tax_category' => 'zero']));
+        self::assertSame(['sale_price_minor' => 2000, 'tax_category' => 'zero'], $stored());
+    }
+
     public function testAdjustmentsCountsTransfersAndSettingsThroughTheRoutes(): void
     {
         TenantContext::setTenantId(1);

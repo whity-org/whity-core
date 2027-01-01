@@ -158,6 +158,16 @@ final class ItemService
         return Taxes::saleRates(new AccountingDb($this->db->pdo), $tenantId, $date);
     }
 
+    /**
+     * The sales taxes an item here can be given on a date.
+     *
+     * @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}>
+     */
+    public function saleTaxes(int $tenantId, string $date): array
+    {
+        return Taxes::saleCategories(new AccountingDb($this->db->pdo), $tenantId, $date);
+    }
+
     /** @return array<string, mixed>|null */
     public function row(int $tenantId, int $itemId): ?array
     {

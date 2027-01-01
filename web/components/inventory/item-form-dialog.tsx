@@ -21,7 +21,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { ItemTaxField } from '@/components/inventory/item-tax';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { useFetch } from '@/hooks/useFetch';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
@@ -105,6 +107,9 @@ export function ItemFormDialog({
   const [purchasePrice, setPurchasePrice] = useState(
     item?.purchase_price_minor != null ? toDecimalString(item.purchase_price_minor, currency) : ''
   );
+  const storedTax = item?.tax_category ?? '';
+  const [tax, setTax] = useState(storedTax);
+  const taxRates = useFetch(() => inventoryApi.taxRates(), []);
   const [hasVariants, setHasVariants] = useState(false);
   const [optionName, setOptionName] = useState('');
   const [optionValues, setOptionValues] = useState('');
@@ -132,6 +137,8 @@ export function ItemFormDialog({
       kind,
       sale_price_minor: price(salePrice),
       ...(seesBuying ? { purchase_price_minor: price(purchasePrice) } : {}),
+      // Only when chosen here, so saving something else keeps whatever the item holds.
+      ...(tax !== storedTax ? { tax_category: tax } : {}),
     };
     if (kind !== 'service') {
       if (shelfLife.trim() !== '' && !/^\d{1,5}$/.test(shelfLife.trim())) {
@@ -309,6 +316,7 @@ export function ItemFormDialog({
               </label>
               <MoneyInput id="item-sale-price" currency={currency} value={salePrice} onValueChange={setSalePrice} />
             </div>
+            <ItemTaxField stored={storedTax} value={tax} onChange={setTax} rates={taxRates.data} failed={taxRates.error !== null} />
             {seesBuying && (
               <div className="space-y-1.5">
                 <label className="text-sm font-medium" htmlFor="item-purchase-price">

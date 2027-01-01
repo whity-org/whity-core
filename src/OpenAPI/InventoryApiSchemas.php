@@ -50,6 +50,13 @@ final class InventoryApiSchemas
                 'request' => 'InventoryCategoryRequest',
                 'responses' => [201 => self::json('The category', self::data(SchemaBuilder::ref('InventoryCategory')))] + $refused + self::auth(),
             ]),
+            self::route('GET', '/api/inventory/tax-rates', 'inventory:read', [
+                'summary' => 'List the sales taxes an item can be given',
+                'description' => 'The workspace\'s own sales tax rates valid today, one per tax category, the highest first. Send a `category` as an item\'s `tax_category`. '
+                    . 'Empty while the workspace has no tax codes; asking never makes any.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('Sales taxes', self::list('InventoryTaxRate'))] + self::auth(),
+            ]),
             self::route('GET', '/api/inventory/items', 'inventory:read', [
                 'summary' => 'List items',
                 'description' => 'Sorted by name. Search matches names in every language, SKUs, and barcodes exactly.',
@@ -533,6 +540,12 @@ final class InventoryApiSchemas
                 'item_count' => self::int(),
             ], ['id', 'parent_id', 'name', 'names', 'item_count']),
             'InventoryCategoryRequest' => self::object(['name' => $name, 'parent_id' => self::int(true) + ['description' => 'The category it sits under, or null for a top-level one.']], ['name']),
+            'InventoryTaxRate' => self::object([
+                'category' => self::str() + ['description' => 'What an item\'s `tax_category` holds for this tax.'],
+                'name' => self::str() + ['description' => 'The tax code\'s name as first written; `names` has every language.'],
+                'names' => $names,
+                'rate_bp' => self::int() + ['description' => 'In basis points: 1600 is 16%.'],
+            ], ['category', 'name', 'names', 'rate_bp']),
             'InventoryVariant' => self::object([
                 'id' => self::int(),
                 'item_id' => self::int(),
@@ -602,7 +615,7 @@ final class InventoryApiSchemas
                 'sale_price_minor' => self::int(true) + ['description' => 'Selling price in the currency\'s minor units (cents, or fils with three decimals).'],
                 'purchase_price_minor' => self::int(true) + ['description' => 'Usual buying price in the currency\'s minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one.'],
                 'currency' => self::str(true) + ['description' => 'The workspace\'s currency when left out and a price is set.'],
-                'tax_category' => self::str() + ['description' => 'The tax category it is sold under, as the workspace names it; empty for none.'],
+                'tax_category' => self::str() + ['description' => 'The tax category it is sold under: a `category` from `/api/inventory/tax-rates`, `zero` for no tax, or empty when it isn\'t set. Needs `inventory:write`, as its price does. Quotes, orders and invoices already saved keep their tax.'],
                 'fields' => ['type' => 'object', 'additionalProperties' => true] + ['description' => 'The workspace\'s own fields for items, by key.'],
             ], []),
             'InventoryLocation' => self::object([

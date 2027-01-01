@@ -24,6 +24,7 @@ import { UserText } from '@/components/ui/user-text';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { AdjustStockDialog } from '@/components/inventory/adjust-stock-dialog';
 import { useReasons } from '@/lib/inventory/use-reasons';
+import { ItemTaxText } from '@/components/inventory/item-tax';
 import { ItemBatches } from '@/components/inventory/item-batches';
 import { PlaceFormDialog } from '@/components/inventory/place-form-dialog';
 import { ReorderLevels } from '@/components/inventory/reorder-levels';
@@ -75,7 +76,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
   const [problem, setProblem] = useState<string | null>(null);
 
   const { data, loading, error, forbidden, refetch } = useFetch(async () => {
-    const [item, levels, moves, places, allPlaces, units, rules, settings] = await Promise.all([
+    const [item, levels, moves, places, allPlaces, units, rules, settings, taxRates] = await Promise.all([
       inventoryApi.item(itemId),
       inventoryApi.levels({ itemId }),
       inventoryApi.moves({ itemId, limit: 50 }),
@@ -84,6 +85,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
       inventoryApi.units(),
       inventoryApi.reorderRules(),
       inventoryApi.settings().catch(() => null),
+      inventoryApi.taxRates().catch(() => null),
     ]);
     return {
       item,
@@ -93,6 +95,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
       allPlaces,
       units,
       rules: rules.filter((r) => r.item_id === itemId),
+      taxRates,
       windowDays: settings?.expiry_warning_days ?? 7,
     };
   }, [itemId]);
@@ -275,6 +278,12 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
                 </dd>
               </div>
             )}
+            <div className="grid grid-cols-[10rem_1fr] gap-3 py-2.5" data-testid="item-tax-shown">
+              <dt className="text-muted-foreground">{t('inventory.field.tax', 'Tax')}</dt>
+              <dd>
+                <ItemTaxText category={item.tax_category ?? ''} rates={data.taxRates} />
+              </dd>
+            </div>
             {item.purchase_price_minor != null && item.currency && (
               <div className="grid grid-cols-[10rem_1fr] gap-3 py-2.5">
                 <dt className="text-muted-foreground">{t('inventory.field.purchasePrice', 'Buying price')}</dt>

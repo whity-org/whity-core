@@ -157,6 +157,39 @@ final class ItemTaxRealEngineTest extends TestCase
         self::assertSame([], $this->items->saleTaxRates(2, '2027-02-01'), 'another workspace has its own');
     }
 
+    /** WHIT-2334: what the item screen promises beside the choice. */
+    public function testChangingAnItemsTaxLeavesWhatIsSavedAndReachesOnlyWhatIsNew(): void
+    {
+        $this->taxes->list(1);
+        $variant = $this->item('standard');
+        $of = $this->pdo->query('SELECT item_id FROM inv_variants WHERE id = ' . $variant);
+        self::assertNotFalse($of);
+        $itemId = (int) $of->fetchColumn();
+        $line = ['variant_id' => $variant];
+        $invoice = fn (): array => $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'lines' => [$line + ['quantity' => '1']]])['invoice'];
+        [$quote, $order, $draft] = [$this->quote($line), $this->order($line), $invoice()];
+        $issued = $this->invoices->issue(1, $invoice()['id'], self::AMRO);
+        $saved = fn (): array => [
+            $this->quotes->get(1, $quote['id'])['total_minor'],
+            $this->orders->get(1, $order['id'])['total_minor'],
+            $this->invoices->get(1, $draft['id'])['total_minor'],
+            $this->invoices->get(1, $issued['id'])['total_minor'],
+        ];
+        $new = fn (): array => [$this->quote($line)['total_minor'], $this->order($line)['total_minor'], $invoice()['total_minor']];
+        self::assertSame([116000, 116000, 116000, 116000], $saved());
+
+        $this->items->update(1, $itemId, ['tax_category' => Taxes::NO_TAX], self::AMRO);
+        self::assertSame([[116000, 116000, 116000, 116000], [100000, 100000, 100000]], [$saved(), $new()], 'No tax');
+
+        $this->items->update(1, $itemId, ['tax_category' => ''], self::AMRO);
+        self::assertSame([[116000, 116000, 116000, 116000], [100000, 100000, 116000]], [$saved(), $new()], 'Not set: an invoice written directly is at the standard rate');
+
+        $this->items->update(1, $itemId, ['tax_category' => 'luxury'], self::AMRO);
+        self::assertSame([100000, 100000], [$this->quote($line)['total_minor'], $this->order($line)['total_minor']]);
+        $this->expectExceptionMessage('no tax code fits');
+        $invoice();
+    }
+
     public function testAnOrderAPluginTakesGetsTheItemsTaxUnlessItSaysZero(): void
     {
         $this->taxes->list(1);

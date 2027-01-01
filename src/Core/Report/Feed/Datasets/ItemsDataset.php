@@ -57,6 +57,7 @@ final class ItemsDataset extends SqlFeedDataset
             FeedColumn::string('currency', 'Currency', 'العملة', 'i.currency', true),
             FeedColumn::decimal('sale_price', 'Sale price', 'سعر البيع'),
             FeedColumn::decimal('purchase_price', 'Purchase price', 'سعر الشراء'),
+            FeedColumn::string('tax_category', 'Tax category', 'فئة الضريبة', 'i.tax_category', true),
             FeedColumn::string('tracking', 'Tracking', 'التتبع'),
             FeedColumn::boolean('archived', 'Archived', 'مؤرشف'),
             FeedColumn::dateTime('created_at', 'Created', 'وقت الإنشاء'),
@@ -82,7 +83,7 @@ final class ItemsDataset extends SqlFeedDataset
     {
         return 'SELECT v.id AS __key, ' . self::CHANGED . ' AS __changed, v.id, v.sku, v.item_id, i.name, i.kind, i.category_id,
                        c.name AS category_name, i.currency, COALESCE(v.sale_price_minor, i.sale_price_minor) AS sale_price_minor,
-                       COALESCE(v.purchase_price_minor, i.purchase_price_minor) AS purchase_price_minor, i.tracking,
+                       COALESCE(v.purchase_price_minor, i.purchase_price_minor) AS purchase_price_minor, i.tax_category, i.tracking,
                        COALESCE(v.archived_at, i.archived_at) AS archived_at, v.created_at
                   FROM inv_variants v
                   JOIN inv_items i ON i.id = v.item_id AND i.tenant_id = v.tenant_id
@@ -105,6 +106,7 @@ final class ItemsDataset extends SqlFeedDataset
             'currency' => self::text($currency),
             'sale_price' => self::money($row['sale_price_minor'], $currency),
             'purchase_price' => self::money($row['purchase_price_minor'], $currency),
+            'tax_category' => self::text($row['tax_category']),
             'tracking' => self::text($row['tracking']),
             'archived' => $row['archived_at'] !== null,
             'created_at' => self::timestamp($row['created_at']),
