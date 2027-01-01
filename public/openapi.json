@@ -234888,6 +234888,10 @@
                     "requiredPermission": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "countPath": {
+                        "type": "string",
+                        "description": "On a plugin's entry that counts what waits: the plugin's GET route, which answers `{\"data\": {\"count\": 3, \"urgent\": true}}` for the caller."
                     }
                 },
                 "required": [

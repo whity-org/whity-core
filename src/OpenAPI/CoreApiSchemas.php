@@ -15547,6 +15547,7 @@ final class CoreApiSchemas
                 'order' => self::int(),
                 'requiredRole' => self::str(true),
                 'requiredPermission' => self::str(true),
+                'countPath' => ['type' => 'string', 'description' => 'On a plugin\'s entry that counts what waits: the plugin\'s GET route, which answers `{"data": {"count": 3, "urgent": true}}` for the caller.'],
             ], ['id', 'label', 'href', 'icon', 'group', 'order']),
             'NavigationListResponse' => self::listEnvelope('NavigationItem'),
             // GET /api/navigation/hidden (#2386)

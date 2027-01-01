@@ -124,7 +124,7 @@ Each declares a `source`: a relative API path the host has **already version-rew
 |---|---|---|---|
 | `dataTable` | `source`, `columns: { key, label }[]`, `emptyText?` | `{ data: Row[] }` | a table; cell = `String(row[col.key])` |
 | `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `emptyText?`, `featured?` (SDK 1.295) | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
-| `dataList` | `source`, `itemField`, `ordered?`, `emptyText?` | `{ data: Row[] }` | a list; item = `String(row[itemField])` |
+| `dataList` | `source`, `itemField`, `ordered?`, `emptyText?`, and for rows (SDK 1.296) `codeField?`, `statusField?`, `toneField?`, `detailFields?`, `rowActions?` | `{ data: Row[] }` | a list; item = `String(row[itemField])`. With a code, a status, details or buttons each item is a compact row: code, title and badge on one line, details under it, buttons at the end. `toneField` holds `neutral`, `info`, `success`, `warning` or `danger`. The offline desktop host shows the titles only |
 
 A non-ok response, a body that is not the `{data}` envelope, or a thrown fetch → **error**;
 an empty collection / missing metric → **empty**.

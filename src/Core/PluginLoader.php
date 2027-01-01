@@ -7821,6 +7821,25 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $navGroup = ['label' => $groupLabel, 'after' => $after];
         }
 
+        // `count`: the plugin's own GET route that says how much waits behind
+        // this screen, shown beside its menu entry. Owned and gated exactly like
+        // embed.path, so a count can't tell more than the screen itself.
+        // Written as a customer screen writes its own.
+        $count = $descriptor['count'] ?? null;
+        if ($count !== null) {
+            $count = is_array($count) ? ($count['apiPath'] ?? null) : null;
+            if (!is_string($count) || !str_starts_with($count, '/api/') || str_contains($count, '{')) {
+                return $drop("count.apiPath must be a route starting with '/api/', without parameters, when count is present", $id);
+            }
+            if (!array_key_exists($count, $registeredGetRoutes)) {
+                return $drop("count '{$count}' is not a GET route this plugin registered", $id);
+            }
+            if ($registeredGetRoutes[$count] !== $permission) {
+                return $drop("count '{$count}' route requiredPermission does not match the descriptor's '{$permission}'", $id);
+            }
+            $count = $this->router->versionedPath($count);
+        }
+
         // (d) cross-plugin id uniqueness: first claimant (discovery order)
         // wins; re-claiming one's own id (re-enable) is idempotent.
         $claimant = $this->claimedFeatureIds[$id] ?? null;
@@ -7857,6 +7876,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         if ($navGroup !== null) {
             $normalized['navGroup'] = $navGroup;
+        }
+        if ($count !== null) {
+            $normalized['count'] = ['apiPath' => $count];
         }
 
         return $normalized;

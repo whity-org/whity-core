@@ -238,6 +238,11 @@ export const BLOCK_CONTRACT = {
     props: {
       "source": { kind: "apiPath", required: true },
       "itemField": { kind: "string", required: true },
+      "codeField": { kind: "string", required: false },
+      "statusField": { kind: "string", required: false },
+      "toneField": { kind: "string", required: false },
+      "detailFields": { kind: "stringList", required: false },
+      "rowActions": { kind: "rowActionList", required: false },
       "ordered": { kind: "bool", required: false },
       "sortable": { kind: "bool", required: false },
       "filterable": { kind: "bool", required: false },

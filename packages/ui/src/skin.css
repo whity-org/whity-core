@@ -362,6 +362,7 @@
 }
 [data-slot="brand-bar-count"] { background: var(--shell-ink); color: var(--shell-ground); }
 [data-slot="brand-bar-link"][aria-current="page"] [data-slot="brand-bar-count"] { background: var(--shell-ground); color: var(--shell-ink); }
+[data-slot="brand-bar-link"] [data-slot="brand-bar-count"][data-urgent] { background: var(--error-tint); color: var(--error-text); }
 
 /* ── Sign-in layouts ─────────────────────────────────────────────────── */
 
