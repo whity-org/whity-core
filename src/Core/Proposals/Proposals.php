@@ -9,6 +9,7 @@ use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
@@ -905,7 +906,7 @@ final class Proposals
             $parts = [];
             if ($item['version']['pricing'] === 'hours') {
                 $hours = rtrim(rtrim(number_format($item['minutes'] / 60, 2, '.', ''), '0'), '.');
-                $parts[] = $ar ? $hours . ' ساعة' : $hours . ' hours';
+                $parts[] = $ar ? NumberForms::fill('{hours: one ساعة واحدة | two ساعتان | few # ساعات | other # ساعة}', ['hours' => $hours], 'ar') : $hours . ' hours';
             }
             if ($item['reuse_minor'] > 0) {
                 $parts[] = ($ar ? 'عمل مشترك ' : 'shared work ') . "\u{2212}" . $money($item['reuse_minor']);

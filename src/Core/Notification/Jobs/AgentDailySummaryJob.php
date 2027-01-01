@@ -6,6 +6,7 @@ namespace Whity\Core\Notification\Jobs;
 
 use PDO;
 use Whity\Core\Agent\AgentStatsRepository;
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
@@ -91,7 +92,7 @@ final class AgentDailySummaryJob implements JobInterface
                 if ($row['actionsToday'] > 0) {
                     $agent = $names[$agentId] ?? ($ar ? 'مساعد' : 'An agent');
                     $lines[] = $ar
-                        ? 'أنجز ' . $agent . ' ' . $row['actionsToday'] . ' أشياء'
+                        ? 'أنجز ' . $agent . ' ' . NumberForms::fill('{n: one شيئًا واحدًا | two شيئين | few # أشياء | many # شيئًا | other # شيء}', ['n' => $row['actionsToday']], 'ar')
                         : $agent . ' did ' . $row['actionsToday'] . ' ' . ($row['actionsToday'] === 1 ? 'thing' : 'things');
                 }
             }
@@ -110,7 +111,12 @@ final class AgentDailySummaryJob implements JobInterface
             $content = new EmailContent(
                 heading: $ar ? 'مساء الخير، ' . $name : 'Good evening, ' . $name,
                 paragraphs: [$ar
-                    ? 'أنجز مساعدوك ' . $done . ' أشياء اليوم. و' . $waiting . ' تحتاجك.'
+                    ? NumberForms::fill(
+                        '{done: zero لم ينجز مساعدوك شيئًا | one أنجز مساعدوك شيئًا واحدًا | two أنجز مساعدوك شيئين | few أنجز مساعدوك # أشياء | many أنجز مساعدوك # شيئًا | other أنجز مساعدوك # شيء} اليوم. '
+                        . '{waiting: zero ولا شيء يحتاجك | one وشيء واحد يحتاجك | two وشيئان يحتاجانك | few و# أشياء تحتاجك | many و# شيئًا يحتاجك | other و# شيء يحتاجك}.',
+                        ['done' => $done, 'waiting' => $waiting],
+                        'ar',
+                    )
                     : 'Your agents did ' . $done . ' ' . ($done === 1 ? 'thing' : 'things') . ' today. ' . $waiting . ' ' . ($waiting === 1 ? 'needs' : 'need') . ' you.'],
                 ctaLabel: $ar ? 'افتح ' . $workspace : 'Open ' . $workspace,
                 ctaUrl: $this->appUrl,
@@ -123,7 +129,12 @@ final class AgentDailySummaryJob implements JobInterface
                 language: $lang,
             );
             $subject = $ar
-                ? 'اليوم في ' . $workspace . ': ' . $done . ' أُنجزت، و' . $waiting . ' بانتظارك'
+                ? 'اليوم في ' . $workspace . ': ' . NumberForms::fill(
+                    '{done: zero لم يُنجز شيء | one أُنجز شيء واحد | two أُنجز شيئان | few أُنجزت # أشياء | many أُنجز # شيئًا | other أُنجز # شيء}، '
+                    . '{waiting: zero ولا شيء بانتظارك | one وشيء واحد بانتظارك | two وشيئان بانتظارك | few و# أشياء بانتظارك | many و# شيئًا بانتظارك | other و# شيء بانتظارك}',
+                    ['done' => $done, 'waiting' => $waiting],
+                    'ar',
+                )
                 : 'Today in ' . $workspace . ': ' . $done . ' done, ' . $waiting . ' waiting for you';
             if ($this->sender->send($tenantId, $email, $subject, $content)) {
                 $sent++;

@@ -152,15 +152,16 @@ final class LanguageRegistry implements HostWiredService
      *
      * @param string $domain The translation domain (e.g., 'common', 'email').
      * @param string|null $languageCode Another language than the current one.
-     * @return callable(string $key): string A translation function.
+     * @return callable(string, array<string, int|float|string>=): string A translation function: the key,
+     *                                                                    and the numbers of a text that changes with them.
      */
     public function getTranslator(string $domain, ?string $languageCode = null): callable
     {
         $languageCode ??= $this->currentLanguageCode;
         $tenantId = $this->tenantContext->getTenantId();
 
-        return function (string $key) use ($languageCode, $domain, $tenantId): string {
-            return $this->translate($languageCode, $domain, $key, $tenantId);
+        return function (string $key, array $numbers = []) use ($languageCode, $domain, $tenantId): string {
+            return $this->translate($languageCode, $domain, $key, $tenantId, $numbers);
         };
     }
 
@@ -176,10 +177,12 @@ final class LanguageRegistry implements HostWiredService
      * @param string $domain       The translation domain.
      * @param string $key          The translation key.
      * @param int|null $tenantId   The current tenant ID, or null for system tenant.
-     * @return string The translated string, or the key if not found. A string with number
+     * @param array<string, int|float|string> $numbers The numbers the string shows, by hole. Each is
+     *                filled in, in the form its language gives it. Without them a string with number
      *                forms comes back with a plain hole: see {@see NumberForms}.
+     * @return string The translated string, or the key if not found.
      */
-    public function translate(string $languageCode, string $domain, string $key, ?int $tenantId = null): string
+    public function translate(string $languageCode, string $domain, string $key, ?int $tenantId = null, array $numbers = []): string
     {
         // Ensure registry is booted before any lookups.
         if (!$this->booted) {
@@ -227,13 +230,13 @@ final class LanguageRegistry implements HostWiredService
             if ($tenantId !== null && $tenantId !== self::SYSTEM_TENANT_ID) {
                 $override = $this->getTranslationForTenant($code, $domain, $key, $tenantId);
                 if ($override !== null) {
-                    return NumberForms::plain($override);
+                    return $numbers === [] ? NumberForms::plain($override) : NumberForms::fill($override, $numbers, $code);
                 }
             }
 
             $default = $this->translations[$code][$domain][$key] ?? null;
             if ($default !== null) {
-                return NumberForms::plain($default);
+                return $numbers === [] ? NumberForms::plain($default) : NumberForms::fill($default, $numbers, $code);
             }
         }
 

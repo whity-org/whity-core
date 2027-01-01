@@ -73,20 +73,22 @@ final class ServerLabels
      * @param string $key     Dot-delimited key, named for the thing rather than
      *                        for the English words.
      * @param string $english The declaration's own text, used verbatim on a miss.
+     * @param array<string, int|float|string> $numbers The counts the text shows, by hole. They are
+     *                        filled in, each in the form its language gives it ({@see NumberForms}).
      */
-    public function label(string $domain, string $key, string $english): string
+    public function label(string $domain, string $key, string $english, array $numbers = []): string
     {
         try {
-            $translated = ($this->languages->getTranslator($domain, $this->language))($key);
+            $translated = ($this->languages->getTranslator($domain, $this->language))($key, $numbers);
         } catch (\Throwable) {
             // A label is not worth failing a list endpoint over, and a registry
             // that cannot boot has already been reported once per worker by
             // ResolveLanguage — so this stays quiet rather than logging the same
             // outage once per row.
-            return $english;
+            return NumberForms::fill($english, $numbers, LanguageRegistry::SOURCE_LANGUAGE);
         }
 
         // `translate()` hands back the key when it finds nothing anywhere.
-        return $translated === $key ? $english : $translated;
+        return $translated === $key ? NumberForms::fill($english, $numbers, LanguageRegistry::SOURCE_LANGUAGE) : $translated;
     }
 }

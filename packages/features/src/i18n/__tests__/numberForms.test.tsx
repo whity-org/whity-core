@@ -5,24 +5,13 @@ import { LanguageContext } from '../LanguageProvider'
 import type { LanguageContextValue } from '../types'
 import { useRichTranslation } from '../useRichTranslation'
 import { interpolate, useTranslation } from '../useTranslation'
+import table from './number-forms.json'
 
-const DAYS = 'بعد {days: one يوم واحد | two يومين | few # أيام | many # يومًا | other # يوم}'
+// The server picks by a rule of its own, `NumberFormsTest` reads the same table.
+const DAYS = table.text
 
 describe('number forms', () => {
-  it.each([
-    [0, 'بعد 0 يوم'],
-    [1, 'بعد يوم واحد'],
-    [2, 'بعد يومين'],
-    [3, 'بعد 3 أيام'],
-    [10, 'بعد 10 أيام'],
-    [11, 'بعد 11 يومًا'],
-    [99, 'بعد 99 يومًا'],
-    [100, 'بعد 100 يوم'],
-    [103, 'بعد 103 أيام'],
-    ['1,011', 'بعد 1,011 يومًا'],
-    [1.5, 'بعد 1.5 يوم'],
-    ['many', 'بعد many يوم'],
-  ])('reads %s days in Arabic', (days, words) => {
+  it.each(table.ar as [string | number, string][])('reads %s days in Arabic', (days, words) => {
     expect(interpolate(DAYS, { days }, 'ar')).toBe(words)
   })
 

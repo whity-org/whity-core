@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Form\Print;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Sdk\I18n\ArabicMonths;
 
 /**
@@ -68,7 +69,7 @@ final class FormPrintLabels
             'moreAnswers' => 'Further answers',
             'conditional' => 'Conditionally approved',
             'officeStrip' => 'For office use',
-            'filesAttached' => '{n} file attached|{n} files attached',
+            'filesAttached' => '{n: one # file attached | other # files attached}',
             'certificate' => 'Certificate of approval',
             'certificateReference' => 'Certificate Reference',
             'quoted' => '“{text}”',
@@ -131,9 +132,9 @@ final class FormPrintLabels
         'ar' => [
             'notAnswered' => 'لم تتم الإجابة',
             'notApplicable' => 'لا ينطبق على هذا المشروع',
-            'allNa' => 'أُجيب عن الأسئلة الـ{n} كلها بـ«لا ينطبق»: {names}.',
+            'allNa' => 'أُجيب عن {n: one سؤال واحد | two السؤالين | other الأسئلة الـ# كلها} بـ«لا ينطبق»: {names}.',
             'continued' => 'تتمة',
-            'wordsOf' => '{n} من {max} كلمة',
+            'wordsOf' => '{n} من {max: one كلمة واحدة | two كلمتين | few # كلمات | other # كلمة}',
             'words' => '{n} كلمة',
             'yes' => 'نعم',
             'no' => 'لا',
@@ -176,7 +177,7 @@ final class FormPrintLabels
             'moreAnswers' => 'إجابات أخرى',
             'conditional' => 'موافقة مشروطة',
             'officeStrip' => 'لاستخدام المكتب',
-            'filesAttached' => 'مرفق {n} ملف|مرفقة {n} ملفات',
+            'filesAttached' => '{n: zero لا ملفات مرفقة | one مرفق ملف واحد | two مرفق ملفان | few مرفقة # ملفات | many مرفق # ملفًا | other مرفق # ملف}',
             'certificate' => 'شهادة موافقة',
             'certificateReference' => 'مرجع الشهادة',
             'quoted' => '«{text}»',
@@ -266,6 +267,8 @@ final class FormPrintLabels
     public function get(string $key, array $with = []): string
     {
         $text = self::WORDS[$this->lang][$key] ?? self::WORDS['en'][$key] ?? $key;
+        // Numbers first: a name put in may look like a hole too.
+        $text = NumberForms::fill($text, array_filter($with, is_int(...)), $this->lang);
         foreach ($with as $name => $value) {
             $text = str_replace('{' . $name . '}', (string) $value, $text);
         }
@@ -276,9 +279,7 @@ final class FormPrintLabels
     /** "1 file attached" or "3 files attached". */
     public function files(int $n): string
     {
-        [$one, $many] = explode('|', $this->get('filesAttached'));
-
-        return str_replace('{n}', (string) $n, $n === 1 ? $one : $many);
+        return $this->get('filesAttached', ['n' => $n]);
     }
 
     /**

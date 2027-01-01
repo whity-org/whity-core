@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\CustomerArea;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Mail\EmailContent;
@@ -46,7 +47,7 @@ final class CustomerAccountInviteMailer
                 ctaLabel: $ar ? 'افتح حسابك' : 'Open your account',
                 ctaUrl: $link,
                 footnote: $ar
-                    ? 'يعمل الرابط ' . $ttlDays . ' أيام ولمرة واحدة. إن لم تكن تتوقع هذه الرسالة فتجاهلها، فلن يُنشأ شيء.'
+                    ? NumberForms::fill('يعمل الرابط {days: one يومًا واحدًا | two يومين | few # أيام | many # يومًا | other # يوم} ولمرة واحدة. إن لم تكن تتوقع هذه الرسالة فتجاهلها، فلن يُنشأ شيء.', ['days' => $ttlDays], 'ar')
                     : 'The link works for ' . $ttlDays . ' days and only once. If you weren\'t expecting this, ignore it: nothing is created until you open it.',
                 preheader: $ar ? 'حجوزاتك وفواتيرك ورسائلك في مكان واحد.' : 'Your bookings, bills and messages in one place.',
                 notice: $ar ? 'أرسلتها ' . $workspace . ' إلى هذا العنوان.' : 'Sent by ' . $workspace . ' to this address.',

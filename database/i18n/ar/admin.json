@@ -7662,7 +7662,7 @@
         "report.referrals.reversed": "مستردّة",
         "report.referrals.title": "دعوة الأصدقاء حسب الشهر",
         "report.summary": "عرض جميع السجلات المطابقة وعددها {total}.",
-        "report.summaryTruncated": "عرض {shown} من أصل {total} سجل مطابق. هذا التقرير محدود ولا يمثّل المجموعة الكاملة.",
+        "report.summaryTruncated": "عرض {shown} من أصل {total: one سجل مطابق واحد | two سجلين مطابقين | few # سجلات مطابقة | many # سجلًا مطابقًا | other # سجل مطابق}. هذا التقرير محدود ولا يمثّل المجموعة الكاملة.",
         "report.time.billable": "مدفوع من العميل",
         "report.time.code": "رمز الوقت",
         "report.time.customer": "العميل",

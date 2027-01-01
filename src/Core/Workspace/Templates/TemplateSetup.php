@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Workspace\Templates;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Core\Money\Currency;
 use Whity\Sdk\Setup\WorkspaceSetup;
 
@@ -547,7 +548,7 @@ final class TemplateSetup
         if ($days > 0) {
             $blocks[] = [
                 'type' => 'actionButton',
-                'label' => ['en' => "Start your {$days}-day free trial", 'ar' => "ابدأ تجربة مجانية لمدة {$days} يوماً"],
+                'label' => ['en' => "Start your {$days}-day free trial", 'ar' => NumberForms::fill('ابدأ تجربة مجانية لمدة {days: one يوم واحد | two يومين | few # أيام | many # يومًا | other # يوم}', ['days' => $days], 'ar')],
                 'variant' => 'primary',
                 'requiredPermission' => 'plugins:enable',
                 'action' => ['method' => 'POST', 'endpoint' => $api . '/offer/trial'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Notification\Push;
 
+use Whity\Core\i18n\NumberForms;
 use Whity\Sdk\Notification\NotificationMessage;
 
 /**
@@ -106,7 +107,7 @@ final class PushPayload
     {
         $ar = $language === 'ar';
         $what = $ar
-            ? ($count === 1 ? 'أمر آخر بانتظارك' : $count . ' أمور أخرى بانتظارك')
+            ? NumberForms::fill('{n: one أمر آخر | two أمران آخران | few # أمور أخرى | many # أمرًا آخر | other # أمر آخر} بانتظارك', ['n' => $count], 'ar')
             : ($count === 1 ? '1 more thing is waiting for you' : $count . ' more things are waiting for you');
         $payload = [
             'title' => self::cut(trim($workspaceName) !== '' ? trim($workspaceName) . ' · ' . $what : $what, self::MAX_TITLE),

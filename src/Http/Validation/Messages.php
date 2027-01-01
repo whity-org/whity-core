@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Http\Validation;
 
+use Whity\Core\i18n\NumberForms;
+
 /**
  * The general words for each field problem, in English and Arabic (#2174).
  *
@@ -29,8 +31,8 @@ final class Messages
     /** @var array<string, array{0: string, 1: string}> */
     private const WORDS = [
         self::REQUIRED => ['Please fill this in.', 'يرجى تعبئة هذا الحقل.'],
-        self::TOO_LONG => ['This is too long. Keep it to {max} characters or fewer.', 'هذا طويل جدًا. اجعله {max} حرفًا أو أقل.'],
-        self::TOO_SHORT => ['This is too short. Use at least {min} characters.', 'هذا قصير جدًا. استخدم {min} أحرف على الأقل.'],
+        self::TOO_LONG => ['This is too long. Keep it to {max} characters or fewer.', 'هذا طويل جدًا. اجعله {max: one حرفًا واحدًا | two حرفين | few # أحرف | many # حرفًا | other # حرف} أو أقل.'],
+        self::TOO_SHORT => ['This is too short. Use at least {min} characters.', 'هذا قصير جدًا. استخدم {min: one حرفًا واحدًا | two حرفين | few # أحرف | many # حرفًا | other # حرف} على الأقل.'],
         self::INVALID_EMAIL => ['That doesn\'t look like an email address.', 'لا يبدو هذا عنوان بريد إلكتروني.'],
         self::INVALID_PHONE => ['That doesn\'t look like a phone number.', 'لا يبدو هذا رقم هاتف.'],
         self::INVALID_CONTACT => ['That doesn\'t look like an email address or a phone number.', 'لا يبدو هذا عنوان بريد إلكتروني أو رقم هاتف.'],
@@ -66,12 +68,8 @@ final class Messages
     public static function words(string $code, array $params = [], ?array $own = null): array
     {
         [$en, $ar] = $own ?? self::WORDS[$code] ?? self::WORDS[self::REQUIRED];
-        foreach ($params as $name => $value) {
-            // Western digits in both languages (the design's rule for numbers).
-            $en = str_replace('{' . $name . '}', (string) $value, $en);
-            $ar = str_replace('{' . $name . '}', (string) $value, $ar);
-        }
 
-        return [$en, $ar];
+        // Western digits in both languages (the design's rule for numbers).
+        return [NumberForms::fill($en, $params, 'en'), NumberForms::fill($ar, $params, 'ar')];
     }
 }

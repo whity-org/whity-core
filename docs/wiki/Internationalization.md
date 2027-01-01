@@ -114,9 +114,17 @@ the plain hole, and the screen picks one. English stays as it is.
 ```
 
 `#` is the number, and `other` is required. It works where the screen passes the
-number to `t()`; anywhere else, the server's own sentences included, the text reads
-its `other` form with the plain hole. A test refuses forms on a key nobody passes a
-number to. Don't put `<0>` tags inside the forms.
+number to `t()`, and where the server passes it to `ServerLabels::label()` or
+`LanguageRegistry::translate()`. Anywhere else the text reads its `other` form with
+the plain hole. A test refuses forms on a key nobody passes a number to. Don't put
+`<0>` tags inside the forms.
+
+Arabic written in the PHP itself takes the same forms. Fill it before a name or a
+title is joined to it, and give `zero` words of its own where the number can be 0:
+
+```php
+NumberForms::fill('يعمل الرابط {days: one يومًا واحدًا | two يومين | few # أيام | many # يومًا | other # يوم}', ['days' => $days], 'ar');
+```
 
 **5. Style with LOGICAL CSS utilities** (`ms`/`me`, `ps`/`pe`, `start`/`end`,
 `text-start`) so the layout follows the writing direction automatically. Never
