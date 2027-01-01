@@ -256,6 +256,87 @@ final class ProposalAnswersRealEngineTest extends TestCase
         self::assertNull($this->proposals->get(1, $id)['document_id'], 'a working copy is not the paper it goes out as');
     }
 
+    /** WHIT-2334: the paper says what the screen does, in a template nobody has to change. */
+    public function testADraftPrintedWhileItsTaxIsArchivedSaysItsTotalHasNone(): void
+    {
+        $accounting = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        $taxes = new \Whity\Core\Accounting\Taxes($accounting, new \Whity\Core\Accounting\AccountingWorkspace($accounting, static fn (int $t): string => 'JOD'));
+        $standard = (int) array_column($taxes->list(1), 'id', 'code')['JO-GST-16'];
+        $actor = self::actingAs()(1, self::AMRO);
+        $yes = static fn (string $permission): bool => true;
+        $values = fn (int $id): array => $this->provider()->values(1, self::AMRO, $yes, (string) $id)['values'] ?? [];
+        $about = static fn (array $all): array => array_filter($all, static fn (string $path): bool => preg_match('/^proposal\.(tax|total|totals\..*|phases\.\d+\.(tax|total))$/', $path) === 1, ARRAY_FILTER_USE_KEY);
+        $rtl = static fn (string $text): string => "\u{2067}" . $text . "\u{2069}";
+
+        $drafts = ['en' => $this->draft('en'), 'ar' => $this->draft('ar'), 'both' => $this->draft('both')];
+        [$sent] = $this->sent();
+        [$accepted] = $this->sent();
+        $this->answers->accept(1, $accepted, $this->phases($accepted)[0], ['name' => 'Ibrahim Mansour', 'agreed' => true, 'language' => 'en'], '203.0.113.9');
+        $usable = $about($values($drafts['en']));
+        self::assertSame([
+            'proposal.tax' => 'JOD 192.800', 'proposal.total' => 'JOD 1,397.800',
+            'proposal.totals.1.label' => 'Price before tax', 'proposal.totals.1.label_ar' => $rtl('السعر قبل الضريبة'), 'proposal.totals.1.amount' => 'JOD 1,205.000',
+            'proposal.totals.2.label' => 'Sales tax 16%', 'proposal.totals.2.label_ar' => $rtl('ضريبة المبيعات 16%'), 'proposal.totals.2.amount' => 'JOD 192.800',
+            'proposal.totals.3.label' => 'Total with tax', 'proposal.totals.3.label_ar' => $rtl('الإجمالي مع الضريبة'), 'proposal.totals.3.amount' => 'JOD 1,397.800',
+            'proposal.totals.count' => '3',
+        ], array_filter($usable, static fn (string $path): bool => !str_contains($path, 'phases'), ARRAY_FILTER_USE_KEY), 'a tax that can be used prints as it did');
+        self::assertSame('JOD 620.600', $usable['proposal.phases.1.total']);
+
+        $print = fn (int $id): array => $this->documents->print($actor, $id);
+        $before = array_map($print, $drafts + ['sent' => $sent, 'accepted' => $accepted]);
+        $out = [$values($sent), $values($accepted)];
+        $kept = $this->documentsKept();
+        $taxes->archive(1, $standard);
+
+        self::assertSame($out, [$values($sent), $values($accepted)], 'what went out prints the same');
+        foreach (['sent' => $sent, 'accepted' => $accepted] as $which => $id) {
+            self::assertSame($before[$which], $print($id));
+        }
+        $said = ['en' => ['Not counted', 'JOD 1,205.000 without tax'], 'ar' => ['غير محسوبة', 'JOD 1,205.000 بدون ضريبة'], 'both' => ['Not counted · ' . $rtl('غير محسوبة'), 'JOD 1,205.000 without tax · ' . $rtl('بدون ضريبة')]];
+        foreach ($drafts as $language => $id) {
+            $now = $values($id);
+            self::assertSame($said[$language], [$now['proposal.tax'], $now['proposal.total']]);
+            self::assertSame($said[$language][0], $now['proposal.phases.1.tax']);
+            self::assertSame(str_replace('1,205.000', '535.000', $said[$language][1]), $now['proposal.phases.1.total']);
+            self::assertSame(
+                [['Price before tax', $rtl('السعر قبل الضريبة'), 'JOD 1,205.000'], ['Total without tax', $rtl('الإجمالي بدون ضريبة'), 'JOD 1,205.000'],
+                    ['No tax is counted here. The tax this proposal had can\'t be used any more.', $rtl('لا ضريبة محسوبة هنا. لم يعد ممكنًا استخدام ضريبة هذا العرض.'), null]],
+                array_map(static fn (int $i): array => [$now["proposal.totals.{$i}.label"], $now["proposal.totals.{$i}.label_ar"], $now["proposal.totals.{$i}.amount"]], [1, 2, 3])
+            );
+            self::assertSame('3', $now['proposal.totals.count']);
+            self::assertNotSame($before[$language]['document_id'], $print($id)['document_id'], 'a new copy, not the one printed with tax');
+        }
+        self::assertSame($kept, array_intersect_key($this->documentsKept(), $kept), 'the papers already made are untouched');
+
+        $taxes->archive(1, $standard, false);
+        self::assertSame($usable, $about($values($drafts['en'])));
+        self::assertSame($before['en'], $print($drafts['en']), 'the copy it had');
+    }
+
+    /** A rate of 0% leaves the amounts as they were, so only the words tell the two papers apart. */
+    public function testADraftPrintedAgainOnceItsZeroRateIsArchivedIsANewCopy(): void
+    {
+        $accounting = new \Whity\Core\Accounting\AccountingDb($this->pdo);
+        $taxes = new \Whity\Core\Accounting\Taxes($accounting, new \Whity\Core\Accounting\AccountingWorkspace($accounting, static fn (int $t): string => 'JOD'));
+        $exempt = (int) array_column($taxes->list(1), 'id', 'code')['JO-EXEMPT'];
+        $actor = self::actingAs()(1, self::AMRO);
+        $id = $this->draft();
+        $this->proposals->update(1, $id, ['tax_category' => 'exempt']);
+        $first = $this->documents->print($actor, $id)['document_id'];
+        $taxes->archive(1, $exempt);
+
+        self::assertNotSame($first, $this->documents->print($actor, $id)['document_id']);
+    }
+
+    /** @return array<int, string> document => the hash of its PDF */
+    private function documentsKept(): array
+    {
+        $rows = $this->pdo->query('SELECT a.document_id, f.checksum_sha256 FROM document_artifacts a JOIN stored_files f ON f.id = a.stored_file_id ORDER BY a.id');
+        self::assertNotFalse($rows);
+
+        return array_column($rows->fetchAll(PDO::FETCH_ASSOC), 'checksum_sha256', 'document_id');
+    }
+
     public function testTheStarterOnlyNamesFieldsAProposalFills(): void
     {
         $paths = [];
