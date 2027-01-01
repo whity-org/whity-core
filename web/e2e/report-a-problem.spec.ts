@@ -198,13 +198,15 @@ test.describe('from a public form', () => {
     const pictures = [];
     const numbers: number[] = [];
     for (const text of typed) {
-      const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, reducedMotion: 'reduce' });
       const page = await context.newPage();
       await page.goto(`/f/${slug}`);
       const box = page.getByRole('textbox', { name: /Name of the business/ });
       await box.fill(text);
       await box.blur();
       await expect(page.getByTestId('report-problem')).toBeVisible();
+      // The card's edge grows in as the page opens: both pictures are of a page at rest.
+      await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
       const where = (await box.boundingBox())!;
       const button = (await page.getByTestId('report-problem').boundingBox())!;
 
