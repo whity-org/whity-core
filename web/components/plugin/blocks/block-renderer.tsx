@@ -1632,11 +1632,15 @@ function applyRowTemplate(template: string, row: Record<string, string>): string
 // WC-532 A1: a single mutating row action (a `{method, endpoint}` RowAction),
 // with an optional confirm dialog. On success it toasts and asks the table to
 // refresh so the mutated row set reflects the change.
+type RowButtonVariant = 'ghost' | 'outline';
+
 function RowActionButton({
   action,
   row,
   onMutated,
+  variant = 'ghost',
 }: {
+  variant?: RowButtonVariant;
   action: Extract<RowAction, { endpoint: string }>;
   row: Record<string, string>;
   onMutated?: () => void;
@@ -1666,7 +1670,7 @@ function RowActionButton({
     return (
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" disabled={busy}>{action.label}</Button>
+          <Button type="button" variant={variant} size="sm" disabled={busy}>{action.label}</Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -1683,7 +1687,7 @@ function RowActionButton({
   }
 
   return (
-    <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={run}>{action.label}</Button>
+    <Button type="button" variant={variant} size="sm" disabled={busy} onClick={run}>{action.label}</Button>
   );
 }
 
@@ -1694,15 +1698,36 @@ function RowActionButton({
 function RowOpenButton({
   action,
   row,
+  variant = 'ghost',
 }: {
+  variant?: RowButtonVariant;
   action: Extract<RowAction, { open: string }>;
   row: Record<string, string>;
 }) {
   const md = useMasterDetail();
   return (
-    <Button type="button" variant="ghost" size="sm" onClick={() => md?.openTarget(action.open, row)}>
+    <Button type="button" variant={variant} size="sm" onClick={() => md?.openTarget(action.open, row)}>
       {action.label}
     </Button>
+  );
+}
+
+/** The buttons of one row: quiet in a table, outlined on a list row. */
+function RowActions({ actions, row, onMutated, variant = 'ghost' }: { actions: RowAction[]; row: Record<string, string>; onMutated?: () => void; variant?: RowButtonVariant }) {
+  return (
+    <div className={cn('flex flex-wrap', variant === 'outline' ? 'gap-2 max-md:[&_[data-slot=button]]:min-h-11' : 'gap-1')}>
+      {actions.map((action, i) =>
+        'href' in action ? (
+          <Button key={i} asChild variant={variant} size="sm">
+            <Link href={applyRowTemplate(action.href, row)}>{action.label}</Link>
+          </Button>
+        ) : 'open' in action ? (
+          <RowOpenButton key={i} action={action} row={row} variant={variant} />
+        ) : (
+          <RowActionButton key={i} action={action} row={row} onMutated={onMutated} variant={variant} />
+        )
+      )}
+    </div>
   );
 }
 
@@ -1736,19 +1761,7 @@ function InteractiveDataTable({
   const renderRowActions =
     rowActions && rowActions.length > 0
       ? (row: Record<string, string>) => (
-          <div className="flex flex-wrap gap-1">
-            {rowActions.map((action, i) =>
-              'href' in action ? (
-                <Button key={i} asChild variant="ghost" size="sm">
-                  <Link href={applyRowTemplate(action.href, row)}>{action.label}</Link>
-                </Button>
-              ) : 'open' in action ? (
-                <RowOpenButton key={i} action={action} row={row} />
-              ) : (
-                <RowActionButton key={i} action={action} row={row} onMutated={onMutated} />
-              )
-            )}
-          </div>
+          <RowActions actions={rowActions} row={row} onMutated={onMutated} />
         )
       : undefined;
 
@@ -2224,6 +2237,54 @@ function rowText(value: unknown, language: string | undefined): string {
   return isLocalizedText(value) ? localizedText(value, language) : String(value ?? '');
 }
 
+interface ListRow {
+  code: string;
+  title: string;
+  status: string;
+  tone: BadgeBlock['variant'];
+  details: string[];
+  /** Every field, for the buttons' `{field}` templates. */
+  fields: Record<string, string>;
+}
+
+/** One item as a row (SDK 1.296): what the block's fields hold, as words. */
+function listRowOf(block: DataListBlock, row: Record<string, unknown>, language: string | undefined): ListRow {
+  const text = (field: string | undefined) => (field ? rowText(row[field], language) : '');
+  const tone = text(block.toneField);
+  return {
+    code: text(block.codeField),
+    title: text(block.itemField),
+    status: text(block.statusField),
+    tone: Object.hasOwn(BADGE_VARIANT, tone) ? (tone as BadgeBlock['variant']) : 'neutral',
+    details: (block.detailFields ?? []).map(text).filter((detail) => detail !== ''),
+    fields: templateRowOf(row),
+  };
+}
+
+function ListRows({ rows, rowActions, onMutated }: { rows: ListRow[]; rowActions?: RowAction[]; onMutated?: () => void }) {
+  return (
+    <ul data-slot="list-rows" className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+      {rows.map((row, index) => (
+        <li key={index} data-slot="list-row" className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+          <div className="min-w-0 flex-1 basis-56">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {row.code !== '' && <bdi className="font-mono text-xs text-muted-foreground">{row.code}</bdi>}
+              <bdi className="text-sm font-medium break-words text-foreground">{row.title}</bdi>
+              {row.status !== '' && <Badge variant={BADGE_VARIANT[row.tone]}>{row.status}</Badge>}
+            </div>
+            {row.details.length > 0 && (
+              <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+                {row.details.map((detail, i) => <bdi key={i}>{detail}</bdi>)}
+              </div>
+            )}
+          </div>
+          {rowActions && rowActions.length > 0 && <RowActions actions={rowActions} row={row.fields} onMutated={onMutated} variant="outline" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * InteractiveList (WC-241) — renders the items already fetched by
  * `DataListRenderer` with an optional inline search box, an alphabetical
@@ -2232,12 +2293,19 @@ function rowText(value: unknown, language: string | undefined): string {
  */
 function InteractiveList({
   items,
+  rows,
+  rowActions,
+  onMutated,
   ordered,
   sortable,
   filterable,
   pageSize,
 }: {
   items: string[];
+  /** The same items as rows, when the block asks for more than a title. */
+  rows?: ListRow[];
+  rowActions?: RowAction[];
+  onMutated?: () => void;
   ordered?: boolean;
   sortable?: boolean;
   filterable?: boolean;
@@ -2248,17 +2316,23 @@ function InteractiveList({
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc' | null>(null);
   const [page, setPage] = React.useState(1);
 
+  // Positions, not texts: two rows may say the same and still be two rows.
   const filtered = React.useMemo(() => {
-    if (filterable !== true || filterText.trim() === '') return items;
+    const all = items.map((_, index) => index);
+    if (filterable !== true || filterText.trim() === '') return all;
     const needle = filterText.trim().toLowerCase();
-    return items.filter((item) => item.toLowerCase().includes(needle));
-  }, [items, filterable, filterText]);
+    const words = (index: number) => {
+      const row = rows?.[index];
+      return row ? [row.code, row.title, row.status, ...row.details].join(' ') : items[index];
+    };
+    return all.filter((index) => words(index).toLowerCase().includes(needle));
+  }, [items, rows, filterable, filterText]);
 
   const sorted = React.useMemo(() => {
     if (sortDir === null) return filtered;
-    const copy = [...filtered].sort((a, b) => a.localeCompare(b));
+    const copy = [...filtered].sort((a, b) => items[a].localeCompare(items[b]));
     return sortDir === 'asc' ? copy : copy.reverse();
-  }, [filtered, sortDir]);
+  }, [items, filtered, sortDir]);
 
   const paginate = pageSize !== undefined && pageSize > 0;
   const effectivePageSize = paginate ? pageSize : Math.max(sorted.length, 1);
@@ -2307,7 +2381,11 @@ function InteractiveList({
           )}
         </div>
       )}
-      <ListRenderer block={{ type: 'list', ordered, items: paged }} />
+      {rows ? (
+        <ListRows rows={paged.map((index) => rows[index])} rowActions={rowActions} onMutated={onMutated} />
+      ) : (
+        <ListRenderer block={{ type: 'list', ordered, items: paged.map((index) => items[index]) }} />
+      )}
       {paginate && (
         <Pagination
           page={clampedPage}
@@ -2337,7 +2415,10 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   usePrintData(
     state,
     (rows) => {
-      const items = rows.map((row) => rowText(row[block.itemField], language));
+      const items = rows.map((row) => {
+        const { code, title, status, details } = listRowOf(block, row, language);
+        return [code, title, status, ...details].filter(Boolean).join(' · ');
+      });
       return [{ type: 'list', ordered: block.ordered === true, items: items.slice(0, 500) }];
     },
     block.emptyText
@@ -2400,6 +2481,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
 
   // ready
   const items = state.data.map((row) => rowText(row[block.itemField], language));
+  const asRows = Boolean(block.codeField || block.statusField || block.detailFields?.length || block.rowActions?.length);
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
@@ -2417,6 +2499,9 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
       </div>
       <InteractiveList
         items={items}
+        rows={asRows ? state.data.map((row) => listRowOf(block, row, language)) : undefined}
+        rowActions={block.rowActions}
+        onMutated={state.refresh}
         ordered={block.ordered}
         sortable={block.sortable}
         filterable={block.filterable}

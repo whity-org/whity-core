@@ -16,6 +16,8 @@ export interface NavigationItem {
   groupLabel?: string;
   /** The group a plugin's group follows, such as `overview` (#2887). */
   groupAfter?: string;
+  /** A plugin's route that says how much waits behind this entry (SDK 1.296). */
+  countPath?: string;
 }
 
 interface NavigationContextType {

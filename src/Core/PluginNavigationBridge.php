@@ -164,6 +164,8 @@ final class PluginNavigationBridge
             $label = LocalizedText::resolve($label, $language) ?? '';
         }
 
+        $count = $feature['count']['apiPath'] ?? null;
+
         return [
             'id' => 'plugin-' . (string) $feature['id'],
             'label' => is_string($label) ? $label : '',
@@ -172,6 +174,6 @@ final class PluginNavigationBridge
             'group' => (string) ($feature['group'] ?? 'plugins'),
             'order' => (int) ($feature['order'] ?? 100),
             'requiredPermission' => (string) $feature['requiredPermission'],
-        ];
+        ] + (is_string($count) ? ['countPath' => $count] : []);
     }
 }

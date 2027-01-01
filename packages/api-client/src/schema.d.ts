@@ -41155,6 +41155,8 @@ export interface components {
             order: number;
             requiredRole?: string | null;
             requiredPermission?: string | null;
+            /** @description On a plugin's entry that counts what waits: the plugin's GET route, which answers `{"data": {"count": 3, "urgent": true}}` for the caller. */
+            countPath?: string;
         };
         NavigationListResponse: {
             data: components["schemas"]["NavigationItem"][];

@@ -71,8 +71,9 @@ export function BrandBar() {
             <Link key={item.id} href={item.href} aria-current={item.active ? 'page' : undefined} data-slot="brand-bar-link" className={TAB}>
               {item.label}
               {item.count ? (
-                <span data-slot="brand-bar-count" className="rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums">
-                  {item.count}
+                <span data-slot="brand-bar-count" data-urgent={item.countUrgent || undefined} className="rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums">
+                  <span aria-hidden="true">{item.count}</span>
+                  <span className="sr-only">{item.countLabel}</span>
                 </span>
               ) : null}
             </Link>

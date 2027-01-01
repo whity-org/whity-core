@@ -888,6 +888,7 @@
         "sidebar.closeNav": "Close navigation",
         "sidebar.collapse": "Collapse sidebar",
         "sidebar.collapseShort": "Collapse",
+        "sidebar.count.urgent": "{count} waiting, some urgent",
         "sidebar.count.waiting": "{count} waiting",
         "sidebar.expand": "Expand sidebar",
         "sidebar.group.ai": "AI",
