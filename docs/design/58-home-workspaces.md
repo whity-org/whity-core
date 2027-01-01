@@ -131,7 +131,7 @@ HM-1 to HM-3 are the first useful version. All of it stays behind an installatio
 | HM.1 | A kind of workspace | Company or Home | Decided |
 | HM.2 | Price | Home is free of charge | Decided |
 | HM.3 | Name | Home (المنزل), not Personal: several people can share it | Proposed |
-| HM.4 | How many | One owned Home per person, outside the company limit. Joining others' Homes isn't limited | Proposed |
+| HM.4 | How many | One owned Home per person, outside the company limit. Joining others' Homes isn't limited | Decided, 1 January 2027 |
 | HM.5 | People in a Home | Up to 6, free | Proposed |
 | HM.6 | Existing workspaces | An owner can turn one into a Home; nothing is deleted | Proposed |
 | HM.7 | Money | Its own simple payments, not the accounting ledger | Proposed |
