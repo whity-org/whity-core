@@ -2046,6 +2046,12 @@ jobs:
       - name: Labels always keep their code
         run: docker exec whity_render_ci node scripts/check-labels-fit.js
 
+      # WHIT-2329: a printed code is no use unless a phone reads it, also from a
+      # label that came out 1 mm to the right on a dark box. The container
+      # draws the labels; the runner has the reader (`npm ci` above).
+      - name: Label codes can be read
+        run: docker exec whity_render_ci node scripts/draw-label-codes.js | node render-service/scripts/read-label-codes.js
+
       # A running band may share its width by content, and a question's note may
       # print under its text; both off by default.
       - name: Flowing render running-band widths and question notes
