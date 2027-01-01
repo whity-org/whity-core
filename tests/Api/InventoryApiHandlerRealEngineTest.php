@@ -233,7 +233,7 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
     {
         $choices = fn (): array => $this->call('taxRates', 'GET', '/api/inventory/tax-rates')['body']['data'];
         TenantContext::setTenantId(1);
-        self::assertSame([], $choices());
+        self::assertSame([], $this->call('taxRates', 'GET', '/api/inventory/tax-rates')['body']['data']);
         self::assertSame([0, 0], [$this->stored('SELECT COUNT(*) FROM acc_books'), $this->stored('SELECT COUNT(*) FROM acc_tax_codes')]);
 
         $books = new \Whity\Core\Accounting\AccountingDb($this->pdo);

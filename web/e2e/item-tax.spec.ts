@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { createAuthedApi } from './support/api';
 import { expectNothingSideways, speak, still, type Language } from './support/phone';
 import { picture } from './support/pictures';
@@ -71,8 +71,9 @@ for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en
       const sku = `CAKE-${Date.now()}`;
       const { id } = await made(api, 'inventory/items', { name: { en: 'Birthday cake', ar: 'كعكة عيد ميلاد' }, kind: 'service', sku, sale_price_minor: 10000 });
       items.push(id);
-      const shot = async (name: string) => {
+      const shot = async (name: string, of?: Locator) => {
         await still(page);
+        await of?.evaluate((e) => e.scrollIntoView({ block: 'center' }));
         await picture(page, testInfo, `item-tax-${device}-${language}-${name}`);
       };
 
@@ -81,33 +82,29 @@ for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en
       await page.getByTestId('item-edit').click();
       await expect(page.getByTestId('item-tax-about')).toContainText(words.uses);
       await expect(page.getByTestId('item-form')).toContainText(words.stays);
-      await page.getByTestId('item-tax-about').scrollIntoViewIfNeeded();
-      await shot('1-not-set');
+      await shot('1-not-set', taxOf(page));
       await taxOf(page).click();
       await expect(page.getByRole('option', { name: words.none, exact: true })).toBeVisible();
       await shot('2-choices');
       await page.getByRole('option', { name: words.reduced, exact: true }).click();
-      await shot('3-chosen');
+      await shot('3-chosen', taxOf(page));
       await page.getByTestId('item-form-save').click();
       await expect(page.getByTestId('item-form')).toBeHidden();
       await expect(page.getByTestId('item-tax-shown')).toContainText(words.reduced);
       await expectNothingSideways(page);
-      await page.getByTestId('item-tax-shown').scrollIntoViewIfNeeded();
-      await shot('4-item-page');
+      await shot('4-item-page', page.getByTestId('item-tax-shown'));
 
       const form = await quoteIt(page, sku);
       const tax = form.locator('input[id$="-tax"]');
       await expect(tax).toHaveValue('8');
-      await tax.scrollIntoViewIfNeeded();
-      await shot('5-quote-line');
+      await shot('5-quote-line', tax);
       await form.getByTestId('quote-save').click();
       await expect(page).toHaveURL(/\/sales\/quotes\/\d+$/);
       const quote = Number(page.url().split('/').pop());
       const saved = async () => (await (await api.get(`/api/v1/sales/quotes/${quote}`)).json()).data;
       expect(await saved()).toMatchObject({ subtotal_minor: 10000, tax_minor: 800, total_minor: 10800 });
       await expect(page.getByTestId('quote-lines')).toBeVisible();
-      await page.getByTestId('quote-lines').scrollIntoViewIfNeeded();
-      await shot('6-quote');
+      await shot('6-quote', page.getByTestId('quote-lines'));
 
       await page.goto(`/inventory/items/${id}`);
       await page.getByTestId('item-edit').click();

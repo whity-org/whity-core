@@ -159,7 +159,9 @@ final class InventoryImportsRealEngineTest extends TestCase
         $this->bring("SKU,Name,Tax\nA,Cake,reduced_8\nB,Tart,No tax\n");
 
         self::assertSame(['reduced_8', 'zero'], array_map(fn (string $sku): string => $this->items->show(1, (int) $this->items->itemIdBySku(1, $sku))['tax_category'], ['A', 'B']));
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM acc_books')->fetchColumn());
+        $books = $this->pdo->query('SELECT COUNT(*) FROM acc_books');
+        self::assertNotFalse($books);
+        self::assertSame(0, (int) $books->fetchColumn());
     }
 
     /** WHIT-2066: neither a stored buying price nor one in somebody else's file, and no writing over one unseen. */

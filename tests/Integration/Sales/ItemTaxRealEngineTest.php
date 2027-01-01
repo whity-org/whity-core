@@ -162,7 +162,9 @@ final class ItemTaxRealEngineTest extends TestCase
     {
         $this->taxes->list(1);
         $variant = $this->item('standard');
-        $itemId = (int) $this->pdo->query('SELECT item_id FROM inv_variants WHERE id = ' . $variant)->fetchColumn();
+        $of = $this->pdo->query('SELECT item_id FROM inv_variants WHERE id = ' . $variant);
+        self::assertNotFalse($of);
+        $itemId = (int) $of->fetchColumn();
         $line = ['variant_id' => $variant];
         $invoice = fn (): array => $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'lines' => [$line + ['quantity' => '1']]])['invoice'];
         [$quote, $order, $draft] = [$this->quote($line), $this->order($line), $invoice()];
