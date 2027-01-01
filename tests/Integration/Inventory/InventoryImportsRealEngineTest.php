@@ -186,14 +186,14 @@ final class InventoryImportsRealEngineTest extends TestCase
         $given = $feed()['LOAF'];
         self::assertSame('code:bread-5', $given);
         $rows = $this->bring("SKU,Name,Tax\nLOAF,Loaf,{$given}\nROLL,Roll,{$given}\n")['summary']['rows'];
-        self::assertNotContains('skip', array_column($rows, 'action'));
+        self::assertSame([['skip', 'up_to_date'], ['update', null]], array_map(static fn (array $r): array => [$r['action'], $r['why']['code'] ?? null], $rows), 'the loaf has it already');
         $fed = [$feed()];
 
         // Archived: the feed still says what the item has, and that item keeps it. Nothing else gets it.
         $taxes->archive(1, $rate['id']);
         $fed[] = $feed();
         $rows = $this->bring("SKU,Name,Tax\nLOAF,White loaf,{$given}\nNEW,Bun,{$given}\n")['summary']['rows'];
-        self::assertSame(['update', 'skip'], array_column($rows, 'action'));
+        self::assertSame([['update', null], ['skip', 'tax_unknown']], array_map(static fn (array $r): array => [$r['action'], $r['why']['code'] ?? null], $rows));
         self::assertSame('White loaf', $this->items->show(1, (int) $this->items->itemIdBySku(1, 'LOAF'))['name']);
         $fed[] = $feed();
         self::assertSame(array_fill(0, 3, ['LOAF' => $given, 'ROLL' => $given]), $fed, 'taken, archived, brought in again');
