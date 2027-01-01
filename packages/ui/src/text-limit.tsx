@@ -1,5 +1,3 @@
-import * as React from "react"
-
 /**
  * A text the server keeps only up to a number of characters, in a screen that
  * saves by itself (WHIT-2315). Nothing typed is cut: the text stays in its field,
