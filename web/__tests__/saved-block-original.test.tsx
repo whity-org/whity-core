@@ -13,6 +13,7 @@ import type { Editor } from '@tiptap/core';
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 12, email: 'amro@example.com' } }) }));
 const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
+jest.mock('@/components/problem-reports/report-problem', () => ({ ReportInBar: () => null, ReportInEditor: () => null, ReportOffer: () => null }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => true }) }));
 

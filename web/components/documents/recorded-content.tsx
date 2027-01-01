@@ -44,7 +44,7 @@ export function RecordedContentCard({ content, version }: { content: RecordedCon
             {content.rows.map((row, index) => (
               <div key={index} className="min-w-0 space-y-0.5">
                 <dt className="text-sm text-muted-foreground">{row.label}</dt>
-                <dd className="text-sm font-medium break-words whitespace-pre-line">
+                <dd data-private="" className="text-sm font-medium break-words whitespace-pre-line">
                   <RecordedValue kind={row.kind} value={row.value} />
                 </dd>
               </div>

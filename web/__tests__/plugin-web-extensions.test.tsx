@@ -497,7 +497,8 @@ describe('ScreenLayout', () => {
   it('is read by the staff shell: chrome, root and content are marked, and the CSS hides the chrome', () => {
     const shell = readFileSync(path.join(WEB, 'app', '(protected)', 'layout.tsx'), 'utf8');
     expect(shell).toMatch(/data-shell-root=""/);
-    expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(2);
+    // The third is "Report a problem" under the page, for a navigation across the top (WHIT-2180).
+    expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(3);
     expect(shell).toMatch(/data-shell-content=""/);
     // The sidebar (or a skin's bar) and the top bar sit inside the chrome.
     expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*\{!easy && \(topbar \? <BrandBar \/> : <Sidebar \/>\)\}/);

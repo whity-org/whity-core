@@ -504,7 +504,7 @@ export function GuidedFill({
       <div key={field.field_key} className="flex items-start justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 shadow-2xs">
         <div className="min-w-0">
           <dt className="text-sm text-muted-foreground">{labelOf(field.field_key)}</dt>
-          <dd className="text-sm break-words">
+          <dd data-private="" className="text-sm break-words">
             <ReviewAnswer field={field} value={answers[field.field_key]} preferArabic={preferArabic} references={references} knownFiles={knownFiles} />
           </dd>
         </div>

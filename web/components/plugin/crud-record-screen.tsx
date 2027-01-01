@@ -311,7 +311,7 @@ function CrudRecordSummary({
         return (
           <div key={column.key} className="space-y-1">
             <dt className="text-xs text-muted-foreground">{column.label}</dt>
-            <dd className="text-sm text-foreground" data-testid={`crud-record-field-${column.key}`}>
+            <dd data-private="" className="text-sm text-foreground" data-testid={`crud-record-field-${column.key}`}>
               {value}
             </dd>
           </div>

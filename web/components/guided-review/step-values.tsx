@@ -89,7 +89,7 @@ export function SentValues({ inputs, values }: { inputs: StepInputs; values: Rec
         return (
           <div key={input.key} className="contents">
             <dt className="text-sm">{labelOf(input)}</dt>
-            <dd dir="auto" className="min-w-0 font-semibold break-words">
+            <dd data-private="" dir="auto" className="min-w-0 font-semibold break-words">
               {input.type === 'person' ? knownPerson(values[input.key]) : option ? (arabic && option.label_ar) || option.label : values[input.key]}
             </dd>
           </div>

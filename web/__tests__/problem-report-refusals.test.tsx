@@ -5,9 +5,10 @@ import path from 'node:path';
 import { useReportRefusal } from '@/components/problem-reports/use-report-refusal';
 import { MAX_WORDS } from '@/components/problem-reports/answer-box';
 
+let mockLanguage = 'ar';
 jest.mock('@whity/features/i18n', () => {
   const t = (_key: string, english: string, values: Record<string, unknown> = {}) => `«${english.replace(/\{(\w+)\}/g, (_all, name: string) => String(values[name]))}»`;
-  return { useTranslation: () => t, useLanguageCode: () => 'ar' };
+  return { useTranslation: () => t, useLanguageCode: () => mockLanguage };
 });
 
 const root = path.resolve(__dirname, '../..');
@@ -39,4 +40,12 @@ it('says the limits, a pause after too many, and a missing permission', () => {
 
 it('counts as the server counts', () => {
   expect(php).toContain(`MAX_WORDS = ${MAX_WORDS};`);
+});
+
+it('has words in English too for what the page refuses itself', () => {
+  mockLanguage = 'en';
+  const say = renderHook(() => useReportRefusal()).result.current;
+  expect(say({ details: { code: 'picture_wrong_type' } }, '')).toContain('must be a PNG or a JPG');
+  expect(say({ error: 'The server’s sentence.', details: { code: 'picture_wrong_type' } }, '')).toBe('The server’s sentence.');
+  mockLanguage = 'ar';
 });

@@ -25,20 +25,20 @@ export interface HiddenIds {
 
 export const NOTHING_HIDDEN: HiddenIds = { nav: [], settings: [] };
 
-interface ManifestRoute {
+export interface ManifestRoute {
   path: string;
   area: string;
   nav_ids: string[];
   settings_ids: string[];
 }
 
-interface CompiledRoute extends ManifestRoute {
+export interface CompiledRoute extends ManifestRoute {
   re: RegExp;
   /** Literal segments first, so `/admin/x/forms-builder` wins over `/admin/x/:featureId`. */
   rank: number[];
 }
 
-function compile(route: ManifestRoute): CompiledRoute {
+export function compile(route: ManifestRoute): CompiledRoute {
   const segments = route.path.split('/').filter(Boolean);
   const pattern = segments
     .map((seg) => {
@@ -55,16 +55,19 @@ function compile(route: ManifestRoute): CompiledRoute {
   };
 }
 
+/** Sorts literal segments before holes. */
+export function literalFirst(a: CompiledRoute, b: CompiledRoute): number {
+  for (let i = 0; i < Math.max(a.rank.length, b.rank.length); i++) {
+    const d = (b.rank[i] ?? -1) - (a.rank[i] ?? -1);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 const ROUTES: CompiledRoute[] = (manifest.routes as ManifestRoute[])
   .filter((route) => route.area === 'protected' || route.area === 'editor')
   .map(compile)
-  .sort((a, b) => {
-    for (let i = 0; i < Math.max(a.rank.length, b.rank.length); i++) {
-      const d = (b.rank[i] ?? -1) - (a.rank[i] ?? -1);
-      if (d !== 0) return d;
-    }
-    return 0;
-  });
+  .sort(literalFirst);
 
 const NAV_HREFS: Readonly<Record<string, string>> = stableIds.nav;
 

@@ -8,9 +8,9 @@ import type { ResponsesSummary } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
 /** A row of horizontal bars: a label, how many, and a bar as long as its share. */
-export function Bars({ rows, max }: { rows: Array<{ label: string; count: number }>; max: number }) {
+export function Bars({ rows, max, answers = false }: { rows: Array<{ label: string; count: number }>; max: number; /** The labels are people's answers. */ answers?: boolean }) {
   return (
-    <ul className="space-y-2">
+    <ul data-private={answers ? "" : undefined} className="space-y-2">
       {rows.map((row, i) => (
         <li key={i} className="space-y-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -89,7 +89,7 @@ export function ResponsesSummaryCards({ summary }: { summary: ResponsesSummary }
               <CardTitle className="text-base">{localizedText(question.label, currentLanguage) || question.field_key}</CardTitle>
             </CardHeader>
             <CardContent>
-              <Bars max={Math.max(...rows.map((r) => r.count))} rows={rows} />
+              <Bars answers max={Math.max(...rows.map((r) => r.count))} rows={rows} />
             </CardContent>
           </Card>
         )

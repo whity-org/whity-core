@@ -34,7 +34,9 @@ export function useReportRefusal(): (answer: unknown, fallback: string, status?:
         not_allowed: t('problemReport.refused.notAllowed', 'Your role doesn’t include this. Ask an owner of this workspace.'),
       };
       if (status === 429) return t('problemReport.refused.tooMany', 'Too many reports in a short time. Wait a while, then try again.');
-      return refusedText(answer, language, words, fallback, status);
+      // Refused in the page itself: there is no server's sentence, so the words are ours in English too.
+      const said = typeof (answer as { error?: unknown } | null | undefined)?.error === 'string';
+      return refusedText(answer, said || language !== 'en' ? language : null, words, fallback, status);
     },
     [language, t]
   );

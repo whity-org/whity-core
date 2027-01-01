@@ -110,7 +110,7 @@ function Asked({ field, files: address, form, content, remarks }: Pick<Shared, '
         {number !== '' && <span className="shrink-0 text-link">{number}</span>}
         <span className="min-w-0 break-words">{words}</span>
       </h2>
-      <div data-slot="answer" className="min-w-0 px-5 py-4 text-lg break-words whitespace-pre-line sm:col-span-2 sm:row-start-2">
+      <div data-slot="answer" data-private="" className="min-w-0 px-5 py-4 text-lg break-words whitespace-pre-line sm:col-span-2 sm:row-start-2">
         {files.length > 0 ? (
           <span className="grid gap-3 text-base whitespace-normal">
             {files.map((file) => (

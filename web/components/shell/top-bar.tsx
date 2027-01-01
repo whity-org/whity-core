@@ -3,9 +3,8 @@
 /**
  * The top bar of the standard shell (WHIT-147; the app-shell cards): the
  * one search field, with its shortcut: this page's list first, or everywhere
- * (page-search.tsx). On a phone it is at the bottom, PhoneSearch. The cards also draw a bell
- * and help at the end; those wait for a destination to point at, so the end
- * of the bar is left empty rather than holding buttons that go nowhere.
+ * (page-search.tsx). On a phone it is at the bottom, PhoneSearch. The end of
+ * the bar holds Report a problem (WHIT-2180).
  *
  * WHIT-1801: where the sidebar is not on screen (under 768px), somebody in
  * more than one workspace finds the switcher here, on every page: which one
@@ -20,6 +19,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { cn } from '@whity/ui/utils';
+import { ReportInBar } from '@/components/problem-reports/report-problem';
 import { ProductBrand } from './product-brand';
 import { TenantSwitcher } from '@/components/sidebar';
 import { usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
@@ -74,6 +74,7 @@ export function TopBar() {
         </kbd>
       </button>
       )}
+      <ReportInBar className={memberships.length > 1 ? 'sm:ms-auto' : 'ms-auto'} />
     </header>
   );
 }
