@@ -69,7 +69,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->exactly(2))
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturnMap([
                 [1, []],  // English: no translations yet
                 [2, []],  // Arabic: no translations yet
@@ -96,11 +96,11 @@ class LanguageRegistryTest extends TestCase
 
         $englishTranslations = [
             'common' => [
-                'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
-                'button.cancel' => new Translation(2, 1, 'common', 'button.cancel', 'Cancel', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                'button.save' => 'Save',
+                'button.cancel' => 'Cancel',
             ],
             'email' => [
-                'subject.welcome' => new Translation(3, 1, 'email', 'subject.welcome', 'Welcome!', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                'subject.welcome' => 'Welcome!',
             ],
         ];
 
@@ -111,7 +111,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->once())
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->with(1)
             ->willReturn($englishTranslations);
 
@@ -140,7 +140,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->exactly(2))
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -159,7 +159,7 @@ class LanguageRegistryTest extends TestCase
         $this->setupWithTranslations([
             'en' => [
                 'common' => [
-                    'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                    'button.save' => 'Save',
                 ],
             ],
         ]);
@@ -175,7 +175,7 @@ class LanguageRegistryTest extends TestCase
         $this->setupWithTranslations([
             'en' => [
                 'common' => [
-                    'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                    'button.save' => 'Save',
                 ],
             ],
             'ar' => [],  // Arabic has no translations
@@ -193,7 +193,7 @@ class LanguageRegistryTest extends TestCase
         $this->setupWithTranslations([
             'en' => [
                 'common' => [
-                    'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                    'button.save' => 'Save',
                 ],
             ],
         ]);
@@ -213,7 +213,7 @@ class LanguageRegistryTest extends TestCase
 
         $englishTranslations = [
             'common' => [
-                'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                'button.save' => 'Save',
             ],
         ];
 
@@ -224,7 +224,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->once())
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->with(1)
             ->willReturn($englishTranslations);
 
@@ -259,7 +259,7 @@ class LanguageRegistryTest extends TestCase
 
         $englishTranslations = [
             'common' => [
-                'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                'button.save' => 'Save',
             ],
         ];
 
@@ -270,7 +270,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->once())
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->with(1)
             ->willReturn($englishTranslations);
 
@@ -299,7 +299,7 @@ class LanguageRegistryTest extends TestCase
         $this->setupWithTranslations([
             'en' => [
                 'common' => [
-                    'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                    'button.save' => 'Save',
                 ],
             ],
         ]);
@@ -340,7 +340,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -364,7 +364,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -389,7 +389,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -416,7 +416,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -444,7 +444,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->exactly(2))
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturn([]);
 
         $this->registry->boot();
@@ -462,16 +462,7 @@ class LanguageRegistryTest extends TestCase
     {
         $enTranslations = [];
         for ($i = 0; $i < 1000; $i++) {
-            $enTranslations['common']['key_' . $i] = new Translation(
-                $i,
-                1,
-                'common',
-                'key_' . $i,
-                'Value ' . $i,
-                null,
-                '2024-01-01 00:00:00',
-                '2024-01-01 00:00:00'
-            );
+            $enTranslations['common']['key_' . $i] = 'Value ' . $i;
         }
 
         $languages = [
@@ -484,7 +475,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->expects($this->atLeastOnce())->method('findAllSystemDefaults')
+            ->expects($this->atLeastOnce())->method('systemTexts')
             ->with(1)
             ->willReturn($enTranslations);
 
@@ -509,7 +500,7 @@ class LanguageRegistryTest extends TestCase
         $this->setupWithTranslations([
             'en' => [
                 'common' => [
-                    'key' => new Translation(1, 1, 'common', 'key', 'Value', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                    'key' => 'Value',
                 ],
             ],
         ]);
@@ -529,7 +520,7 @@ class LanguageRegistryTest extends TestCase
 
         $enTranslations = [
             'common' => [
-                'button.save' => new Translation(1, 1, 'common', 'button.save', 'Save', null, '2024-01-01 00:00:00', '2024-01-01 00:00:00'),
+                'button.save' => 'Save',
             ],
         ];
 
@@ -540,7 +531,7 @@ class LanguageRegistryTest extends TestCase
 
         $this->translationRepository
             ->expects($this->once())
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->with(1)
             ->willReturn($enTranslations);
 
@@ -574,7 +565,7 @@ class LanguageRegistryTest extends TestCase
             ->willReturn($languages);
 
         $this->translationRepository
-            ->method('findAllSystemDefaults')
+            ->method('systemTexts')
             ->willReturnCallback(function ($languageId) use ($translationsByLanguage, $languages) {
                 // Map language ID back to code to find the right translations.
                 foreach ($languages as $code => $lang) {
