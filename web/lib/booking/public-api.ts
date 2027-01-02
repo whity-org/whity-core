@@ -169,7 +169,6 @@ export function bookingRequestBody(draft: BookingDraft): PublicBookingRequest {
     service_id: draft.serviceId,
     starts_at: draft.startsAt,
     name: draft.name.trim(),
-    email: draft.email.trim(),
     website: draft.website,
     elapsed_ms: Math.max(0, Math.round(draft.elapsedMs)),
   };
@@ -180,6 +179,7 @@ export function bookingRequestBody(draft: BookingDraft): PublicBookingRequest {
     body.services = draft.several.map((s) => (s.profile_id !== null ? { service_id: s.service_id, profile_id: s.profile_id } : { service_id: s.service_id }));
     if (draft.samePerson) body.same_person = true;
   }
+  if (draft.email.trim() !== '') body.email = draft.email.trim();
   if (draft.phone.trim() !== '') body.phone = draft.phone.trim();
   if (draft.note.trim() !== '') body.note = draft.note.trim();
   if (draft.botToken) body.bot_token = draft.botToken;

@@ -317,6 +317,31 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM calendar_bookings'));
     }
 
+    /** WHIT-2356: a phone number is enough, and the page says which language it opens in. */
+    public function testAPhoneNumberIsEnoughAndHoldsAtMostThreeOpenBookings(): void
+    {
+        $page = ['workspace' => 'example-bakery'];
+        self::assertSame('en', self::data($this->handler->page(self::request('GET', '/x'), $page))['data']['workspace']['language']);
+        $this->settings->setTenant(1, 'locale', 'ar-JO');
+        self::assertSame('ar', self::data($this->handler->page(self::request('GET', '/x'), $page))['data']['workspace']['language']);
+
+        $neither = $this->handler->book(self::request('POST', '/x', $this->bookingBody(['email' => '', 'phone' => ' '])), $page);
+        self::assertSame(422, $neither->getStatusCode());
+
+        foreach (['10:00' => '079 555 0142', '11:00' => '+962 79 555 0142', '12:00' => '0795550142'] as $time => $phone) {
+            $ok = $this->handler->book(self::request('POST', '/x', $this->bookingBody(['email' => '', 'phone' => $phone, 'starts_at' => '2026-11-16T' . $time . ':00+03:00'])), $page);
+            self::assertSame(201, $ok->getStatusCode(), $ok->getBody());
+            self::assertSame('', self::data($ok)['data']['customer']['email']);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) self::data($ok)['data']['manage_token']);
+        }
+        $fourth = $this->handler->book(self::request('POST', '/x', $this->bookingBody(['email' => '', 'phone' => '0795550142', 'starts_at' => '2026-11-16T13:00:00+03:00'])), $page);
+        self::assertSame(422, $fourth->getStatusCode());
+        self::assertSame('phone', json_decode((string) $fourth->getBody(), true)['details']['field']);
+
+        $other = $this->handler->book(self::request('POST', '/x', $this->bookingBody(['email' => '', 'phone' => '0785550199', 'starts_at' => '2026-11-16T13:00:00+03:00'])), $page);
+        self::assertSame(201, $other->getStatusCode(), $other->getBody());
+    }
+
     public function testOneAddressHoldsAtMostThreeOpenBookingsAndOneIpTenAttempts(): void
     {
         foreach (['10:00', '11:00', '12:00'] as $time) {

@@ -189,6 +189,14 @@ final class BookingService
         return CalendarSettings::fromSettings($this->settings->effective($tenantId));
     }
 
+    /** The language of the workspace, `ar` or `en`, as its booking emails choose it. */
+    public function languageFor(int $tenantId): string
+    {
+        $locale = (string) ($this->settings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? 'en');
+
+        return str_starts_with($locale, 'ar') ? 'ar' : 'en';
+    }
+
     public function now(): DateTimeImmutable
     {
         $now = $this->clock !== null ? ($this->clock)() : new DateTimeImmutable();

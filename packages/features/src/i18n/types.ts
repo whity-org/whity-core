@@ -86,6 +86,8 @@ export interface LanguageContextValue {
    * knows the language now.
    */
   setLanguage: (code: string) => Promise<'signed-out' | void>
+  /** A page's own language, for a visitor who never chose one (WHIT-2356). */
+  suggestLanguage?: (code: string) => void
   getTranslation: (domain: string, key: string, fallback?: string) => string
   /**
    * Declare that a domain's bundle is needed. Idempotent and cheap to call on

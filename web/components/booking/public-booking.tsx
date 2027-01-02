@@ -28,7 +28,7 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { Textarea } from '@whity/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Input } from '@/components/ui/input';
-import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
+import { useCurrentLanguage, useSuggestedLanguage, useTranslation } from '@whity/features/i18n';
 import { safeTimeZone, toZonedIso, useDateDisplay, zonedDate } from '@whity/features/datetime';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { PublicShell } from '@/components/auth/public-shell';
@@ -108,6 +108,8 @@ export function PublicBookingScreen({ workspace, embedded = false }: { workspace
   const [page, setPage] = useState<PublicBookingPage | null>(null);
   const [result, setResult] = useState<BookedResult | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  useSuggestedLanguage(page?.workspace.language);
 
   // When the page loaded: the server wants to know how long it was open before a booking.
   const loadedAt = useRef<number | null>(null);
@@ -480,7 +482,9 @@ function BookingForm({
   const validate = (): Partial<Record<Field, string>> => {
     const errors: Partial<Record<Field, string>> = {};
     if (name.trim() === '') errors.name = t('field.name.error', 'Enter your name.');
-    if (!EMAIL.test(email.trim())) errors.email = t('field.email.error', 'Enter a valid email address.');
+    // WHIT-2356: a phone number or an email, whichever they have.
+    if (phone.trim() === '' && email.trim() === '') errors.phone = t('field.reach.error', 'Enter your phone number or your email.');
+    if (email.trim() !== '' && !EMAIL.test(email.trim())) errors.email = t('field.email.error', 'Enter a valid email address.');
     if (phone.trim() !== '' && !PHONE.test(phone.trim())) {
       errors.phone = t('field.phone.error', 'Enter a phone number with digits only, such as +962 79 555 0142.');
     }
@@ -501,7 +505,7 @@ function BookingForm({
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      const firstField = (['name', 'email', 'phone'] as Field[]).find((f) => errors[f]);
+      const firstField = (['name', 'phone', 'email'] as Field[]).find((f) => errors[f]);
       if (firstField) document.getElementById(`book-${firstField}`)?.focus();
       return;
     }
@@ -571,7 +575,7 @@ function BookingForm({
           {t('title', 'Book with {workspace}', { workspace: page.workspace.name })}
         </CardTitle>
         <CardDescription className="text-sm">
-          {t('intro', 'Choose what you’d like, then a time that suits you. We’ll email you the details.')}
+          {t('intro', 'Choose what you’d like, then a time that suits you.')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -828,7 +832,7 @@ function BookingForm({
                 {t('step.details', 'Your details')}
               </SectionTitle>
               <p className="text-sm text-muted-foreground">
-                {t('field.email.hint', 'We email the confirmation and a link to change the booking.')}
+                {t('field.reach.hint', 'A phone number or an email is enough. With an email, we send you the confirmation and a link to change the booking.')}
               </p>
               {prefilled && (
                 <p className="text-sm text-muted-foreground" data-testid="book-prefilled">
@@ -847,6 +851,18 @@ function BookingForm({
                   disabled={submitting}
                 />
                 <TextField
+                  id="book-phone"
+                  label={t('field.phone.only', 'Phone')}
+                  value={phone}
+                  onChange={setPhone}
+                  type="tel"
+                  autoComplete="tel"
+                  ltr
+                  maxLength={40}
+                  error={fieldErrors.phone}
+                  disabled={submitting}
+                />
+                <TextField
                   id="book-email"
                   label={t('field.email.label', 'Email')}
                   value={email}
@@ -856,18 +872,6 @@ function BookingForm({
                   ltr
                   maxLength={320}
                   error={fieldErrors.email}
-                  disabled={submitting}
-                />
-                <TextField
-                  id="book-phone"
-                  label={t('field.phone.label', 'Phone (optional)')}
-                  value={phone}
-                  onChange={setPhone}
-                  type="tel"
-                  autoComplete="tel"
-                  ltr
-                  maxLength={40}
-                  error={fieldErrors.phone}
                   disabled={submitting}
                 />
               </div>
@@ -1056,11 +1060,15 @@ function BookedView({ page, result }: { page: PublicBookingPage; result: BookedR
           {owes
             ? t('done.payDescription', 'We’re holding this time for you. It’s confirmed once you pay.')
             : requested
-              ? t('done.requestDescription', 'We’re holding this time while {workspace} looks at your request. We’ll email {email} when they accept it or suggest another time.', {
+              ? booking.customer.email === ''
+                ? t('done.requestNoEmail', 'We’re holding this time while {workspace} looks at your request. Open your booking’s link to see their answer.', { workspace: page.workspace.name })
+                : t('done.requestDescription', 'We’re holding this time while {workspace} looks at your request. We’ll email {email} when they accept it or suggest another time.', {
                   workspace: page.workspace.name,
                   email: booking.customer.email,
                 })
-              : t('done.description', 'We’ve sent the details to {email}.', { email: booking.customer.email })}
+              : booking.customer.email === ''
+                ? t('done.noEmail', '{workspace} is expecting you.', { workspace: page.workspace.name })
+                : t('done.description', 'We’ve sent the details to {email}.', { email: booking.customer.email })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -1117,7 +1125,9 @@ function BookedView({ page, result }: { page: PublicBookingPage; result: BookedR
         )}
         {manageToken && (
           <p className="text-sm text-muted-foreground">
-            {t('done.keepLink', 'Keep the email we sent: its link lets you move or cancel this booking.')}
+            {booking.customer.email === ''
+              ? t('done.keepPage', 'Keep this link: open Change or cancel and save that page. It’s the only way to move or cancel online.')
+              : t('done.keepLink', 'Keep the email we sent: its link lets you move or cancel this booking.')}
           </p>
         )}
       </CardContent>

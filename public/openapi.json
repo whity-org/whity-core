@@ -253013,10 +253013,19 @@
                         "properties": {
                             "name": {
                                 "type": "string"
+                            },
+                            "language": {
+                                "type": "string",
+                                "enum": [
+                                    "en",
+                                    "ar"
+                                ],
+                                "description": "The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356)."
                             }
                         },
                         "required": [
-                            "name"
+                            "name",
+                            "language"
                         ]
                     },
                     "brand": {
@@ -253165,11 +253174,20 @@
                             },
                             "slug": {
                                 "type": "string"
+                            },
+                            "language": {
+                                "type": "string",
+                                "enum": [
+                                    "en",
+                                    "ar"
+                                ],
+                                "description": "The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356)."
                             }
                         },
                         "required": [
                             "name",
-                            "slug"
+                            "slug",
+                            "language"
                         ]
                     },
                     "settings": {
@@ -253410,12 +253428,12 @@
                     "email": {
                         "type": "string",
                         "maxLength": 320,
-                        "description": "Where the confirmation and link go."
+                        "description": "The customer's email, where the confirmation and link go. An email or a phone number is required; both may be sent (WHIT-2356)."
                     },
                     "phone": {
                         "type": "string",
                         "maxLength": 40,
-                        "description": "Optional."
+                        "description": "The customer's phone number. Enough on its own, without an email (WHIT-2356)."
                     },
                     "note": {
                         "type": "string",
@@ -253445,7 +253463,6 @@
                 "required": [
                     "starts_at",
                     "name",
-                    "email",
                     "elapsed_ms"
                 ]
             },
@@ -256265,10 +256282,19 @@
                         "properties": {
                             "name": {
                                 "type": "string"
+                            },
+                            "language": {
+                                "type": "string",
+                                "enum": [
+                                    "en",
+                                    "ar"
+                                ],
+                                "description": "The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356)."
                             }
                         },
                         "required": [
-                            "name"
+                            "name",
+                            "language"
                         ]
                     },
                     "brand": {

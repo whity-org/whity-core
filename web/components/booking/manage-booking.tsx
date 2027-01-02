@@ -35,7 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useTranslation } from '@whity/features/i18n';
+import { useSuggestedLanguage, useTranslation } from '@whity/features/i18n';
 import { safeTimeZone, toZonedIso, zonedDate } from '@whity/features/datetime';
 import { PublicShell } from '@/components/auth/public-shell';
 import { OutcomeIcon } from '@/components/auth/public-outcome';
@@ -71,6 +71,7 @@ export function ManageBookingScreen({ token: initialToken }: { token: string }) 
   const [token, setToken] = useState(initialToken);
   const [phase, setPhase] = useState<Phase>(isManageToken(initialToken) ? 'loading' : 'invalid');
   const [booking, setBooking] = useState<PublicBooking | null>(null);
+  useSuggestedLanguage(booking?.workspace.language);
   const [mode, setMode] = useState<'view' | 'move'>('view');
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
