@@ -708,6 +708,41 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertSame(2, $payload['header']['fromPage'], 'the printout heads its pages as before');
     }
 
+    /** WHIT-2345: what is issued starts no earlier than the approval, and what was answered stays as it was. */
+    public function testAStartThatHadPassedPrintsAsTheDayOfTheApprovalAndTheAnswerStays(): void
+    {
+        $certificate = ['certificate' => ['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]];
+        $formId = $this->form($this->clerkThenFinalise(null, [], $certificate), null);
+        foreach (['from' => 'Starts', 'until' => 'Ends'] as $key => $label) {
+            $this->fields->create(self::TENANT, $formId, $key, 'date', ['en' => $label], null, false, [], [], null, null, null);
+        }
+
+        $id = $this->approve($formId, ['supplier' => 'Example Mill', 'from' => '2020-02-03', 'until' => '2020-05-06']);
+
+        $printed = (string) json_encode($this->render->flowCalls[0]['content']);
+        self::assertStringContainsString('Starts', $printed);
+        self::assertStringNotContainsString('Feb 2020', $printed);
+        self::assertStringNotContainsString('May 2020', $printed);
+        self::assertStringContainsString(gmdate('j M Y'), $printed);
+        $stored = $this->pdo->query("SELECT data FROM form_submissions WHERE id = {$id}");
+        self::assertNotFalse($stored);
+        $data = json_decode((string) $stored->fetchColumn(), true);
+        self::assertSame(['2020-02-03', '2020-05-06'], [$data['from'], $data['until']]);
+
+        // The history says so, and staff read both days beside the certificate.
+        $route = (int) $this->routeOf($id)['id'];
+        $dates = (new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($this->pdo))->datesSet(self::TENANT, $id, $route);
+        self::assertNotNull($dates);
+        self::assertSame(['wrote' => '2020-02-03', 'printed' => gmdate('Y-m-d')], $dates['start']);
+        self::assertSame('2020-05-06', $dates['end']['wrote'] ?? null);
+        $actors = $this->pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'forms.certificate_dates_set' AND target_id = {$id} AND actor_user_id IS NULL");
+        self::assertNotFalse($actors);
+        self::assertSame(1, (int) $actors->fetchColumn(), 'Whity did it, not the person who approved');
+
+        $later = $this->approve($formId, ['supplier' => 'Example Mill', 'from' => '2090-02-03', 'until' => '2091-05-06']);
+        self::assertNull((new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($this->pdo))->datesSet(self::TENANT, $later, (int) $this->routeOf($later)['id']));
+    }
+
     public function testASupervisorTheOfficeNamesAtPreCheckIsLeftOutOfTheCommittee(): void
     {
         // WHIT-1028: a public form cannot ask the applicant to pick people, so

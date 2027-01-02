@@ -18,7 +18,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { REVIEWS_PATH, usePaperWords } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
-import type { GuidedRoute } from './model';
+import type { CertificateDates, GuidedRoute } from './model';
 import { AskAboutPaper, type PaperState, type Stands } from './paper-state';
 import { Buttons } from './parts';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
@@ -40,6 +40,21 @@ interface Pages {
   route: GuidedRoute;
   version: number;
   page: (to: string) => string;
+}
+
+/** Beside the certificate: what the applicant wrote, when the document shows another day. */
+function DatesSet({ dates }: { dates: CertificateDates | null | undefined }) {
+  const t = useTranslation('documents');
+  const { date } = useDateDisplay();
+  if (dates == null) return null;
+  const day = (iso: string) => date(iso) ?? iso;
+  return (
+    <div data-slot="certificate-dates" className="grid gap-0.5 text-sm">
+      <p className="font-medium">{t('easyReview.dates.title', 'Whity set these dates when it was approved')}</p>
+      {dates.start !== null && <p>{t('easyReview.dates.start', 'Start: the applicant wrote {wrote}. The document shows {printed}.', { wrote: day(dates.start.wrote), printed: day(dates.start.printed) })}</p>}
+      {dates.end !== null && <p>{t('easyReview.dates.end', 'End: the applicant wrote {wrote}. The document shows {printed}.', { wrote: day(dates.end.wrote), printed: day(dates.end.printed) })}</p>}
+    </div>
+  );
 }
 
 export function Paper({
@@ -163,6 +178,7 @@ export function Paper({
               <EasyButton main={!paper.printed && !signed} icon="print" label={paper.printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
             </Buttons>
           </div>
+          <DatesSet dates={certificate.data.dates} />
         </EasyCard>
       ) : (
         <EasyNote icon="alert">{t('easyReview.paper.failed', 'Whity could not make the certificate. An administrator can try again under “Show everything”. If you have a certificate on paper, you can sign that one.')}</EasyNote>
@@ -225,6 +241,7 @@ export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (
         <h2 className="font-semibold">{t('easyReview.toldReady.where', 'Where it can be collected')}</h2>
         <p dir="auto" className="break-words whitespace-pre-line">{route.certificate?.place}</p>
       </EasyCard>
+      <DatesSet dates={route.certificate?.dates} />
       <Buttons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />
@@ -253,6 +270,7 @@ export function CertificateNotice({ route, nameOf }: { route: GuidedRoute; nameO
         <p className="font-medium">{told === null ? t('easyReview.notice.waits', 'Approved. The applicant is told when the signed certificate is ready.') : t('easyReview.toldReady', 'The applicant knows the certificate is ready')}</p>
         {told !== null && <p>{told}</p>}
         {certificate.place && <p dir="auto" className="whitespace-pre-line">{certificate.place}</p>}
+        <DatesSet dates={certificate.dates} />
       </div>
       {certificate.can_tell && (
         <Button asChild>

@@ -337,6 +337,12 @@ final class FormPrintLabels
         };
     }
 
+    /** "2026-11-03", the day of a stored moment here, or so many months after it. */
+    public function day(?string $iso, int $months = 0): ?string
+    {
+        return ($this->days($iso, $months)[1] ?? null)?->format('Y-m-d');
+    }
+
     /** @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable}|null the day, and the day so many months later */
     private function days(?string $iso, int $months): ?array
     {

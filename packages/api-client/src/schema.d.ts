@@ -47623,6 +47623,17 @@ export interface components {
                     after: string;
                     button: string;
                 } | null;
+                /** @description The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote. */
+                dates: {
+                    start: {
+                        wrote: string;
+                        printed: string;
+                    } | null;
+                    end: {
+                        wrote: string;
+                        printed: string;
+                    } | null;
+                } | null;
             };
         };
         RouteChangedSinceResponse: {
@@ -48179,6 +48190,17 @@ export interface components {
                         place: string | null;
                         /** @description Whether the caller may say that it is signed and ready. */
                         can_tell: boolean;
+                        /** @description The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote. */
+                        dates: {
+                            start: {
+                                wrote: string;
+                                printed: string;
+                            } | null;
+                            end: {
+                                wrote: string;
+                                printed: string;
+                            } | null;
+                        } | null;
                     } | null;
                     /** @description On an easy review route: what is open there for the caller, or null. */
                     my_item?: {

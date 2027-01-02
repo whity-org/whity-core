@@ -394,6 +394,7 @@ final class AuditSentences
      *   audit.sentence.feed_key_revoked = {actor} revoked a data feed key
      *   audit.sentence.feed_key_used = A data feed key of {actor} was used
      *   audit.sentence.form_submission_route_moved = {actor} moved a form answer to another approval
+     *   audit.sentence.forms_certificate_dates_set = {actor} set the dates on an issued document when it was approved
      *   audit.sentence.forms_certificate_paper = {actor} noted whether a certificate is printed and signed
      *   audit.sentence.forms_certificate_ready = {actor} told an applicant that their certificate is ready
      *   audit.sentence.forms_responses_exported = {actor} exported the answers to a form
@@ -879,6 +880,7 @@ final class AuditSentences
         'feed.key.revoked' => '{actor} revoked a data feed key',
         'feed.key.used' => 'A data feed key of {actor} was used',
         'form_submission.route_moved' => '{actor} moved a form answer to another approval',
+        'forms.certificate_dates_set' => '{actor} set the dates on an issued document when it was approved',
         'forms.certificate_paper' => '{actor} noted whether a certificate is printed and signed',
         'forms.certificate_ready' => '{actor} told an applicant that their certificate is ready',
         'forms.responses_exported' => '{actor} exported the answers to a form',

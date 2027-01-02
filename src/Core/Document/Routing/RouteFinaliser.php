@@ -6,6 +6,8 @@ namespace Whity\Core\Document\Routing;
 
 use PDO;
 use Throwable;
+use Whity\Core\Audit\Actor;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
@@ -94,6 +96,9 @@ final class RouteFinaliser implements RouteFinaliseService
      * rejection makes no final document and fires nothing.
      */
     public const FINALISE_FAILED = 'route.finalise_failed';
+
+    /** An issued document shows other dates than the application (WHIT-2345). */
+    public const DATES_SET = 'forms.certificate_dates_set';
 
     /** How long the first retry waits (seconds); the queue doubles it after each failure. */
     private const RETRY_DELAY = 60;
@@ -492,8 +497,10 @@ final class RouteFinaliser implements RouteFinaliseService
         $labels = $this->labels;
         $printouts = $issuing->formPrintouts($this->db);
         $evidence = new \Whity\Core\Document\Signing\SignatureEvidence($this->db);
+        /** @var \ArrayObject<string, string> $datesSet */
+        $datesSet = new \ArrayObject();
 
-        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $approved, $labels, $evidence): ?array {
+        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $approved, $labels, $evidence, $datesSet): ?array {
             $closing = static function (string $lang) use ($tenantId, $routeId, $approved, $labels, $evidence): array {
                 return [
                     // WHIT-921: which version a final document was made from.
@@ -512,9 +519,21 @@ final class RouteFinaliser implements RouteFinaliseService
                 'certificate' => true,
                 'verify' => $stamp !== null ? ['url' => $stamp->url, 'reference' => $stamp->reference] : null,
                 'closing' => $closing,
+                'datesSet' => static function (array $set) use ($datesSet): void {
+                    $datesSet->exchangeArray($set);
+                },
             ]);
         }, $this->keep($tenantId, $row, $token, $documentId));
         if ($artifact !== null) {
+            if (count($datesSet) > 0) {
+                (new AuditLogger($this->db))->record(self::DATES_SET, [
+                    'tenant_id' => $tenantId,
+                    'actor' => Actor::system(),
+                    'target_type' => $provider->type(),
+                    'target_id' => $subjectId,
+                    'metadata' => ['route_id' => $routeId, 'document_id' => $documentId] + $datesSet->getArrayCopy(),
+                ]);
+            }
             return [self::DONE, '', $documentId, (int) $artifact['id']];
         }
 

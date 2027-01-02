@@ -259511,6 +259511,49 @@
                                     "button"
                                 ],
                                 "nullable": true
+                            },
+                            "dates": {
+                                "type": "object",
+                                "properties": {
+                                    "start": {
+                                        "type": "object",
+                                        "properties": {
+                                            "wrote": {
+                                                "type": "string"
+                                            },
+                                            "printed": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "wrote",
+                                            "printed"
+                                        ],
+                                        "nullable": true
+                                    },
+                                    "end": {
+                                        "type": "object",
+                                        "properties": {
+                                            "wrote": {
+                                                "type": "string"
+                                            },
+                                            "printed": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "wrote",
+                                            "printed"
+                                        ],
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "start",
+                                    "end"
+                                ],
+                                "nullable": true,
+                                "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                             }
                         },
                         "required": [
@@ -259519,7 +259562,8 @@
                             "told",
                             "paper",
                             "emailed",
-                            "email"
+                            "email",
+                            "dates"
                         ]
                     }
                 },
@@ -261454,6 +261498,49 @@
                                                         "can_tell": {
                                                             "type": "boolean",
                                                             "description": "Whether the caller may say that it is signed and ready."
+                                                        },
+                                                        "dates": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "start": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "wrote": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "printed": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "wrote",
+                                                                        "printed"
+                                                                    ],
+                                                                    "nullable": true
+                                                                },
+                                                                "end": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "wrote": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "printed": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "wrote",
+                                                                        "printed"
+                                                                    ],
+                                                                    "nullable": true
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "start",
+                                                                "end"
+                                                            ],
+                                                            "nullable": true,
+                                                            "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                                                         }
                                                     },
                                                     "required": [
@@ -261461,7 +261548,8 @@
                                                         "told_at",
                                                         "told_by",
                                                         "place",
-                                                        "can_tell"
+                                                        "can_tell",
+                                                        "dates"
                                                     ],
                                                     "nullable": true,
                                                     "description": "Null unless the route ends with a certificate signed by hand."

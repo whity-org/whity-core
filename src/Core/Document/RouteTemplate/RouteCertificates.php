@@ -51,7 +51,7 @@ final class RouteCertificates
      * For everybody who reads the route: null unless it ends with one.
      *
      * @param array<string, mixed> $route
-     * @return array{approved: bool, told_at: string|null, told_by: int|null, place: string|null, can_tell: bool}|null
+     * @return array{approved: bool, told_at: string|null, told_by: int|null, place: string|null, can_tell: bool, dates: array{start: array{wrote: string, printed: string}|null, end: array{wrote: string, printed: string}|null}|null}|null
      */
     public function onRoute(int $tenantId, int $callerId, array $route): ?array
     {
@@ -61,14 +61,15 @@ final class RouteCertificates
         }
         $approved = $this->approved($tenantId, $route);
 
-        return ['approved' => $approved] + $row + ['can_tell' => $approved && $row['told_at'] === null && $this->may($tenantId, $callerId, $route)];
+        return ['approved' => $approved] + $row + ['can_tell' => $approved && $row['told_at'] === null && $this->may($tenantId, $callerId, $route),
+            'dates' => $approved ? $this->rows->datesSet($tenantId, (int) $route['subject_id'], (int) $route['id']) : null];
     }
 
     /**
      * The page where they print it, and the email they read before it is sent.
      * Null for anybody who may not say it is ready.
      *
-     * @return array{document: string, place: string, told: array{at: string, by: string|null, place: string}|null, paper: array<string, mixed>, emailed: bool, email: array<string, string>|null}|null
+     * @return array{document: string, place: string, told: array{at: string, by: string|null, place: string}|null, paper: array<string, mixed>, emailed: bool, email: array<string, string>|null, dates: array{start: array{wrote: string, printed: string}|null, end: array{wrote: string, printed: string}|null}|null}|null
      */
     public function page(int $tenantId, int $callerId, int $routeId): ?array
     {
@@ -95,6 +96,7 @@ final class RouteCertificates
             'paper' => $this->paper($tenantId, $routeId),
             'emailed' => $letter['emailed'] ?? false,
             'email' => $letter['email'] ?? null,
+            'dates' => $this->rows->datesSet($tenantId, (int) $route['subject_id'], $routeId),
         ];
     }
 
