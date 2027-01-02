@@ -22,6 +22,7 @@ const card = (key: string, name: string, theme: unknown = null) => ({
   key, name, summary: `${name} summary`, icon: null, setsUp: ['A form'], hasExamples: false, hasSetup: false, offer: null, theme, chosen: false, update: null, pluginOn: true, version: 1, plugin: null,
 });
 let offerPicker = true;
+let mayStart = true;
 let refuse: string | null = null;
 
 const calls = () => (global.fetch as jest.Mock).mock.calls
@@ -32,10 +33,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   offerPicker = true;
+  mayStart = true;
   refuse = null;
   global.fetch = jest.fn(async (url: string) => {
     const body = url.endsWith('/workspace/templates')
-      ? { data: { templates: [card('bakery', 'Bakery', { id: 'templates.market', name: 'Market' }), card('blank', 'Start blank')], chosen: [], offerPicker, examples: 0 } }
+      ? { data: { templates: [card('bakery', 'Bakery', { id: 'templates.market', name: 'Market' }), card('blank', 'Start blank')], chosen: [], offerPicker, mayStart: offerPicker && mayStart, examples: 0 } }
       : url.endsWith('/themes')
         ? { data: { themes: [{ id: 'whity.desert', name: { en: 'Desert', ar: 'صحراء' } }] } }
         : { data: { items: [] } };
@@ -193,8 +195,9 @@ test('a new workspace starts on the clock and in the money of where it is', asyn
   zone.mockRestore();
 });
 
-test('an older workspace keeps its clock and its money', async () => {
-  offerPicker = false;
+test.each(['older', 'already working'])('a workspace that is %s keeps its clock and its money', async (why) => {
+  if (why === 'older') offerPicker = false;
+  else mayStart = false;
   const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Amman' } as never);
   const answer = global.fetch as jest.Mock;
   const before = answer.getMockImplementation()!;

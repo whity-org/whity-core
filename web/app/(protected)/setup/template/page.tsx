@@ -63,8 +63,8 @@ export default function TemplatePickerPage() {
     const notice = waiting === null ? takeDemoProblem() : demo === null && tellAlreadySetUp() ? ('already-set-up' as const) : null;
     // What nobody has chosen yet, so it can be set right from the start.
     const { data: settings } = await api.GET('/api/v1/settings').catch(() => ({ data: undefined }));
-    // Only for a new workspace: an older one has worked in the clock and money it has.
-    const overridden = body.data.offerPicker ? (settings?.data.overridden ?? null) : null;
+    // Only while nothing is dated or priced here: later, a change would alter what is already said.
+    const overridden = body.data.mayStart ? (settings?.data.overridden ?? null) : null;
     return { ...body.data, overridden, demo, notice, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
   }, []);
   // Undefined until the person opens or closes one: then the demo's is open.

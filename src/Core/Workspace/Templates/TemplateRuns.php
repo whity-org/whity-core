@@ -48,6 +48,26 @@ final class TemplateRuns implements TemplateLedger
     }
 
     /**
+     * Has the workspace any invoice, price or booking, its examples included?
+     * Until then its clock and its currency can still be set without changing
+     * what something already says (WHIT-2360).
+     */
+    public function hasWork(int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT CASE WHEN EXISTS (SELECT 1 FROM calendar_bookings WHERE tenant_id = :t1)
+                      OR EXISTS (SELECT 1 FROM acc_invoices WHERE tenant_id = :t2)
+                      OR EXISTS (SELECT 1 FROM calendar_services WHERE tenant_id = :t3 AND price_minor IS NOT NULL)
+                      OR EXISTS (SELECT 1 FROM inv_items WHERE tenant_id = :t4 AND (sale_price_minor IS NOT NULL OR purchase_price_minor IS NOT NULL))
+                      OR EXISTS (SELECT 1 FROM inv_variants WHERE tenant_id = :t5 AND (sale_price_minor IS NOT NULL OR purchase_price_minor IS NOT NULL))
+                    THEN 1 ELSE 0 END'
+        );
+        $stmt->execute([':t1' => $tenantId, ':t2' => $tenantId, ':t3' => $tenantId, ':t4' => $tenantId, ':t5' => $tenantId]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    /**
      * Is the workspace new enough to be offered the picker: created within
      * the last `$days` days. A workspace that has been running for longer is
      * never sent there on sign-in; its owner can still open it.

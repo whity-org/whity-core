@@ -412,10 +412,14 @@ final class WorkspaceTemplatesApiHandler
                 ];
             }
 
+            $offerPicker = $chosen === [] && $this->runs->isNew($tenantId, self::PICKER_DAYS);
+
             return Response::json(['data' => [
                 'templates' => $cards,
                 'chosen' => $chosen,
-                'offerPicker' => $chosen === [] && $this->runs->isNew($tenantId, self::PICKER_DAYS),
+                'offerPicker' => $offerPicker,
+                // WHIT-2360: nothing is dated or priced yet, so its clock and currency may still be set.
+                'mayStart' => $offerPicker && !$this->runs->hasWork($tenantId),
                 'examples' => count($this->runs->liveExamples($tenantId)),
             ]]);
         });

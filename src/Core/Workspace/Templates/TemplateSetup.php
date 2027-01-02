@@ -536,7 +536,7 @@ final class TemplateSetup
                         ['type' => 'select', 'name' => 'does', 'label' => $t('What they do', 'ماذا يعمل'), 'default' => $jobs[0]['value'], 'options' => $jobs],
                     ],
                 ]], $t('Invite', 'دعوة'), false),
-                $muted('Each one gets an email to join. Whoever serves customers starts with your hours and your services; change them any time in Calendar. Skip this if you work alone.', 'يصل كل واحد بريد للانضمام. من يخدم الزبائن يبدأ بساعات عملك وخدماتك، ويمكنك تغييرها من التقويم متى شئت. تخطَّ هذه الخطوة إذا كنت تعمل وحدك.'),
+                $muted('Each one gets an email to join. Whoever serves customers starts with your hours and your services; change them any time in Calendar. They can see and change the calendar. Skip this if you work alone.', 'يصل كل واحد بريد للانضمام. من يخدم الزبائن يبدأ بساعات عملك وخدماتك، ويمكنك تغييرها من التقويم متى شئت. ويستطيع رؤية التقويم وتعديل مواعيده. تخطَّ هذه الخطوة إذا كنت تعمل وحدك.'),
             ],
             'booking' => [
                 $form('booking', [
