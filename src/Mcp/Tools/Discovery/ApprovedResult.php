@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Mcp\Tools\Discovery;
 
+use Whity\Mcp\Tools\ToolsCallHandler;
+
 /**
  * What the app that asked is told once its call was approved and ran (WHIT-1844):
  * that it is done, which operation it was, and a reference. The operation's own
@@ -20,7 +22,7 @@ final class ApprovedResult
 
     /**
      * @param mixed $result as the proposal keeps it; null while it has not run
-     * @return array{done: bool, operation: string, reference: array{proposal: int, id?: int}, message?: string}|null
+     * @return array{done: bool, operation: string, reference: array{proposal: int, id?: int}, message?: string, nextStep?: array<array-key, mixed>}|null
      */
     public static function of(int $proposalId, string $operation, mixed $result): ?array
     {
@@ -29,10 +31,13 @@ final class ApprovedResult
         }
         $done   = is_array($result) && ($result['isError'] ?? false) !== true;
         $record = $done ? self::recordOf($result) : null;
+        // Ids and codes only, checked when it ran (WHIT-2353).
+        $next   = is_array($result) ? ($result['_meta'][ToolsCallHandler::META_NEXT_STEP] ?? null) : null;
 
         return [
             'done'      => $done,
             'operation' => $operation,
+            ...(is_array($next) ? ['nextStep' => $next] : []),
             'reference' => ['proposal' => $proposalId] + ($record !== null ? ['id' => $record] : []),
         ] + ($done ? [] : ['message' => self::WHY]);
     }

@@ -1465,6 +1465,8 @@ public function getMcpToolsets(): array
 
 Implement `Contribute\PluginMcpGuidanceInterface`. `getMcpGuidance()` holds every text, in English and Arabic; `chooseMcpGuidance($toolset, $caller)` picks which of them fit this caller and answers with their ids and whole numbers only. Names, titles and notes can't travel in it, so nobody can write an order to the assistant into a record.
 
+A tool can also name the step after it. Return `Mcp\ToolAnswer::of($data)->next('bakery_plan_baking', ['order' => 7])`, or `ToolAnswer::refuse('why, and what to do instead')->next(...)` when it does nothing. The app reads `nextStep` with the tool and the ids already known, so it does not search again. Arguments that are not ids, numbers or codes are left out, and so is a tool this caller can't reach. Let lists answer short rows with a total, and offer the details by id: an app pays for everything it reads.
+
 - `jobs`: `when` completes "When the person wants …", `tools` are the steps in order (1 to 5), `how` is one line on doing it well. Say there what to ask the person in one message and what to send in one call.
 - `avoid`: what costs time for nothing.
 - `next`: where the work stands, with `{count}` taking a whole number you give, and the `tool` that carries on.

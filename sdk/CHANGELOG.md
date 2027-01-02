@@ -8,9 +8,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 
 ## 1.301
 
-TELL AN AI APP HOW YOUR JOBS ARE DONE (WHIT-2353): an app connected to your product searched, read an operation in full, called it and searched again. `Contribute\PluginMcpGuidanceInterface` says it up front: `getMcpGuidance()` holds your texts in English and Arabic, for each toolset: `jobs` ("when the person wants X", the tools in order, and one line on how), `avoid`, and `next` (where the work stands). `chooseMcpGuidance()` is asked for each caller and answers with ids and whole numbers only, so nothing a person typed can become an instruction. `init_session` gives it, and your own address says the jobs on connecting. A line that names a tool the caller can't reach is left out. It gives no rights.
+TELL AN AI APP HOW YOUR JOBS ARE DONE (WHIT-2353): an app connected to your product searched, read an operation in full, called it and searched again. `Contribute\PluginMcpGuidanceInterface` says it up front: `getMcpGuidance()` holds your texts in English and Arabic, for each toolset: `jobs` ("when the person wants X", the tools in order, and one line on how), `avoid`, and `next` (where the work stands). `chooseMcpGuidance()` is asked for each caller and answers with ids and whole numbers only, so nothing a person typed can become an instruction. `init_session` gives it, and your own address says the jobs on connecting. A line that names a tool the caller can't reach is left out. It gives no rights. The tools its jobs name come first in your own address's list.
 
-Additive: one optional interface. An older host doesn't have it, and a plugin that implements an interface its host doesn't know can't load, so require `^1.301`.
+`Mcp\ToolAnswer` lets a hand-written tool say what comes after it: `ToolAnswer::of($data)->next('bakery_plan_baking', ['order' => 7])`, and `ToolAnswer::refuse('why, and what to do instead')->next(…)`. The app reads `nextStep` with the tool and the ids already known, so it does not search again. Answers of hand-written tools are sent without indents.
+
+Additive: one optional interface and one class. An older host doesn't have them, and a plugin that implements an interface its host doesn't know can't load, so require `^1.301`.
 
 ## 1.298
 

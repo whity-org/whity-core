@@ -2177,7 +2177,7 @@
                     "since": "1.281"
                 },
                 {
-                    "what": "Guidance for AI apps: a product's jobs as tools in order, what to avoid and where the work stands, chosen for each caller (PluginMcpGuidanceInterface)",
+                    "what": "Guidance for AI apps: a product's jobs as tools in order, what to avoid and where the work stands, chosen for each caller (PluginMcpGuidanceInterface), and the step after an answer (Mcp\\ToolAnswer)",
                     "since": "1.301"
                 },
                 {
