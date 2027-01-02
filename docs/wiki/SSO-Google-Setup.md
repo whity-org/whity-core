@@ -137,6 +137,8 @@ own workspace. Then:
   provider sends people back: signing in, joining, invitations, forms, apps on a
   device, and confirming a signature or an approval. No page shows the provider.
 - `/mcp` accepts the provider's tokens for linked people, as it does with SSO on.
+- Somebody who deletes their account at the provider keeps their account here.
+  Only the link goes, which stops their AI apps.
 - Password sign-in can't be turned off while SSO is off: a linked account is no
   way in.
 

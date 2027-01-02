@@ -12,6 +12,8 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Mcp\Auth\OAuth\IssuerJwtVerifier;
 use Whity\Mcp\Auth\OAuth\OAuthIssuer;
@@ -56,6 +58,10 @@ use Whity\Sdk\Hooks\Events;
  *                    workspace waits for the operator.
  * Memberships stay (decided: until the person leaves). Issued documents such
  * as invoices keep the name they were issued with: they are not touched.
+ * Where the operator keeps the provider for AI apps only (WHIT-2339), people
+ * sign in here without it, so their account here is not the provider's to end:
+ * closing changes nothing, and deleting removes the link alone, which stops the
+ * AI apps that signed in with it.
  * After the change commits, {@see Events::IDENTITY_ACCOUNT_CLOSED} or
  * {@see Events::IDENTITY_ACCOUNT_DELETED} fires, so plugins (Whity Pay) can
  * do their part.
@@ -203,6 +209,21 @@ final class AccountEventsHandler
         }
         $profileId = (int) $link['profile_id'];
 
+        if ($this->forAiAppsOnly()) {
+            if ($event === self::DELETED) {
+                $this->unlink($issuer, $sub);
+                $this->audit?->record('auth.identity.unlinked', [
+                    'tenant_id'     => 0,
+                    'actor_user_id' => null,
+                    'target_type'   => 'external_identity',
+                    'target_id'     => (int) $link['id'],
+                    'metadata'      => ['provider_key' => (string) $link['provider_key'], 'via' => 'account_deleted'],
+                ]);
+            }
+
+            return null;
+        }
+
         // the person's OWN memberships across every workspace, for the hook payload (a Whity ID is global, ADR 0005 §1).
         $stmt = $this->db->prepare('SELECT DISTINCT tenant_id FROM memberships WHERE profile_id = ? AND tenant_id <> 0 ORDER BY tenant_id');
         $stmt->execute([$profileId]);
@@ -221,10 +242,7 @@ final class AccountEventsHandler
         if ($event === self::DELETED) {
             $owners = $this->ownership?->releaseDeletedOwner($profileId) ?? [];
             $this->anonymise($profileId);
-            // external_identities is a sanctioned GLOBAL table (ADR 0005 §2).
-            $this->db->prepare(
-                'DELETE FROM external_identities WHERE provider_id IS NULL AND issuer = ? AND subject = ?'
-            )->execute([$issuer, $sub]);
+            $this->unlink($issuer, $sub);
         }
 
         $this->audit?->record('identity.' . str_replace('.', '_', $event), [
@@ -236,6 +254,23 @@ final class AccountEventsHandler
         ]);
 
         return ['profile_id' => $profileId, 'tenant_ids' => $tenantIds, 'owners' => $owners];
+    }
+
+    private function unlink(string $issuer, string $sub): void
+    {
+        // external_identities is a sanctioned GLOBAL table (ADR 0005 §2).
+        $this->db->prepare(
+            'DELETE FROM external_identities WHERE provider_id IS NULL AND issuer = ? AND subject = ?'
+        )->execute([$issuer, $sub]);
+    }
+
+    /** People sign in here without the provider; a link to it is only for their AI apps (WHIT-2339). */
+    private function forAiAppsOnly(): bool
+    {
+        $settings = new GlobalSettingsRepository($this->db);
+
+        return $settings->get(SettingsRegistry::SSO_ENABLED) === 'false'
+            && $settings->get(SettingsRegistry::SSO_LINK_ONLY) === 'true';
     }
 
     /**
