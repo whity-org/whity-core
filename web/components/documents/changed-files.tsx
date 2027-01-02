@@ -71,7 +71,7 @@ export function ChangedFiles({ label, files, address, since }: {
             <div className={ROW}>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Badge className={`max-sm:text-sm ${TAG[file.status]}`}>{word[file.status]}</Badge>
+                  <Badge className={`h-auto min-h-5 leading-normal max-sm:text-sm ${TAG[file.status]}`}>{word[file.status]}</Badge>
                   <FileFacts name={file.filename ?? ''} size={file.byte_size} />
                 </div>
                 <FileName file={file} className="font-semibold" />

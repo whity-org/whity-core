@@ -129,6 +129,8 @@ for (const language of ['en', 'ar'] as const) {
         for (const { wide, height } of await buttons.evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map((place) => ({ wide: place.width, height: place.height })))) {
           expect(Math.min(wide, height), `${at} at ${width}`).toBeGreaterThanOrEqual(48);
         }
+        // Each word is whole, also in the easy page's larger text.
+        expect(await list(page).locator('[data-slot="badge"]').evaluateAll((all) => all.filter((one) => one.scrollHeight > one.clientHeight + 1).map((one) => one.textContent)), `${at} at ${width}`).toEqual([]);
         await expectNothingSideways(page);
       }
     }

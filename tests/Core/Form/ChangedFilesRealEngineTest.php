@@ -208,10 +208,7 @@ final class ChangedFilesRealEngineTest extends TestCase
         $earlier = $this->open(Flow::HEAD, $a);
         self::assertSame([200, 'bytes of ' . $this->key('a')], [$earlier->getStatusCode(), $earlier->getBody()]);
         // The same headers, but for the name and the size.
-        $headers = static fn (Response $answer): array => array_map(
-            static fn (mixed $value): mixed => is_string($value) ? str_replace(['better', 'a.pdf'], ['x', 'x.pdf'], $value) : $value,
-            array_diff_key($answer->getHeaders(), ['Content-Length' => 1]),
-        );
+        $headers = static fn (Response $answer): array => str_replace(['better', 'a.pdf'], ['x', 'x.pdf'], array_diff_key($answer->getHeaders(), ['Content-Length' => 1]));
         self::assertSame($headers($now), $headers($earlier));
         self::assertSame(200, $this->open(Flow::COORDINATOR, $a)->getStatusCode());
 
