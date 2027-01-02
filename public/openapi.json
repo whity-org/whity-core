@@ -275388,6 +275388,10 @@
                                 "type": "boolean",
                                 "description": "No template yet and the workspace is under 14 days old: send its owner to the picker"
                             },
+                            "mayStart": {
+                                "type": "boolean",
+                                "description": "No template yet, under 14 days old, and no invoice, price or booking: its time zone and currency may still be set"
+                            },
                             "examples": {
                                 "type": "integer",
                                 "description": "Example contacts and bookings still in the workspace"
@@ -275397,6 +275401,7 @@
                             "templates",
                             "chosen",
                             "offerPicker",
+                            "mayStart",
                             "examples"
                         ]
                     }

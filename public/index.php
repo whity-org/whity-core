@@ -3470,6 +3470,9 @@ $hostWorkspaceSetup = new \Whity\Core\Plugin\Workspace\HostWorkspaceSetup($route
 // one, through the same gates plus the template-only routes (roles,
 // documents, removing examples).
 $templateRuns = new \Whity\Core\Workspace\Templates\TemplateRuns($db->getPdo());
+// Whoever the guided setup invites to serve customers can be booked once they join.
+$templateServiceStaff = new \Whity\Core\Workspace\Templates\ServiceStaff($db->getPdo(), $hookManager);
+$templateServiceStaff->register();
 $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
     new \Whity\Core\Workspace\Templates\TemplateCatalogue($pluginLoader),
     $templateRuns,
@@ -3490,7 +3493,8 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
     $auditLogger,
     static fn (): string => $serverLabels->languageCode(),
     static fn (): \Whity\Core\Workspace\Templates\TemplateSetup => new \Whity\Core\Workspace\Templates\TemplateSetup(
-        $hostWorkspaceSetup,
+        // The team step looks up, and may make, the role a person joins with.
+        $hostWorkspaceSetup->forTemplates(),
         // WHIT-1198: the business step opens with the workspace's own name.
         static function () use ($db): ?string {
             $tenantId = \Whity\Core\Tenant\TenantContext::getTenantId();
@@ -3502,6 +3506,9 @@ $workspaceTemplatesHandler = new \Whity\Api\WorkspaceTemplatesApiHandler(
             $name = $stmt->fetchColumn();
 
             return is_string($name) ? $name : null;
+        },
+        static function (string $templateKey, int $roleId) use ($templateServiceStaff): void {
+            $templateServiceStaff->remember((int) \Whity\Core\Tenant\TenantContext::getTenantId(), $templateKey, $roleId);
         },
     ),
     // WHIT-1433 / #2656: choosing a template whose plugin is off here turns it on,

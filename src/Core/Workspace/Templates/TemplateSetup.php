@@ -31,13 +31,21 @@ final class TemplateSetup
 
     private const OFFER_STEP = 'offer';
 
+    /** The choice for a person customers can book. */
+    private const SERVES = 'serves';
+
+    private const SERVING_ROLE = ['en' => 'Service staff', 'ar' => 'مقدّم خدمة'];
+
     /**
      * @param (\Closure(): ?string)|null $workspaceName the workspace's own name, as
      *     given when it was created (WHIT-1198: the business step opens with it)
+     * @param (\Closure(string, int): void)|null $servingRole remembers the role of the people
+     *     who serve customers here: template key, role id (see {@see ServiceStaff})
      */
     public function __construct(
         private readonly WorkspaceSetup $api,
         private readonly ?\Closure $workspaceName = null,
+        private readonly ?\Closure $servingRole = null,
     ) {
     }
 
@@ -66,7 +74,7 @@ final class TemplateSetup
                 'description' => $step['why'] ?? null,
                 'blocks' => [
                     ...(!$bookingPageReady && in_array($step['kind'], ['booking', 'link'], true) ? self::noBotCheckBlocks() : []),
-                    ...self::blocks((string) $step['kind'], $step, $api, $permission),
+                    ...self::blocks((string) $step['kind'], $step, $api, $permission, $template),
                 ],
             ];
         }
@@ -227,15 +235,16 @@ final class TemplateSetup
      * Save a step's form. Writes only what differs, adds and never removes.
      *
      * @param array<string, mixed> $body
+     * @param array<string, mixed> $template
      * @return array<string, mixed>
      */
-    public function save(string $kind, int $profileId, array $body): array
+    public function save(string $kind, int $profileId, array $body, array $template = []): array
     {
         return match ($kind) {
             'business' => ['saved' => $this->business($body)],
             'hours' => ['saved' => $this->hours($profileId, $body['hours'] ?? null)],
             'services' => ['added' => $this->services($profileId, is_array($body['services'] ?? null) ? $body['services'] : [])],
-            'team' => ['invited' => $this->team(is_array($body['people'] ?? null) ? $body['people'] : [])],
+            'team' => ['invited' => $this->team(is_array($body['people'] ?? null) ? $body['people'] : [], $template)],
             'booking' => ['saved' => $this->booking($body)],
             default => throw new StepNotSaved('That step saves nothing.'),
         };
@@ -326,11 +335,18 @@ final class TemplateSetup
     }
 
     /**
-     * @param array<mixed> $people rows of `{email}`
+     * Invite each person into what they do, so they can open what they need the
+     * moment they join. Without a role everyone was a plain member, who can't
+     * even open the calendar.
+     *
+     * @param array<mixed> $people rows of `{email, does}`: `does` is {@see self::SERVES},
+     *     one of the template's roles by key, or anything else for a plain member
+     * @param array<string, mixed> $template
      * @return list<string>
      */
-    private function team(array $people): array
+    private function team(array $people, array $template): array
     {
+        $roles = [];
         $already = [];
         foreach ($this->list('/api/invitations') as $invitation) {
             if (is_string($invitation['email'] ?? null)) {
@@ -349,7 +365,11 @@ final class TemplateSetup
             if (isset($already[mb_strtolower($email)])) {
                 continue;
             }
-            $result = $this->api->call('POST', '/api/invitations', ['email' => $email]);
+            $does = is_string($row['does'] ?? null) ? $row['does'] : '';
+            if (!array_key_exists($does, $roles)) {
+                $roles[$does] = $this->roleFor($does, $template);
+            }
+            $result = $this->api->call('POST', '/api/invitations', ['email' => $email] + ($roles[$does] !== null ? ['role_id' => $roles[$does]] : []));
             if (!$this->ok($result)) {
                 throw new StepNotSaved(self::reason($result));
             }
@@ -357,6 +377,54 @@ final class TemplateSetup
         }
 
         return $invited;
+    }
+
+    /**
+     * The role that lets someone do what was chosen for them, null for a plain
+     * member. The one for people who serve customers is made the first time.
+     *
+     * @param array<string, mixed> $template
+     */
+    private function roleFor(string $does, array $template): ?int
+    {
+        $names = $does === self::SERVES ? self::SERVING_ROLE : null;
+        foreach (is_array($template['roles'] ?? null) ? $template['roles'] : [] as $role) {
+            if (is_array($role) && ($role['key'] ?? null) === $does && is_array($role['name'] ?? null)) {
+                $names = $role['name'];
+            }
+        }
+        if ($names === null) {
+            return null;
+        }
+        $id = null;
+        foreach ($this->list('/api/roles') as $role) {
+            if (is_numeric($role['id'] ?? null) && in_array($role['name'] ?? null, $names, true)) {
+                $id = (int) $role['id'];
+                break;
+            }
+        }
+        if ($does !== self::SERVES) {
+            return $id;
+        }
+        if ($id === null) {
+            $effective = $this->data('GET', '/api/settings')['effective'] ?? [];
+            $locale = is_array($effective) && is_string($effective['locale'] ?? null) ? $effective['locale'] : 'en';
+            $made = $this->api->call('POST', '/api/roles', ['name' => self::SERVING_ROLE[str_starts_with($locale, 'ar') ? 'ar' : 'en']]);
+            $body = $made['body']['data'] ?? null;
+            if (!$this->ok($made) || !is_array($body) || !is_numeric($body['id'] ?? null)) {
+                throw new StepNotSaved(self::reason($made));
+            }
+            $id = (int) $body['id'];
+            $allowed = $this->api->call('POST', "/api/roles/{$id}/permissions", ['permissions' => ['calendar:read', 'calendar:write']]);
+            if (!$this->ok($allowed)) {
+                throw new StepNotSaved(self::reason($allowed));
+            }
+        }
+        if ($this->servingRole !== null) {
+            ($this->servingRole)((string) ($template['key'] ?? ''), $id);
+        }
+
+        return $id;
     }
 
     /** @param array<string, mixed> $body */
@@ -387,9 +455,10 @@ final class TemplateSetup
 
     /**
      * @param array<string, mixed> $step
+     * @param array<string, mixed> $template
      * @return list<array<string, mixed>>
      */
-    private static function blocks(string $kind, array $step, string $api, string $permission): array
+    private static function blocks(string $kind, array $step, string $api, string $permission, array $template): array
     {
         $t = static fn (string $en, string $ar): array => ['en' => $en, 'ar' => $ar];
         $text = static fn (string $name, array $label, ?string $placeholder = null): array => array_filter(
@@ -406,6 +475,14 @@ final class TemplateSetup
             'children' => [...$fields, ['type' => 'submitButton', 'label' => $save, 'variant' => 'primary', 'requiredPermission' => $permission]],
         ], static fn (mixed $v): bool => $v !== null);
         $save = $t('Save', 'حفظ');
+        // What a person does, which is the access they join with.
+        $jobs = !empty($template['services']) ? [$option(self::SERVES, 'Serves customers, and can be booked', 'يخدم الزبائن، ويمكن الحجز عنده')] : [];
+        foreach (is_array($template['roles'] ?? null) ? $template['roles'] : [] as $role) {
+            if (is_array($role) && is_array($role['name'] ?? null)) {
+                $jobs[] = $option((string) $role['key'], (string) $role['name']['en'], (string) $role['name']['ar']);
+            }
+        }
+        $jobs[] = $option('member', 'Something else', 'عمل آخر');
 
         return match ($kind) {
             'business' => [
@@ -453,10 +530,13 @@ final class TemplateSetup
                     'label' => $t('Who works with you', 'من يعمل معك'),
                     'itemLabel' => $t('Team member', 'عضو الفريق'),
                     'addLabel' => $t('Add a team member', 'إضافة عضو للفريق'),
-                    'default' => [['email' => '']],
-                    'children' => [$text('email', $t('Their email', 'بريده الإلكتروني'), 'name@example.com')],
+                    'default' => [['email' => '', 'does' => $jobs[0]['value']]],
+                    'children' => [
+                        $text('email', $t('Their email', 'بريده الإلكتروني'), 'name@example.com'),
+                        ['type' => 'select', 'name' => 'does', 'label' => $t('What they do', 'ماذا يعمل'), 'default' => $jobs[0]['value'], 'options' => $jobs],
+                    ],
                 ]], $t('Invite', 'دعوة'), false),
-                $muted('Each one gets an email to join. Skip this if you work alone.', 'يصل كل واحد بريد للانضمام. تخطَّ هذه الخطوة إذا كنت تعمل وحدك.'),
+                $muted('Each one gets an email to join. Whoever serves customers starts with your hours and your services; change them any time in Calendar. They can see and change the calendar. Skip this if you work alone.', 'يصل كل واحد بريد للانضمام. من يخدم الزبائن يبدأ بساعات عملك وخدماتك، ويمكنك تغييرها من التقويم متى شئت. ويستطيع رؤية التقويم وتعديل مواعيده. تخطَّ هذه الخطوة إذا كنت تعمل وحدك.'),
             ],
             'booking' => [
                 $form('booking', [

@@ -164,4 +164,40 @@ final class TemplateSetupTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $setup->save('team', self::AMRO, ['people' => [['email' => 'not an email']]]);
     }
+
+    public function testEachPersonIsInvitedIntoWhatTheyDo(): void
+    {
+        $template = ['key' => 'bakery'] + ExampleBakeryTemplate::manifest();
+        $template['setup']['steps'][] = ['id' => 'team', 'kind' => 'team', 'title' => ['en' => 'Team', 'ar' => 'الفريق']];
+        $onboarding = TemplateSetup::onboarding($template, null, 'settings:write');
+        self::assertNotNull($onboarding);
+        $form = json_encode($onboarding['steps'][array_search('team', array_column($onboarding['steps'], 'id'), true)], JSON_THROW_ON_ERROR);
+        foreach (['"serves"', '"counter"', '"member"'] as $choice) {
+            self::assertStringContainsString($choice, $form);
+        }
+
+        $api = new FakeSetup();
+        $api->roles = [['id' => 12, 'name' => 'Counter']];
+        $remembered = [];
+        $setup = new TemplateSetup($api, null, static function (string $key, int $roleId) use (&$remembered): void {
+            $remembered[] = [$key, $roleId];
+        });
+        $saved = $setup->save('team', self::AMRO, ['people' => [
+            ['email' => 'awss@example.com', 'does' => 'serves'],
+            ['email' => 'emad@example.com', 'does' => 'serves'],
+            ['email' => 'ahmad@example.com', 'does' => 'counter'],
+            ['email' => 'ibrahim@example.com', 'does' => 'member'],
+        ]], $template);
+
+        self::assertSame(['invited' => ['awss@example.com', 'emad@example.com', 'ahmad@example.com', 'ibrahim@example.com']], $saved);
+        self::assertSame(['name' => 'Service staff'], $api->body('POST /api/roles'));
+        self::assertSame(['permissions' => ['calendar:read', 'calendar:write']], $api->body('POST /api/roles/30/permissions'));
+        self::assertSame([['bakery', 30]], $remembered, 'Made once and remembered');
+        self::assertSame([
+            ['email' => 'awss@example.com', 'role_id' => 30],
+            ['email' => 'emad@example.com', 'role_id' => 30],
+            ['email' => 'ahmad@example.com', 'role_id' => 12],
+            ['email' => 'ibrahim@example.com'],
+        ], array_values(array_map(static fn (array $c): array => $c[1], array_filter($api->calls, static fn (array $c): bool => $c[0] === 'POST /api/invitations'))));
+    }
 }

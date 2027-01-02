@@ -28035,8 +28035,9 @@ final class CoreApiSchemas
                     'templates' => ['type' => 'array', 'items' => SchemaBuilder::ref('WorkspaceTemplateCard')],
                     'chosen' => ['type' => 'array', 'items' => self::str(), 'description' => 'Keys of the templates this workspace applied'],
                     'offerPicker' => self::bool() + ['description' => 'No template yet and the workspace is under 14 days old: send its owner to the picker'],
+                    'mayStart' => self::bool() + ['description' => 'No template yet, under 14 days old, and no invoice, price or booking: its time zone and currency may still be set'],
                     'examples' => self::int() + ['description' => 'Example contacts and bookings still in the workspace'],
-                ], ['templates', 'chosen', 'offerPicker', 'examples']),
+                ], ['templates', 'chosen', 'offerPicker', 'mayStart', 'examples']),
             ], ['data']),
             'ApplyWorkspaceTemplateRequest' => self::object([
                 'examples' => self::bool() + ['description' => 'Add the template\'s example contacts and bookings. Default true.'],

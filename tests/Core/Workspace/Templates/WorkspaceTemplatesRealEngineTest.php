@@ -164,6 +164,11 @@ PHP);
         self::assertNull($data['templates'][1]['offer']);
         self::assertSame([], $data['chosen']);
         self::assertTrue($data['offerPicker'], 'A new workspace with no template goes to the picker');
+        self::assertTrue($data['mayStart'], 'Nothing is dated or priced yet');
+        $this->pdo->prepare("INSERT INTO calendar_services (tenant_id, name, duration_minutes, price_minor) VALUES (?, '{\"en\":\"Haircut\"}', 30, 5000)")->execute([self::BAKERY]);
+        $data = $this->list('ar');
+        self::assertTrue($data['offerPicker'], 'A price does not close the picker');
+        self::assertFalse($data['mayStart'], 'but the clock and the currency are left alone');
     }
 
     public function testATemplatesThemeIsOfferedOnlyWhenTheWorkspaceHasIt(): void

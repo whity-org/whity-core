@@ -10378,6 +10378,7 @@
         "templates.applyError": "The template could not be set up. Try again, or start blank.",
         "templates.applying": "Setting it up…",
         "templates.back": "Back",
+        "templates.currency": "Your prices are in",
         "templates.demo.alreadySetUp": "This workspace is already set up, so what you built in the demo was not added. You can still pick a ready setup here: it only adds what is missing.",
         "templates.demo.expired": "What you built in the demo was kept for {days} days, and that time has passed. Pick the ready setup closest to it.",
         "templates.demo.limit": "Ask for approval to write off stock worth more than {amount}",

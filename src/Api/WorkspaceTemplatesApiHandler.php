@@ -217,7 +217,7 @@ final class WorkspaceTemplatesApiHandler
             }
 
             try {
-                return Response::json(['data' => $setup->save($kind, $profileId, JsonBody::parsed($request))]);
+                return Response::json(['data' => $setup->save($kind, $profileId, JsonBody::parsed($request), $template)]);
             } catch (\Whity\Core\Workspace\Templates\StepNotSaved $e) {
                 // Our own reason, written for the person filling the step in.
                 return Response::error($e->words, 422, ['reason' => 'unreadable']);
@@ -412,10 +412,14 @@ final class WorkspaceTemplatesApiHandler
                 ];
             }
 
+            $offerPicker = $chosen === [] && $this->runs->isNew($tenantId, self::PICKER_DAYS);
+
             return Response::json(['data' => [
                 'templates' => $cards,
                 'chosen' => $chosen,
-                'offerPicker' => $chosen === [] && $this->runs->isNew($tenantId, self::PICKER_DAYS),
+                'offerPicker' => $offerPicker,
+                // WHIT-2360: nothing is dated or priced yet, so its clock and currency may still be set.
+                'mayStart' => $offerPicker && !$this->runs->hasWork($tenantId),
                 'examples' => count($this->runs->liveExamples($tenantId)),
             ]]);
         });

@@ -22,6 +22,7 @@ const card = (key: string, name: string, theme: unknown = null) => ({
   key, name, summary: `${name} summary`, icon: null, setsUp: ['A form'], hasExamples: false, hasSetup: false, offer: null, theme, chosen: false, update: null, pluginOn: true, version: 1, plugin: null,
 });
 let offerPicker = true;
+let mayStart = true;
 let refuse: string | null = null;
 
 const calls = () => (global.fetch as jest.Mock).mock.calls
@@ -32,10 +33,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   window.localStorage.clear();
   offerPicker = true;
+  mayStart = true;
   refuse = null;
   global.fetch = jest.fn(async (url: string) => {
     const body = url.endsWith('/workspace/templates')
-      ? { data: { templates: [card('bakery', 'Bakery', { id: 'templates.market', name: 'Market' }), card('blank', 'Start blank')], chosen: [], offerPicker, examples: 0 } }
+      ? { data: { templates: [card('bakery', 'Bakery', { id: 'templates.market', name: 'Market' }), card('blank', 'Start blank')], chosen: [], offerPicker, mayStart: offerPicker && mayStart, examples: 0 } }
       : url.endsWith('/themes')
         ? { data: { themes: [{ id: 'whity.desert', name: { en: 'Desert', ar: 'صحراء' } }] } }
         : { data: { items: [] } };
@@ -172,4 +174,42 @@ describe('someone who may not set the workspace up', () => {
 test('the ready setups always offer the home page', async () => {
   await open();
   expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+});
+
+test('a new workspace starts on the clock and in the money of where it is', async () => {
+  const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Amman' } as never);
+  const answer = global.fetch as jest.Mock;
+  const before = answer.getMockImplementation()!;
+  answer.mockImplementation(async (url: string, init: never) =>
+    url.endsWith('/v1/settings') ? { ok: true, status: 200, json: async () => ({ data: { effective: {}, schema: {}, overridden: ['locale'] } }) } : before(url, init)
+  );
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: /Bakery/ }));
+  expect(await screen.findByRole('combobox', { name: 'Your prices are in' })).toHaveTextContent('JOD');
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(calls()).toEqual([
+    ['PATCH', '/api/v1/settings', { settings: { timezone: 'Asia/Amman', 'billing.default_currency': 'JOD' } }],
+    ['POST', '/api/v1/workspace/templates/bakery/apply', { examples: false, theme: true }],
+  ]);
+  zone.mockRestore();
+});
+
+test.each(['older', 'already working'])('a workspace that is %s keeps its clock and its money', async (why) => {
+  if (why === 'older') offerPicker = false;
+  else mayStart = false;
+  const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Amman' } as never);
+  const answer = global.fetch as jest.Mock;
+  const before = answer.getMockImplementation()!;
+  answer.mockImplementation(async (url: string, init: never) =>
+    url.endsWith('/v1/settings') ? { ok: true, status: 200, json: async () => ({ data: { effective: {}, schema: {}, overridden: [] } }) } : before(url, init)
+  );
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: /Bakery/ }));
+  await screen.findByRole('dialog', { name: 'Bakery' });
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(calls().map(([method]) => method)).toEqual(['POST']);
+  zone.mockRestore();
 });

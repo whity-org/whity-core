@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { api, apiFetch } from '@/lib/api/client';
@@ -9,6 +9,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
+import { FormSavedContext } from '@/components/plugin/blocks/form-saved';
 import type { Block } from '@/lib/plugin-features';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
@@ -53,6 +54,8 @@ function PluginSetup() {
     return body.data?.steps ?? {};
   }, [setup?.status, doneVersion]);
 
+  const recheck = useCallback(() => setDoneVersion((v) => v + 1), []);
+
   const [chosen, setChosen] = useState<number | null>(null);
   const firstOpen = useMemo(() => {
     if (!setup) return 0;
@@ -83,7 +86,7 @@ function PluginSetup() {
     );
   }
 
-  return <SetupSteps setup={setup} done={done ?? {}} current={current} onChoose={setChosen} onRecheck={() => setDoneVersion((v) => v + 1)} />;
+  return <SetupSteps setup={setup} done={done ?? {}} current={current} onChoose={setChosen} onRecheck={recheck} />;
 }
 
 function SetupSteps({
@@ -104,6 +107,42 @@ function SetupSteps({
   const total = setup.steps.length;
   const finished = setup.steps.filter((s) => done[s.id]).length;
 
+  // Going on saves what the person changed first: Next used to throw it away
+  // without a word. A step they didn't touch is still just skipped, except the
+  // booking rules: they come filled in, and the last step says "you are ready",
+  // which isn't so until saving them has opened the booking page.
+  const section = useRef<HTMLElement>(null);
+  const changed = useRef(false);
+  const goTo = useRef<number | null>(null);
+  const move = (index: number) => {
+    const form = section.current?.querySelector('form') ?? null;
+    const opensBooking = index > current && step?.id === 'booking' && !done[step.id];
+    if (form && (changed.current || opensBooking)) {
+      goTo.current = index;
+      form.requestSubmit();
+      return;
+    }
+    changed.current = false;
+    onRecheck();
+    onChoose(index);
+  };
+  const saved = useCallback(() => {
+    const next = goTo.current;
+    changed.current = false;
+    goTo.current = null;
+    onRecheck();
+    if (next !== null) onChoose(next);
+  }, [onChoose, onRecheck]);
+  const touch = () => {
+    changed.current = true;
+    goTo.current = null;
+  };
+  // Tick boxes, choices and "add" are buttons, not inputs, so a press counts too.
+  const press = (event: PointerEvent | KeyboardEvent) => {
+    if ('key' in event && event.key !== 'Enter' && event.key !== ' ') return;
+    if ((event.target as Element).closest('form button[type="button"]:not([role="combobox"]), [role="option"]')) touch();
+  };
+
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pb-16 md:px-0">
       <AdminHeader
@@ -117,7 +156,7 @@ function SetupSteps({
         stepOfLabel={(n, all) => t('setup.stepOf', 'Step {n} of {total}', { n, total: all })}
       />
       {step ? (
-        <section className="space-y-4" aria-labelledby="setup-step-title">
+        <section ref={section} className="space-y-4" aria-labelledby="setup-step-title" onInputCapture={touch} onPointerUpCapture={press} onKeyDownCapture={press}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="setup-step-title" className="text-base font-semibold text-heading">
               {step.title ?? step.id}
@@ -125,20 +164,19 @@ function SetupSteps({
             {done[step.id] ? <Badge variant="success">{t('setup.done', 'Done')}</Badge> : null}
           </div>
           {step.description ? <p className="text-sm text-muted-foreground">{step.description}</p> : null}
-          <BlockRenderer key={step.id} blocks={step.blocks as unknown as Block[]} />
+          <FormSavedContext.Provider value={saved}>
+            <BlockRenderer key={step.id} blocks={step.blocks as unknown as Block[]} />
+          </FormSavedContext.Provider>
         </section>
       ) : null}
       <div className="flex flex-wrap justify-between gap-3 border-t border-border pt-4">
-        <Button variant="outline" disabled={current === 0} onClick={() => onChoose(current - 1)}>
+        <Button variant="outline" disabled={current === 0} onClick={() => move(current - 1)}>
           {t('setup.back', 'Back')}
         </Button>
         {current < total - 1 ? (
           <Button
             variant="outline"
-            onClick={() => {
-              onRecheck();
-              onChoose(current + 1);
-            }}
+            onClick={() => move(current + 1)}
           >
             {t('setup.next', 'Next')}
           </Button>

@@ -52296,6 +52296,8 @@ export interface components {
                 chosen: string[];
                 /** @description No template yet and the workspace is under 14 days old: send its owner to the picker */
                 offerPicker: boolean;
+                /** @description No template yet, under 14 days old, and no invoice, price or booking: its time zone and currency may still be set */
+                mayStart: boolean;
                 /** @description Example contacts and bookings still in the workspace */
                 examples: number;
             };
