@@ -27,6 +27,11 @@ jest.mock('@/lib/api/client', () => ({
   },
 }));
 
+const mockForgetPush = jest.fn(async () => undefined);
+jest.mock('@/lib/pwa/push', () => ({ forgetPushOnSignOut: () => mockForgetPush() }));
+const mockForgetDrafts = jest.fn();
+jest.mock('@/lib/chat-drafts', () => ({ forgetChatDrafts: () => mockForgetDrafts() }));
+
 const mockUser = {
   id: 1,
   email: 'test@example.com',
@@ -44,8 +49,8 @@ function TestComponent() {
       <div data-testid="error">{auth.error || 'No error'}</div>
       <div data-testid="authenticated">{auth.isAuthenticated() ? 'Authenticated' : 'Not authenticated'}</div>
       <button onClick={() => auth.login('test@example.com', 'password')}>Login</button>
-      <button onClick={() => auth.logout()}>Logout</button>
-      <button onClick={() => void auth.logout({ confirmed: true }).catch(() => setFailed(true))}>Confirmed logout</button>
+      <button onClick={() => void auth.logout().catch(() => setFailed(true))}>Logout</button>
+      <button onClick={() => void auth.logout({ sessionOver: true }).catch(() => setFailed(true))}>Session over</button>
       <div data-testid="failed">{failed ? 'Failed' : ''}</div>
     </div>
   );
@@ -231,7 +236,10 @@ describe('AuthContext', () => {
     ['the server refuses', () => mockFetch.mockResolvedValueOnce({ ok: false, status: 503 }), 'test@example.com', 'Failed'],
     ['there is no connection', () => mockFetch.mockRejectedValueOnce(new Error('offline')), 'test@example.com', 'Failed'],
     ['it worked', () => mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) }), 'No user', ''],
-  ])('a confirmed sign-out only shows signed out when it is: %s', async (_name, answer, user, failed) => {
+    ['the session had ended already', () => mockFetch.mockResolvedValueOnce({ ok: false, status: 401 }), 'No user', ''],
+  ])('signing out only shows signed out when it is: %s', async (_name, answer, user, failed) => {
+    mockForgetPush.mockClear();
+    mockForgetDrafts.mockClear();
     mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ user: mockUser }) });
     render(
       <AuthProvider>
@@ -240,10 +248,28 @@ describe('AuthContext', () => {
     );
     await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('test@example.com'));
     answer();
-    screen.getByText('Confirmed logout').click();
+    screen.getByText('Logout').click();
     await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' })));
     await waitFor(() => expect(screen.getByTestId('failed')).toHaveTextContent(failed));
     await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent(user));
+    // What this browser keeps goes only with the session.
+    const cleared = failed === '' ? 1 : 0;
+    await waitFor(() => expect(mockForgetDrafts).toHaveBeenCalledTimes(cleared));
+    expect(mockForgetPush).toHaveBeenCalledTimes(cleared);
+  });
+
+  test('a session the server has ended is cleared here even when it cannot be reached', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ user: mockUser }) });
+    render(
+      <AuthProvider>
+        <TestComponent />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('test@example.com'));
+    mockFetch.mockRejectedValueOnce(new Error('offline'));
+    screen.getByText('Session over').click();
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('No user'));
+    expect(screen.getByTestId('failed')).toHaveTextContent('');
   });
 
   // Test 7: Logout clears user state

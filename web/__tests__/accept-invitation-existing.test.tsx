@@ -126,7 +126,7 @@ describe('an invited person who already has an account', () => {
     expect(mockOpen).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out and continue' }));
     await waitFor(() => expect(mockOpen).toHaveBeenCalledWith('/login'));
-    expect(logout).toHaveBeenCalledWith({ confirmed: true });
+    expect(logout).toHaveBeenCalledWith();
     expect(document.body.textContent).not.toContain('private@example.test');
   });
 

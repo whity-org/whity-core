@@ -25,7 +25,7 @@ import { useKeyboardOpen } from '@whity/ui/phone-tab-bar';
 import { cn } from '@whity/ui/utils';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { UserText } from '@/components/ui/user-text';
-import { useAuth } from '@/lib/auth-context';
+import { useSignOut } from '@/components/use-sign-out';
 import { ReportInBar } from '@/components/problem-reports/report-problem';
 import { useBranding } from '@/lib/branding-context';
 import { areaHref, type CustomerAreaData, type CustomerTabId } from '@/lib/customer-area';
@@ -131,15 +131,11 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
   const tabs = useCustomerTabs(area).map((tab) => (tab.id in pluginCounts ? { ...tab, count: pluginCounts[tab.id] } : tab));
   const phone = phoneTabs(tabs, t('tab.more', 'More'), area.workspace.handle);
   const keyboardOpen = useKeyboardOpen();
-  const { logout } = useAuth();
   const router = useRouter();
   const handle = area.workspace.handle;
   const active = activeTab(pathname, handle);
 
-  const signOut = async () => {
-    await logout();
-    router.replace(areaHref(handle));
-  };
+  const { signOut, signingOut, problem: signOutProblem } = useSignOut(() => router.replace(areaHref(handle)));
 
   return (
     <div
@@ -187,7 +183,8 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
             />
             <button
               type="button"
-              onClick={() => void signOut()}
+              onClick={signOut}
+              disabled={signingOut}
               className="hidden h-10 items-center gap-2 rounded-control border border-input px-3 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
             >
               <Icon name="logout" size={18} />
@@ -197,6 +194,7 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
         </div>
       </header>
 
+      {signOutProblem}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]">
         {children}
       </main>

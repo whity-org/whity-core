@@ -284,12 +284,8 @@ export class AppShell {
   }
 
   async logout(): Promise<void> {
-    // The sidebar's logout handler fires POST /api/auth/logout and pushes to
-    // /login WITHOUT awaiting the request, so the URL changes while the
-    // httpOnly cookie may still be valid. Wait for the logout RESPONSE (which
-    // carries the cookie-clearing headers), not just the URL — otherwise an
-    // immediate follow-up (e.g. re-login in a role-switch flow) races the
-    // in-flight logout and /login bounces straight back to /dashboard.
+    // The page leaves for /login only once the logout has answered (WHIT-2343).
+    // Waiting for the response too says which of the two went wrong.
     const logoutResponse = this.page.waitForResponse(
       (res) =>
         res.url().includes('/api/v1/auth/logout') &&

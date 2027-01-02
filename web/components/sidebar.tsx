@@ -48,6 +48,7 @@ import {
   IconLanguage,
 } from '@tabler/icons-react';
 import { useState, useCallback, useMemo } from 'react';
+import { useSignOut } from '@/components/use-sign-out';
 import { ProductBrand } from '@/components/shell/product-brand';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { localizedText } from '@whity/ui/localized-text';
@@ -170,7 +171,8 @@ export function AccountMenu({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const { logout, user, memberships } = useAuth();
+  const { user, memberships } = useAuth();
+  const { signOut, signingOut, problem: signOutProblem } = useSignOut(() => router.push('/login'));
   const { resolved: resolvedTheme, setPreference } = useThemeMode();
   const t = useTranslation('common');
   // Whether this instance offers a language choice at all (`i18n.enabled`).
@@ -181,11 +183,6 @@ export function AccountMenu({
   const canManageWorkspaces = useCanManageWorkspaces();
   const roleWords = useRoleWords();
   const membershipRoles = useMembershipRoles();
-
-  const handleLogout = () => {
-    logout();
-    router.push('/login');
-  };
 
   // The foot is the person, as on every 3.3 card: avatar, name and role in one
   // row that opens the account menu (account settings, language, light or
@@ -201,6 +198,8 @@ export function AccountMenu({
   const roleSummaryLabels = useRoleSummaryLabels();
   const look = useLookSwitch();
   return (
+    <>
+    {signOutProblem}
     <DropdownMenu>
       {/* In the rail: a 40px square on the icons' column, like the workspace
           chip above, named by a tooltip (AppShellCollapsed). */}
@@ -334,12 +333,13 @@ export function AccountMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={handleLogout}>
+        <DropdownMenuItem onSelect={signOut} disabled={signingOut}>
           <IconLogout className="rtl:-scale-x-100" />
           {t('sidebar.logout', 'Sign out')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
 

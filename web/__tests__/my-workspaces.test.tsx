@@ -350,7 +350,8 @@ describe('leaving', () => {
     render(<MyWorkspacePage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Leave Orbit' }));
-    await waitFor(() => expect(logout).toHaveBeenCalled());
+    // The server ended the session with the last workspace, whatever this answers.
+    await waitFor(() => expect(logout).toHaveBeenCalledWith({ sessionOver: true }));
     expect(leftWorkspace()).toBe('Orbit');
     forgetLeftWorkspace();
     expect(leftWorkspace()).toBeNull();

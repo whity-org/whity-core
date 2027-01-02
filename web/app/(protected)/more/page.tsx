@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 import { Avatar } from '@whity/ui/avatar';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { useCurrentLanguage, useI18nEnabled, useTranslation } from '@whity/features/i18n';
+import { useSignOut } from '@/components/use-sign-out';
 import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { useEasyMode } from '@/lib/easy-mode';
@@ -90,7 +91,8 @@ export default function MorePage() {
   const router = useRouter();
   const { backToProduct, skin } = useBranding();
   const back = backToProduct ?? null;
-  const { user, memberships, logout } = useAuth();
+  const { user, memberships } = useAuth();
+  const { signOut, signingOut, problem: signOutProblem } = useSignOut(() => router.push('/login'));
   const { items: navItems, isHidden = NEVER_HIDDEN } = useNavigation();
   const { groups: allGroups } = useShellNav();
   const easy = useEasyMode();
@@ -283,10 +285,8 @@ export default function MorePage() {
         <li>
           <button
             type="button"
-            onClick={() => {
-              logout();
-              router.push('/login');
-            }}
+            onClick={signOut}
+            disabled={signingOut}
             className={`${ROW} text-destructive`}
             data-testid="more-sign-out"
           >
@@ -295,6 +295,7 @@ export default function MorePage() {
           </button>
         </li>
       </ul>
+      {signOutProblem}
     </div>
   );
 }

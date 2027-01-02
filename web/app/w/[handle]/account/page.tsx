@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api/client';
-import { useAuth } from '@/lib/auth-context';
+import { useSignOut } from '@/components/use-sign-out';
 import { useHomePath } from '@/lib/branding-context';
 import { areaHref, useCustomerArea } from '@/lib/customer-area';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -32,17 +32,12 @@ export default function CustomerAccount() {
   const name = useLocalized();
   const router = useRouter();
   const homePath = useHomePath();
-  const { logout } = useAuth();
   const { handle, phase, reload } = useCustomerArea();
+  const { signOut, signingOut, problem: signOutProblem } = useSignOut(() => router.replace(areaHref(handle)));
   const business = phase.kind === 'ready' ? phase.area.workspace.name : '';
   const [state, retry] = useAreaLoad<Account>(() => api.GET('/api/v1/customer-area/{handle}/account', { params: { path: { handle } } }), [handle]);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-
-  const signOut = async () => {
-    await logout();
-    router.replace(areaHref(handle));
-  };
 
   const leave = async () => {
     setProblem(null);
@@ -57,6 +52,7 @@ export default function CustomerAccount() {
   return (
     <div className="space-y-5">
       <PageTitle>{t('tab.account', 'Account')}</PageTitle>
+      {signOutProblem}
       <LoadState state={state} onRetry={retry} />
       {state.kind === 'ready' && (
         <>
@@ -127,7 +123,7 @@ export default function CustomerAccount() {
           )}
 
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button size="lg" variant="outline" onClick={() => void signOut()} data-testid="customer-sign-out">
+            <Button size="lg" variant="outline" onClick={signOut} disabled={signingOut} data-testid="customer-sign-out">
               {t('nav.signOut', 'Sign out')}
             </Button>
             {state.data.staff ? (
