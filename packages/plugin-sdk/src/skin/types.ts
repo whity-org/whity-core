@@ -99,6 +99,8 @@ export const COMPONENT_VARIANTS = {
   header: ['line', 'rule', 'plain'],
   /** A card or number tile a page marks as the one that matters most, with `featured` (SDK 1.295). `brand`: on the main colour. `ink`: on the brand's dark. `tint`: on the soft main colour. */
   featured: ['brand', 'ink', 'tint'],
+  /** The main button on a featured card (SDK 1.299). `plain`: the card's two colours swapped. `highlighter`, `brand`: your highlighter or main colour, with its own words on it. Where the button can't be told from the card (3:1), in light or dark, it stays `plain`. */
+  action: ['plain', 'highlighter', 'brand'],
 } as const;
 export type ComponentFamily = keyof typeof COMPONENT_VARIANTS;
 export type SkinComponents = { [F in ComponentFamily]?: (typeof COMPONENT_VARIANTS)[F][number] };

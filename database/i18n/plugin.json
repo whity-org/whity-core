@@ -110,6 +110,8 @@
         "blocks.referenceSelect.remove": "Remove {label}",
         "blocks.retry": "Retry",
         "blocks.richTextInput.preview": "Preview",
+        "blocks.search.clear": "Clear the search",
+        "blocks.search.go": "Search",
         "blocks.secretField.confirm.description": "Anything using it in this workspace stops working until a new value is saved.",
         "blocks.secretField.confirm.title": "Remove {label}?",
         "blocks.secretField.forbidden": "You do not have permission to change this.",

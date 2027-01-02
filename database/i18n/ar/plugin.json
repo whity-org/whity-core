@@ -111,6 +111,8 @@
         "blocks.referenceSelect.remove": "أزل {label}",
         "blocks.retry": "إعادة المحاولة",
         "blocks.richTextInput.preview": "معاينة",
+        "blocks.search.clear": "امسح البحث",
+        "blocks.search.go": "ابحث",
         "blocks.secretField.confirm.description": "سيتوقف كل ما يستخدمها في مساحة العمل هذه عن العمل حتى تُحفظ قيمة جديدة.",
         "blocks.secretField.confirm.title": "إزالة {label}؟",
         "blocks.secretField.forbidden": "ليس لديك إذن لتغيير هذا.",

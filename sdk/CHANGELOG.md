@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.299
+
+A CARD THAT INVITES (WHIT-2333): a `card` with `tinted: true` stands on a soft tint of the main colour. The `search` block is a search field: with `href` it opens that page with the words in a query param named `name`, and without one it filters its own page through `params`, as a `selector` does. `wide: true` on a `button`, `submitButton` or `actionButton` makes it as wide as what it stands in. In a skin, `components.action` puts a featured card's main button in your `highlighter` or `brand` colour; where that wouldn't show on the card it stays `plain`.
+
+Additive: one block, four optional props and one component choice. An older host refuses the block, the props and the choice, so require `^1.299` to use them.
+
 ## 1.298
 
 TWO COLUMNS, AND A CODE AT THE TOP OF THE SHEET (WHIT-2331): `FlowDocument::columns($first, $second)` prints two columns side by side, each filled with the same methods as the page, your own picture (`figure()`) included. `FlowDocument::letterhead()` prints a name, a title and, after them, a QR code with a few words under it. `FlowDocument::facts()` prints a row of key facts. A print service from before this prints the columns one under the other and the code under the letterhead.

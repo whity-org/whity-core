@@ -614,6 +614,13 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "ink",
             "tint"
           ]
+        },
+        "action": {
+          "enum": [
+            "plain",
+            "highlighter",
+            "brand"
+          ]
         }
       },
       "description": "How each kind of component is drawn. The first value of each is Whity's own."

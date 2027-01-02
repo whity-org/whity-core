@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.298.0",
+    "sdk_version": "1.299.0",
     "core_version": "0.2.43",
     "updated": "2026-12-26",
     "ratings": {
@@ -1406,6 +1406,10 @@
                 {
                     "what": "The stages work goes through as one row with arrows (`stages`), and large numbers as a skin's choice (`components.stat: figure`)",
                     "since": "1.297"
+                },
+                {
+                    "what": "A card on a soft tint (`tinted`), a search field that filters its page or opens another (`search`), buttons as wide as their card (`wide`), and a featured card's main button in the brand's colour (`components.action`)",
+                    "since": "1.299"
                 },
                 {
                     "what": "Lists as compact rows: a code, a status, lines of detail and small buttons on each row of `dataList`",

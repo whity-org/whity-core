@@ -389,8 +389,8 @@ final class BlockValidator
         // record page showing a different record — appears only once the
         // selector has a value, so it is invisible on first paint and in every
         // test that never touches the dropdown.
-        if ($type === 'selector' && ($node['name'] ?? null) === self::PAGE_RECORD_BINDING) {
-            $errors[] = "{$path}.name: 'selector.name' may not be '" . self::PAGE_RECORD_BINDING
+        if (\in_array($type, ['selector', 'search'], true) && ($node['name'] ?? null) === self::PAGE_RECORD_BINDING) {
+            $errors[] = "{$path}.name: '{$type}.name' may not be '" . self::PAGE_RECORD_BINDING
                 . "' — that name is reserved for the record a record-page route is about, "
                 . 'and a selection published under it would shadow the page\'s own record';
         }

@@ -184,10 +184,10 @@ final class Skin
         return $this->merge('icons', ['files' => [...$files, $name => $file]]);
     }
 
-    /** One variant for each family. `stat` to `header` came with SDK 1.257. */
-    public function components(?string $button = null, ?string $card = null, ?string $table = null, ?string $field = null, ?string $navigation = null, ?string $stat = null, ?string $step = null, ?string $tab = null, ?string $badge = null, ?string $avatar = null, ?string $header = null, ?string $featured = null): self
+    /** One variant for each family. `stat` to `header` came with SDK 1.257, `action` with 1.299. */
+    public function components(?string $button = null, ?string $card = null, ?string $table = null, ?string $field = null, ?string $navigation = null, ?string $stat = null, ?string $step = null, ?string $tab = null, ?string $badge = null, ?string $avatar = null, ?string $header = null, ?string $featured = null, ?string $action = null): self
     {
-        return $this->merge('components', self::given(compact('button', 'card', 'table', 'field', 'navigation', 'stat', 'step', 'tab', 'badge', 'avatar', 'header', 'featured')));
+        return $this->merge('components', self::given(compact('button', 'card', 'table', 'field', 'navigation', 'stat', 'step', 'tab', 'badge', 'avatar', 'header', 'featured', 'action')));
     }
 
     public function shell(?string $layout = null, ?string $tone = null): self

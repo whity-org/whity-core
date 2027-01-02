@@ -100,6 +100,8 @@ export interface CardBlock {
   description?: string;
   /** The one that matters most on the page: its look is the brand's choice (SDK 1.295). */
   featured?: boolean;
+  /** On a soft tint of the main colour, for a card that invites somebody to act (SDK 1.299). `featured` wins over it. */
+  tinted?: boolean;
   children: Block[];
 }
 
@@ -218,6 +220,8 @@ export interface ButtonBlock {
   label: string;
   href: string;
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+  /** As wide as what it stands in (SDK 1.299). */
+  wide?: boolean;
 }
 
 /** Leaf: a Tabler icon referenced by name. */
@@ -850,6 +854,8 @@ export interface SubmitButtonBlock {
   label: string;
   requiredPermission?: string;
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+  /** As wide as what it stands in (SDK 1.299). */
+  wide?: boolean;
 }
 
 /** Leaf (standalone): a one-click mutating action button. */
@@ -860,6 +866,8 @@ export interface ActionButtonBlock {
   requiredPermission?: string;
   confirm?: string;
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+  /** As wide as what it stands in (SDK 1.299). */
+  wide?: boolean;
 }
 
 // ---- SP4 chart block (WC-240) ----
@@ -879,6 +887,20 @@ export interface ChartBlock extends LiveDataFacets {
   xField?: string;
   emptyText?: string;
   params?: SourceParam[];
+}
+
+/**
+ * A search field (SDK 1.299). With `href` it opens that page with the words in
+ * a query param named `name`, where a `search` or a `selector` of the same name
+ * takes them. Without `href` it filters this page: blocks whose `params` name
+ * it read the words, and the address keeps them. Not a form input.
+ */
+export interface SearchBlock {
+  type: 'search';
+  name: string;
+  label: string;
+  placeholder?: string;
+  href?: string;
 }
 
 /**
@@ -1111,6 +1133,7 @@ export type Block = BlockFacets &
   | ActionButtonBlock
   | ChartBlock
   | SelectorBlock
+  | SearchBlock
   | StagesBlock
   | TimelineBlock
   | InboxBlock

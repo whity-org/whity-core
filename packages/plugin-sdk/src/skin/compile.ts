@@ -180,6 +180,13 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
   const mark = type.headingMark === 'marker' && contrast(all.heading ?? all.foreground, all.highlighter ?? all['primary-tint']) < 4.5 ? 'block' : (type.headingMark ?? 'none');
 
   const components = Object.fromEntries(Object.entries(COMPONENT_VARIANTS).map(([family, all]) => [family, skin.components?.[family as 'button'] ?? all[0]]));
+  // Its words come with its colour; the button itself must show on the card.
+  const action = components.action === 'plain' ? null : components.action;
+  if (action && (['light', 'dark'] as const).some((mode) => {
+    const colours: Tokens = { ...BASE_COLOURS[mode], ...compiled[mode] };
+    const ground = { brand: colours.primary, ink: colours.ink ?? '#171717', tint: colours['primary-tint'] }[components.featured as 'brand'];
+    return contrast(action === 'brand' ? colours.primary : (colours.highlighter ?? colours['primary-tint']), ground) < 3;
+  })) components.action = 'plain';
   const icons = Object.fromEntries(Object.entries(ICON_CHOICES).map(([name, all]) => [`icon-${name}`, skin.icons?.[name as 'weight'] ?? all[0]]));
   const shell = { layout: skin.shell?.layout ?? 'sidebar', tone: skin.shell?.tone ?? 'page', menus: [...(skin.shell?.menus ?? [])] };
   return {
