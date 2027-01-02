@@ -77,6 +77,10 @@ final class ChatChangesTest extends TestCase
         yield 'no permission of its own' => ['POST', '/api/records/{id}', null, [], false];
         yield 'who can do what' => ['PATCH', '/api/people/{id}', 'users:write', [], false];
         yield 'a payment' => ['POST', '/api/accounting/payments', 'accounting:write', [], false];
+        yield 'an invoice' => ['POST', '/api/accounting/invoices', 'accounting:write', [], false];
+        yield 'a signature' => ['POST', '/api/papers/{id}/sign', 'papers:write', [], false];
+        yield 'an account' => ['PATCH', '/api/users/{id}', 'people:write', [], false];
+        yield 'an export' => ['POST', '/api/papers/export', 'papers:write', [], false];
         yield 'a refund' => ['POST', '/api/orders/{id}/refund', 'orders:write', [], false];
         yield 'the workspace’s settings' => ['PATCH', '/api/workspace/look', 'settings:manage', [], false];
         yield 'an API key' => ['POST', '/api/ai/keys', 'connections:manage', [], false];
