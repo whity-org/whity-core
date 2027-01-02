@@ -12880,7 +12880,8 @@ final class CoreApiSchemas
                     'after' => self::str(),
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
-            ], ['document', 'place', 'told', 'paper', 'emailed', 'email'])),
+                'dates' => self::certificateDates(),
+            ], ['document', 'place', 'told', 'paper', 'emailed', 'email', 'dates'])),
             'RouteCertificateReadyRequest' => self::object([
                 'place' => self::str() + ['description' => 'Where it can be collected, in the words the applicant reads.'],
                 'seen' => self::int() + ['description' => 'The route\'s `state` when it was read. Refused (409) if it was changed since.'],
@@ -13138,7 +13139,8 @@ final class CoreApiSchemas
                                 'told_by' => self::int(true),
                                 'place' => self::str(true),
                                 'can_tell' => self::bool() + ['description' => 'Whether the caller may say that it is signed and ready.'],
-                            ], ['approved', 'told_at', 'told_by', 'place', 'can_tell']) + ['nullable' => true, 'description' => 'Null unless the route ends with a certificate signed by hand.'],
+                                'dates' => self::certificateDates(),
+                            ], ['approved', 'told_at', 'told_by', 'place', 'can_tell', 'dates']) + ['nullable' => true, 'description' => 'Null unless the route ends with a certificate signed by hand.'],
                             'my_item' => self::object([
                                 'step_id' => self::int(),
                                 'on_behalf_of' => self::str(true) + ['description' => 'The person who is away, when the caller decides for them.'],
@@ -28196,6 +28198,15 @@ final class CoreApiSchemas
             ],
             ['data']
         );
+    }
+
+    /** @return array<string, mixed> the days a certificate's document shows instead of the applicant's (WHIT-2345) */
+    private static function certificateDates(): array
+    {
+        $day = self::object(['wrote' => self::str(), 'printed' => self::str()], ['wrote', 'printed']) + ['nullable' => true];
+
+        return self::object(['start' => $day, 'end' => $day], ['start', 'end'])
+            + ['nullable' => true, 'description' => 'The days the applicant wrote and the days the issued document shows, when they had passed by the approval. Null when it shows what they wrote.'];
     }
 
     /**

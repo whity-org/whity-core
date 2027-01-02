@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\RouteTemplate;
 
 use PDO;
+use Whity\Core\Document\Routing\RouteFinaliser;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 
 /**
@@ -50,6 +51,35 @@ final class RouteCertificateRepository
             'told_by' => $row['told_by'] !== null ? (int) $row['told_by'] : null,
             'place' => $row['place'] !== null ? (string) $row['place'] : null,
         ] : null;
+    }
+
+    /**
+     * The dates the issued document shows instead of the ones the applicant
+     * wrote, from the activity history (WHIT-2345). Null when it shows theirs.
+     *
+     * @return array{start: array{wrote: string, printed: string}|null, end: array{wrote: string, printed: string}|null}|null
+     */
+    public function datesSet(int $tenantId, int $submissionId, int $routeId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT metadata FROM audit_log
+              WHERE tenant_id = :tenant_id AND action = :action AND target_type = :type AND target_id = :id
+              ORDER BY id DESC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':action' => RouteFinaliser::DATES_SET, ':type' => FormSubmissionRouteSubject::TYPE, ':id' => $submissionId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $json) {
+            $set = json_decode((string) $json, true);
+            if (!is_array($set) || (int) ($set['route_id'] ?? 0) !== $routeId) {
+                continue;
+            }
+            $day = static fn (string $which): ?array => isset($set[$which . '_wrote'], $set[$which . '_printed'])
+                ? ['wrote' => (string) $set[$which . '_wrote'], 'printed' => (string) $set[$which . '_printed']]
+                : null;
+
+            return ['start' => $day('start'), 'end' => $day('end')];
+        }
+
+        return null;
     }
 
     /**

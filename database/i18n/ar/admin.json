@@ -1069,6 +1069,7 @@
         "audit.sentence.form_guided_changed": "{actor}: تغيير طريقة تعبئة نموذج خطوة بخطوة",
         "audit.sentence.form_submission_route_moved": "{actor}: نقل إجابة نموذج إلى مسار موافقة آخر",
         "audit.sentence.form_suggestions_changed": "{actor}: تغيير الإجابات المقترحة في نموذج",
+        "audit.sentence.forms_certificate_dates_set": "{actor}: ضبط تواريخ وثيقة صادرة عند الموافقة عليها",
         "audit.sentence.forms_certificate_paper": "{actor}: تدوين ما إذا طُبعت شهادة ووُقّعت",
         "audit.sentence.forms_certificate_ready": "{actor}: إبلاغ مقدّم الطلب بأن شهادته جاهزة",
         "audit.sentence.forms_responses_exported": "{actor}: تصدير إجابات نموذج",

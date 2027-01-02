@@ -728,6 +728,19 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertNotFalse($stored);
         $data = json_decode((string) $stored->fetchColumn(), true);
         self::assertSame(['2020-02-03', '2020-05-06'], [$data['from'], $data['until']]);
+
+        // The history says so, and staff read both days beside the certificate.
+        $route = (int) $this->routeOf($id)['id'];
+        $dates = (new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($this->pdo))->datesSet(self::TENANT, $id, $route);
+        self::assertNotNull($dates);
+        self::assertSame(['wrote' => '2020-02-03', 'printed' => gmdate('Y-m-d')], $dates['start']);
+        self::assertSame('2020-05-06', $dates['end']['wrote'] ?? null);
+        $actors = $this->pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'forms.certificate_dates_set' AND target_id = {$id} AND actor_user_id IS NULL");
+        self::assertNotFalse($actors);
+        self::assertSame(1, (int) $actors->fetchColumn(), 'Whity did it, not the person who approved');
+
+        $later = $this->approve($formId, ['supplier' => 'Example Mill', 'from' => '2090-02-03', 'until' => '2091-05-06']);
+        self::assertNull((new \Whity\Core\Document\RouteTemplate\RouteCertificateRepository($this->pdo))->datesSet(self::TENANT, $later, (int) $this->routeOf($later)['id']));
     }
 
     public function testASupervisorTheOfficeNamesAtPreCheckIsLeftOutOfTheCommittee(): void

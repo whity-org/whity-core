@@ -479,6 +479,29 @@ final class ApprovalCertificate
         return $answers;
     }
 
+    /**
+     * What {@see self::startingWhenIssued()} changed, for the activity history:
+     * nobody should have to guess later why the document says another day than
+     * the application does. Empty when it changed nothing.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $wrote   the answers
+     * @param array<string, mixed> $printed the answers as they print
+     * @return array<string, string> `start_wrote` and `start_printed`, `end_wrote` and `end_printed`
+     */
+    public static function datesSet(array $config, array $wrote, array $printed): array
+    {
+        $set = [];
+        foreach ($config['dates'] ?? [] as $which => $key) {
+            if (($wrote[$key] ?? null) !== ($printed[$key] ?? null)) {
+                $set[$which . '_wrote'] = (string) $wrote[$key];
+                $set[$which . '_printed'] = (string) $printed[$key];
+            }
+        }
+
+        return $set;
+    }
+
     private static function isDay(mixed $answer): bool
     {
         return is_string($answer) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $answer) === 1;

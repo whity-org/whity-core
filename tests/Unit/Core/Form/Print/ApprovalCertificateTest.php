@@ -80,6 +80,15 @@ final class ApprovalCertificateTest extends TestCase
         self::assertSame($answers, ApprovalCertificate::startingWhenIssued($config, $answers, null, $labels), 'nothing is decided yet');
     }
 
+    public function testWhatWasChangedIsSaidForTheHistory(): void
+    {
+        $config = ApprovalCertificate::config(['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]);
+        $wrote = ['from' => '2026-12-01', 'until' => '2027-06-01'];
+
+        self::assertSame([], ApprovalCertificate::datesSet($config, $wrote, $wrote));
+        self::assertSame(['start_wrote' => '2026-12-01', 'start_printed' => '2027-01-03'], ApprovalCertificate::datesSet($config, $wrote, ['from' => '2027-01-03'] + $wrote));
+    }
+
     /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
     public static function startsAndEnds(): iterable
     {

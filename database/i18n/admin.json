@@ -1068,6 +1068,7 @@
         "audit.sentence.form_guided_changed": "{actor} changed how a form is filled in step by step",
         "audit.sentence.form_submission_route_moved": "{actor} moved a form answer to another approval",
         "audit.sentence.form_suggestions_changed": "{actor} changed the suggested answers of a form",
+        "audit.sentence.forms_certificate_dates_set": "{actor} set the dates on an issued document when it was approved",
         "audit.sentence.forms_certificate_paper": "{actor} noted whether a certificate is printed and signed",
         "audit.sentence.forms_certificate_ready": "{actor} told an applicant that their certificate is ready",
         "audit.sentence.forms_responses_exported": "{actor} exported the answers to a form",

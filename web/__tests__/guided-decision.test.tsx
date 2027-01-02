@@ -358,6 +358,16 @@ describe('the certificate', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  it('shows the days the applicant wrote when the document shows others', () => {
+    const nameOf = () => 'Rana Coordinator';
+    const dates = { start: { wrote: '2026-10-01', printed: '2027-01-02' }, end: null };
+    const { rerender } = render(<CertificateNotice route={approved({ dates })} nameOf={nameOf} />);
+    expect(screen.getByText(/^Start: the applicant wrote .*2026.* The document shows .*2027/)).toBeInTheDocument();
+    expect(screen.queryByText(/^End:/)).not.toBeInTheDocument();
+    rerender(<CertificateNotice route={approved({ dates: null })} nameOf={nameOf} />);
+    expect(screen.queryByText(/the applicant wrote/)).not.toBeInTheDocument();
+  });
+
   it('opens where the easy pages are off, from a line on the ordinary page', () => {
     const off = { ...approved(), guided: false };
     expect(certificateRoute(view(off))).toBe(off);

@@ -80,12 +80,14 @@ final class FormPrintoutService
      *   draft?: array{values: array<string, string>, approver: array{name: string, step: ?string, position: int, took_over: bool}},
      *   review?: array{applicant: bool},
      *   closing?: callable(string): list<array<string, mixed>>,
+     *   datesSet?: callable(array<string, string>): void,
      * } $options `answers` are the approved version's when a route finishes;
      *            `theme` the tokens to use instead of the workspace's (a preview
      *            of unsaved settings); `certificate` prints the approval
      *            certificate in front when the route approved it (a final
      *            document); `closing` blocks print after the form, except on a
-     *            paper form, which carries nothing its original doesn't;
+     *            paper form, which carries nothing its original doesn't; `datesSet`
+     *            hears which dates print differently from the answers;
      *            `draft` prints the certificate alone, marked as a preview, as it
      *            would be if this person approved with these values; `review` the
      *            application for somebody who reviews it on paper: nothing the
@@ -135,7 +137,11 @@ final class FormPrintoutService
         $decision = $routeId === null || $review !== null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang, $draft);
         $certificate = ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null;
         if ($certificate !== null && $decision !== null && $decision['status'] === 'approved') {
-            $answers = ApprovalCertificate::startingWhenIssued($certificate, $answers, $decision['decidedAt'], $this->labels($tenantId, (string) $lang));
+            $wrote = $answers;
+            $answers = ApprovalCertificate::startingWhenIssued($certificate, $wrote, $decision['decidedAt'], $this->labels($tenantId, (string) $lang));
+            if (isset($options['datesSet'])) {
+                $options['datesSet'](ApprovalCertificate::datesSet($certificate, $wrote, $answers));
+            }
         }
 
         /** @phpstan-ignore argument.type (the shapes are checked where they are built) */
