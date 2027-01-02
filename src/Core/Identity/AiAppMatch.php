@@ -53,16 +53,19 @@ final class AiAppMatch
 
     public const BY_HAND = [self::OPERATOR, self::ADMINISTRATOR, self::TWO_STEP, self::OTHER_ACCOUNT, self::ADDRESS];
 
-    /**
-     * Whose memberships count, in the matching, the counts and the provider's
-     * list: a workspace's staff and its customers. The one place to change that.
-     */
-    private const KINDS = "am.kind IN ('member', 'customer')";
+    /** Whose people the operator shares: a workspace's own, or its customers too. */
+    public const MEMBERS = 'members';
+    public const MEMBERS_AND_CUSTOMERS = 'members_customers';
 
-    /** People who can use this installation today; `p` is profiles. */
+    /** People who can use this installation today, customers included; `p` is profiles. {@see self::person()} */
     private const PERSON = "COALESCE(p.status, 'active') = 'active'
         AND COALESCE(p.auth_method, '') <> 'service'
-        AND EXISTS (SELECT 1 FROM memberships am WHERE am.profile_id = p.id AND am.status = 'active' AND am.tenant_id <> 0 AND " . self::KINDS . ')';
+        AND EXISTS (SELECT 1 FROM memberships am WHERE am.profile_id = p.id AND am.status = 'active' AND am.tenant_id <> 0)";
+
+    /** ...and a member somewhere. Somebody who is a member and a customer is a member. */
+    private const MEMBER = "EXISTS (SELECT 1 FROM memberships mm WHERE mm.profile_id = p.id AND mm.status = 'active' AND mm.tenant_id <> 0 AND mm.kind = 'member')";
+
+    private const OPERATES = 'EXISTS (SELECT 1 FROM memberships sm WHERE sm.profile_id = p.id AND sm.tenant_id = 0)';
 
     /** An address its owner has shown they hold, and nobody else has; `e` is profile_emails. */
     private const SHOWN = "e.verified = TRUE AND e.email_conflict = FALSE AND e.vouched_at IS NULL
@@ -91,6 +94,38 @@ final class AiAppMatch
                 || $settings->get(SettingsRegistry::SSO_LINK_ONLY) === 'true');
     }
 
+    /** Whose people are shared and matched. Anything but the wider choice means members only. */
+    public function who(): string
+    {
+        return (new GlobalSettingsRepository($this->db))->get(SettingsRegistry::AI_APP_EMAIL_MATCH_WHO) === self::MEMBERS_AND_CUSTOMERS
+            ? self::MEMBERS_AND_CUSTOMERS
+            : self::MEMBERS;
+    }
+
+    /**
+     * Whether a saved link still counts for AI apps. One the person made, by
+     * hand or by signing in, always does, and nothing is read for it. One made
+     * by matching does not while its person is somebody who must link by hand
+     * for what they may do here: an operator, an administrator, or two-step.
+     * Asked on each use, so it follows a change of role at once. A new address,
+     * and the operator's choices, change nothing about a link that is made.
+     *
+     * @param array<string, mixed> $link a row of {@see ExternalIdentityRepository}
+     */
+    public function holds(array $link): bool
+    {
+        if (($link['linked_via'] ?? null) === null) {
+            return true;
+        }
+        $profileId = (int) $link['profile_id'];
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT p.id, p.two_factor_enabled, ' . self::OPERATES . ' AS operator FROM profiles p WHERE p.id = ?');
+        $stmt->execute([$profileId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) && $this->mustLinkByHand($profileId)($row) === null;
+    }
+
     /** The one person this address may be matched with, or null. Says nothing about why not. */
     public function find(string $issuer, string $email): ?int
     {
@@ -103,23 +138,36 @@ final class AiAppMatch
         }
         $profileId = (int) $found;
 
-        return ($this->standings($issuer, $profileId)[$profileId] ?? null) === self::MATCH ? $profileId : null;
+        $person = $this->standings($issuer, $profileId)[$profileId] ?? null;
+        if ($person === null || (!$person['member'] && $this->who() === self::MEMBERS)) {
+            return null;
+        }
+
+        return $person['standing'] === self::MATCH ? $profileId : null;
     }
 
     /**
-     * How many people there are of each kind. Never who.
+     * How many people there are of each kind, for both choices of whom to share.
+     * Never who. `shared` is the length of the list {@see self::people()} gives.
      *
-     * @return array{match: int, linked: int, by_hand: array<string, int>}
+     * @return array{members: array{shared: int, match: int, linked: int, by_hand: array<string, int>}, members_customers: array{shared: int, match: int, linked: int, by_hand: array<string, int>}}
      */
     public function counts(string $issuer): array
     {
-        $found = array_count_values($this->standings($issuer));
-        $byHand = [];
-        foreach (self::BY_HAND as $reason) {
-            $byHand[$reason] = $found[$reason] ?? 0;
+        $none = ['shared' => 0, 'match' => 0, 'linked' => 0, 'by_hand' => array_fill_keys(self::BY_HAND, 0)];
+        $counts = [self::MEMBERS => $none, self::MEMBERS_AND_CUSTOMERS => $none];
+        foreach ($this->standings($issuer) as $person) {
+            foreach ($person['member'] ? [self::MEMBERS, self::MEMBERS_AND_CUSTOMERS] : [self::MEMBERS_AND_CUSTOMERS] as $who) {
+                $counts[$who]['shared'] += $person['shared'] ? 1 : 0;
+                match ($person['standing']) {
+                    self::MATCH => $counts[$who]['match']++,
+                    self::LINKED => $counts[$who]['linked']++,
+                    default => $counts[$who]['by_hand'][$person['standing']]++,
+                };
+            }
         }
 
-        return ['match' => $found[self::MATCH] ?? 0, 'linked' => $found[self::LINKED] ?? 0, 'by_hand' => $byHand];
+        return $counts;
     }
 
     /**
@@ -138,8 +186,8 @@ final class AiAppMatch
                        (SELECT e.email FROM profile_emails e WHERE e.profile_id = p.id AND ' . self::SHOWN . '
                          ORDER BY e.is_primary DESC, e.id ASC LIMIT 1) AS email
                   FROM profiles p
-                 WHERE p.id > :after AND ' . self::PERSON . '
-                   AND NOT EXISTS (SELECT 1 FROM memberships sm WHERE sm.profile_id = p.id AND sm.tenant_id = 0)
+                 WHERE p.id > :after AND ' . self::PERSON . ($this->who() === self::MEMBERS ? ' AND ' . self::MEMBER : '') . '
+                   AND NOT ' . self::OPERATES . '
              ) x
              WHERE x.email IS NOT NULL
              ORDER BY x.id LIMIT ' . ($limit + 1)
@@ -162,76 +210,101 @@ final class AiAppMatch
     }
 
     /**
-     * Where each person stands, or one person.
+     * Where each person stands, or one person: customers too, whatever the
+     * operator chose, with whether they are a member and would be listed.
      *
-     * @return array<int, string> profile id => one of the constants above
+     * @return array<int, array{standing: string, member: bool, shared: bool}> by profile id; `standing` is one of the constants above
      */
     private function standings(string $issuer, ?int $only = null): array
     {
         // A person's own memberships in every workspace decide whether an address may speak for them (ADR 0005 §1)
         $stmt = $this->db->prepare(
-            'SELECT p.id, p.two_factor_enabled, p.auth_method,
-                    (SELECT COUNT(*) FROM memberships sm WHERE sm.profile_id = p.id AND sm.tenant_id = 0) AS operator,
-                    (SELECT COUNT(*) FROM external_identities g WHERE g.profile_id = p.id AND g.provider_id IS NULL AND g.issuer = :issuer) AS linked,
-                    (SELECT COUNT(*) FROM external_identities a WHERE a.profile_id = p.id) AS accounts,
-                    (SELECT COUNT(*) FROM profile_emails e WHERE e.profile_id = p.id AND ' . self::SHOWN . ') AS shown
+            'SELECT p.id, p.two_factor_enabled, p.auth_method, ' . self::OPERATES . ' AS operator, ' . self::MEMBER . ' AS member,
+                    EXISTS (SELECT 1 FROM external_identities g WHERE g.profile_id = p.id AND g.provider_id IS NULL AND g.issuer = :issuer) AS linked,
+                    EXISTS (SELECT 1 FROM external_identities h WHERE h.profile_id = p.id AND h.provider_id IS NULL AND h.issuer = :by_hand_issuer AND h.linked_via IS NULL) AS linked_by_hand,
+                    EXISTS (SELECT 1 FROM external_identities a WHERE a.profile_id = p.id) AS accounts,
+                    EXISTS (SELECT 1 FROM profile_emails e WHERE e.profile_id = p.id AND ' . self::SHOWN . ') AS shown
                FROM profiles p
               WHERE ' . self::PERSON . ($only === null ? '' : ' AND p.id = :only')
         );
-        $stmt->execute([':issuer' => $issuer] + ($only === null ? [] : [':only' => $only]));
-        $administrators = $this->administrators($only);
-        $policed = $this->inWorkspacesWithTwoStepRules($only);
+        $stmt->execute([':issuer' => $issuer, ':by_hand_issuer' => $issuer] + ($only === null ? [] : [':only' => $only]));
+        $mustLinkByHand = $this->mustLinkByHand($only);
 
         $standings = [];
         while (is_array($row = $stmt->fetch(PDO::FETCH_ASSOC))) {
-            $id = (int) $row['id'];
-            $standings[$id] = match (true) {
-                (int) $row['linked'] > 0 => self::LINKED,
-                (int) $row['operator'] > 0 => self::OPERATOR,
-                isset($administrators[$id]) => self::ADMINISTRATOR,
-                DbBool::of($row['two_factor_enabled'] ?? false) || $this->mustTurnOnTwoStep($id, $policed[$id] ?? []) => self::TWO_STEP,
-                // 'idp': somebody else's provider governs the account, whatever became of its link.
-                (int) $row['accounts'] > 0 || $row['auth_method'] === AuthMethod::IDP => self::OTHER_ACCOUNT,
-                (int) $row['shown'] === 0 => self::ADDRESS,
-                default => self::MATCH,
-            };
+            $shown = DbBool::of($row['shown']);
+            $standings[(int) $row['id']] = [
+                // First a link the person made, which always holds; then what forbids matching, and a matched link with it.
+                'standing' => DbBool::of($row['linked_by_hand']) ? self::LINKED : ($mustLinkByHand($row) ?? match (true) {
+                    DbBool::of($row['linked']) => self::LINKED,
+                    // 'idp': somebody else's provider governs the account, whatever became of its link.
+                    DbBool::of($row['accounts']) || $row['auth_method'] === AuthMethod::IDP => self::OTHER_ACCOUNT,
+                    !$shown => self::ADDRESS,
+                    default => self::MATCH,
+                }),
+                'member' => DbBool::of($row['member']),
+                'shared' => $shown && !DbBool::of($row['operator']),
+            ];
         }
 
         return $standings;
     }
 
     /**
-     * Everybody's memberships in the workspaces that have any rule about
-     * two-step, so the resolver is asked only where it could say yes.
+     * Who must link by hand for what they may do here, and why: the first that
+     * fits, or null. For everybody, or cheaply for one person. Each part is
+     * read only when a row needs it.
      *
-     * @return array<int, list<array{tenant: int, unit: int|null}>>
+     * @return \Closure(array<string, mixed>): ?string takes a row with `id`, `operator` and `two_factor_enabled`
      */
-    private function inWorkspacesWithTwoStepRules(?int $only): array
+    private function mustLinkByHand(?int $only): \Closure
     {
-        $stmt = $this->db->prepare(
-            'SELECT am.profile_id, am.tenant_id, am.ou_id FROM memberships am
-              WHERE am.status = \'active\' AND am.tenant_id <> 0 AND ' . self::KINDS . ' AND EXISTS (SELECT 1 FROM two_factor_policies t WHERE t.tenant_id = am.tenant_id)'
-            . ($only === null ? '' : ' AND am.profile_id = ' . $only)
-        );
-        $stmt->execute();
-        $memberships = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $memberships[(int) $row['profile_id']][] = ['tenant' => (int) $row['tenant_id'], 'unit' => $row['ou_id'] === null ? null : (int) $row['ou_id']];
-        }
+        $administrators = null;
+        $required = null;
 
-        return $memberships;
+        return function (array $row) use ($only, &$administrators, &$required): ?string {
+            $id = (int) $row['id'];
+            if (DbBool::of($row['operator'])) {
+                return self::OPERATOR;
+            }
+            $administrators ??= $this->administrators($only);
+            if (isset($administrators[$id])) {
+                return self::ADMINISTRATOR;
+            }
+            if (DbBool::of($row['two_factor_enabled'] ?? false)) {
+                return self::TWO_STEP;
+            }
+            $required ??= $this->mustTurnOnTwoStep($only);
+
+            return isset($required[$id]) ? self::TWO_STEP : null;
+        };
     }
 
-    /** @param list<array{tenant: int, unit: int|null}> $memberships */
-    private function mustTurnOnTwoStep(int $profileId, array $memberships): bool
+    /**
+     * Who must turn on two-step in a workspace of theirs. The resolver decides;
+     * it is asked only about workspaces that have any rule.
+     *
+     * @return array<int, true>
+     */
+    private function mustTurnOnTwoStep(?int $only): array
     {
-        foreach ($memberships as $at) {
-            if ($this->twoStep->isEnforced($at['tenant'], $profileId, $at['unit'])) {
-                return true;
+        $units = [];
+        // Each membership is judged with its own workspace below
+        foreach ($this->rows(
+            "SELECT am.profile_id, am.tenant_id, am.ou_id FROM memberships am
+              WHERE am.status = 'active' AND EXISTS (SELECT 1 FROM two_factor_policies t WHERE t.tenant_id = am.tenant_id)"
+            . ($only === null ? '' : ' AND am.profile_id = ' . $only)
+        ) as $row) {
+            $units[(int) $row['tenant_id']][(int) $row['profile_id']] = $row['ou_id'] === null ? null : (int) $row['ou_id'];
+        }
+        $required = [];
+        foreach ($units as $tenantId => $people) {
+            foreach ($this->twoStep->enforcedAmong($tenantId, $people) as $profileId) {
+                $required[$profileId] = true;
             }
         }
 
-        return false;
+        return $required;
     }
 
     /**
@@ -251,12 +324,15 @@ final class AiAppMatch
             $found[(int) $row['profile_id']] = true;
         }
 
+        // For one person, only what is lent or assigned where they belong.
+        $theirs = $only === null ? '' : ' AND tenant_id IN (SELECT tenant_id FROM memberships WHERE profile_id = ' . $only . ')';
         $lent = [];
         $now = gmdate('Y-m-d H:i:s');
         // @tenant-guard-ignore: each row is judged with its own workspace below
         foreach ($this->rows(
             'SELECT tenant_id, grantee_type, grantee_id, permission FROM permission_delegations
-              WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
+              WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)'
+            . ($only === null ? '' : " AND ((grantee_type = 'role'" . $theirs . ') OR (grantee_type <> \'role\' AND grantee_id = ' . $only . '))'),
             [$now]
         ) as $row) {
             if (!CustomerSafeRole::isPrivilegedPermission((string) $row['permission'])) {
@@ -292,8 +368,8 @@ final class AiAppMatch
         $everybody = [];
         // @tenant-guard-ignore: each row is judged with its own workspace
         foreach ($this->rows(
-            'SELECT DISTINCT tenant_id, role_id, profile_id FROM resource_role_assignments WHERE profile_id IS NULL'
-            . ($only === null ? ' OR profile_id IS NOT NULL' : ' OR profile_id = ' . $only)
+            'SELECT DISTINCT tenant_id, role_id, profile_id FROM resource_role_assignments WHERE '
+            . ($only === null ? '1 = 1' : '(profile_id IS NULL' . $theirs . ') OR profile_id = ' . $only)
         ) as $row) {
             if (!$power((int) $row['tenant_id'], (int) $row['role_id'], null)) {
                 continue;

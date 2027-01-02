@@ -43,6 +43,8 @@ class CliRunner
         'forms:suggestions' => 'Whity\\Cli\\Commands\\FormsSuggestionsCommand',
         // WHIT-1590: addresses held by more than one account, left for the operator by migration 432.
         'identity:duplicate-emails' => 'Whity\Cli\Commands\IdentityDuplicateEmailsCommand',
+        // WHIT-2340: in numbers, what matching people by email for AI apps would do.
+        'identity:ai-app-match' => 'Whity\Cli\Commands\IdentityAiAppMatchCommand',
         // WHIT-1318: account balances recomputed from the ledger, and its hash chain checked.
         'accounting:rebuild-balances' => 'Whity\Cli\Commands\AccountingRebuildBalancesCommand',
         'accounting:verify-chain' => 'Whity\Cli\Commands\AccountingVerifyChainCommand',

@@ -82227,7 +82227,7 @@
                 "tags": [
                     "auth"
                 ],
-                "description": "Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership and an address they have shown they hold. Never anybody of the system workspace, or a service account.",
+                "description": "Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the system workspace, or a service account.",
                 "parameters": [
                     {
                         "name": "after",
@@ -166444,7 +166444,7 @@
         "/api/v1/settings/ai-app-match": {
             "get": {
                 "operationId": "get_api_v1_settings_ai_app_match",
-                "summary": "Count who could be matched by email for AI apps, and who links by hand and why (system workspace only)",
+                "summary": "Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only)",
                 "tags": [
                     "settings"
                 ],
@@ -195511,6 +195511,54 @@
                     "data"
                 ]
             },
+            "AiAppMatchCounts": {
+                "type": "object",
+                "properties": {
+                    "shared": {
+                        "type": "integer",
+                        "description": "People whose name, email address and language the provider could read."
+                    },
+                    "match": {
+                        "type": "integer"
+                    },
+                    "linked": {
+                        "type": "integer"
+                    },
+                    "by_hand": {
+                        "type": "object",
+                        "properties": {
+                            "operator": {
+                                "type": "integer"
+                            },
+                            "administrator": {
+                                "type": "integer"
+                            },
+                            "two_step": {
+                                "type": "integer"
+                            },
+                            "other_account": {
+                                "type": "integer"
+                            },
+                            "address": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "operator",
+                            "administrator",
+                            "two_step",
+                            "other_account",
+                            "address"
+                        ]
+                    }
+                },
+                "required": [
+                    "shared",
+                    "match",
+                    "linked",
+                    "by_hand"
+                ]
+            },
             "AiAppMatchCountsResponse": {
                 "type": "object",
                 "properties": {
@@ -195521,45 +195569,17 @@
                                 "type": "boolean",
                                 "description": "Whether AI apps sign in at a provider here at all."
                             },
-                            "match": {
-                                "type": "integer"
+                            "members": {
+                                "$ref": "#/components/schemas/AiAppMatchCounts"
                             },
-                            "linked": {
-                                "type": "integer"
-                            },
-                            "by_hand": {
-                                "type": "object",
-                                "properties": {
-                                    "operator": {
-                                        "type": "integer"
-                                    },
-                                    "administrator": {
-                                        "type": "integer"
-                                    },
-                                    "two_step": {
-                                        "type": "integer"
-                                    },
-                                    "other_account": {
-                                        "type": "integer"
-                                    },
-                                    "address": {
-                                        "type": "integer"
-                                    }
-                                },
-                                "required": [
-                                    "operator",
-                                    "administrator",
-                                    "two_step",
-                                    "other_account",
-                                    "address"
-                                ]
+                            "members_customers": {
+                                "$ref": "#/components/schemas/AiAppMatchCounts"
                             }
                         },
                         "required": [
                             "provider",
-                            "match",
-                            "linked",
-                            "by_hand"
+                            "members",
+                            "members_customers"
                         ]
                     }
                 },
@@ -234789,13 +234809,18 @@
                     },
                     "from_workspace": {
                         "type": "boolean"
+                    },
+                    "stopped": {
+                        "type": "boolean",
+                        "description": "AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now."
                     }
                 },
                 "required": [
                     "id",
                     "provider_key",
                     "linked_at",
-                    "from_workspace"
+                    "from_workspace",
+                    "stopped"
                 ]
             },
             "MeIdentityListResponse": {

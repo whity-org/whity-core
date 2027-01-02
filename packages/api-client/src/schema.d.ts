@@ -11524,7 +11524,7 @@ export interface paths {
         };
         /**
          * List the people the sign-in provider may know, a page at a time
-         * @description Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership and an address they have shown they hold. Never anybody of the system workspace, or a service account.
+         * @description Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the system workspace, or a service account.
          */
         get: operations["get_api_v1_identity_people"];
         put?: never;
@@ -23583,7 +23583,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Count who could be matched by email for AI apps, and who links by hand and why (system workspace only) */
+        /** Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only) */
         get: operations["get_api_v1_settings_ai_app_match"];
         put?: never;
         post?: never;
@@ -28546,19 +28546,25 @@ export interface components {
                 revokedCredentials: number;
             };
         };
+        AiAppMatchCounts: {
+            /** @description People whose name, email address and language the provider could read. */
+            shared: number;
+            match: number;
+            linked: number;
+            by_hand: {
+                operator: number;
+                administrator: number;
+                two_step: number;
+                other_account: number;
+                address: number;
+            };
+        };
         AiAppMatchCountsResponse: {
             data: {
                 /** @description Whether AI apps sign in at a provider here at all. */
                 provider: boolean;
-                match: number;
-                linked: number;
-                by_hand: {
-                    operator: number;
-                    administrator: number;
-                    two_step: number;
-                    other_account: number;
-                    address: number;
-                };
+                members: components["schemas"]["AiAppMatchCounts"];
+                members_customers: components["schemas"]["AiAppMatchCounts"];
             };
         };
         AiUsageCounts: {
@@ -40487,6 +40493,8 @@ export interface components {
             linked_at: string;
             last_login_at?: string | null;
             from_workspace: boolean;
+            /** @description AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now. */
+            stopped: boolean;
         };
         MeIdentityListResponse: {
             data: components["schemas"]["MeIdentity"][];

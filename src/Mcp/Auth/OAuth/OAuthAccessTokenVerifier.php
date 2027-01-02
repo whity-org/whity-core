@@ -9,6 +9,7 @@ use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Http\HttpClient;
+use Whity\Core\Identity\AiAppMatch;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
@@ -110,6 +111,7 @@ final class OAuthAccessTokenVerifier
         // WHIT-1532: null keeps the old refusal of a token that names no
         // workspace for a person with several.
         private readonly ?WorkspaceChoices $choices = null,
+        private readonly ?AiAppMatch $match = null,
     ) {
         $this->jwt = new IssuerJwtVerifier($issuer, $http, $jwks, $jwksUri);
     }
@@ -120,7 +122,7 @@ final class OAuthAccessTokenVerifier
      * resolver (WHIT-1623), built whenever APP_URL is known, and refusing
      * every token for as long as no issuer is configured.
      */
-    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db, ?WorkspaceChoices $choices = null, ?OAuthIssuer $issuer = null): ?self
+    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db, ?WorkspaceChoices $choices = null, ?OAuthIssuer $issuer = null, ?AiAppMatch $match = null): ?self
     {
         $claim = self::env('MCP_OAUTH_TENANT_CLAIM');
         if ($issuer !== null) {
@@ -151,6 +153,7 @@ final class OAuthAccessTokenVerifier
             $jwksUri,
             $claim ?? self::DEFAULT_TENANT_CLAIM,
             $choices,
+            $match,
         );
     }
 
@@ -188,7 +191,9 @@ final class OAuthAccessTokenVerifier
             is_string($claims['iss'] ?? null) ? $claims['iss'] : (string) $this->jwt->issuer(),
             $subject,
         );
-        if ($link === null) {
+        // WHIT-2340: a link made by matching an address stops while its person
+        // must link by hand. An ordinary link is never asked about.
+        if ($link === null || ($link['linked_via'] !== null && $this->match?->holds($link) !== true)) {
             throw new OAuthTokenRefusedException(
                 'This sign-in is not linked to a Whity account. In Whity, link it in Settings under Password and two-step, or sign in with it once, then connect again.'
             );

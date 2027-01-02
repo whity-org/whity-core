@@ -199,7 +199,16 @@ final class SsoAuthHandler
 
         $existing = $this->identities->findGlobalByIssuerSubject($identity->issuer, $identity->subject);
         if ($existing !== null) {
-            return $this->linkOutcome((int) $existing['profile_id'] === $profileId ? 'linked' : 'taken');
+            if ((int) $existing['profile_id'] !== $profileId) {
+                return $this->linkOutcome('taken');
+            }
+            // WHIT-2340: made because an address matched, it may have stopped
+            // working for AI apps. Now the person has linked it themselves.
+            if ($this->identities->linkedByHand((int) $existing['id'], $profileId)) {
+                $this->auditLinked($profileId, (int) $existing['id'], $providerKey);
+            }
+
+            return $this->linkOutcome('linked');
         }
         foreach ($this->identities->findByProfileId($profileId) as $row) {
             if ($row['provider_id'] === null && (string) $row['provider_key'] === $providerKey) {
@@ -215,15 +224,20 @@ final class SsoAuthHandler
             return $this->linkOutcome('taken');
         }
 
+        $this->auditLinked($profileId, $id, $providerKey);
+
+        return $this->linkOutcome('linked');
+    }
+
+    private function auditLinked(int $profileId, int $linkId, string $providerKey): void
+    {
         $this->audit?->record('auth.identity.linked', [
             'tenant_id' => 0,
             'actor_user_id' => $profileId,
             'target_type' => 'external_identity',
-            'target_id' => $id,
+            'target_id' => $linkId,
             'metadata' => ['provider_key' => $providerKey, 'via' => 'settings'],
         ]);
-
-        return $this->linkOutcome('linked');
     }
 
     /**

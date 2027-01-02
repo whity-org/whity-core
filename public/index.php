@@ -9924,7 +9924,11 @@ $router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/owners/{profil
 // 13g. Authenticated "connected accounts" management (WC-f3b17bd2): the caller
 // lists / unlinks their own federated identities. Self-authenticating via the
 // access token (cookie or Bearer), scoped to the caller's profile.
-$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService, $auditLogger);
+// WHIT-2340: the operator may let the provider match people by email, for AI
+// apps. One rule for the question, the link, whether a made link still counts, and the
+// counts on the settings page.
+$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker, $twoFactorPolicyResolver);
+$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService, $auditLogger, $aiAppMatch);
 $router->register('GET',    '/api/me/identities',            [$meIdentitiesHandler, 'list'],   null);
 $router->register('DELETE', '/api/me/identities/{id:\d+}',   [$meIdentitiesHandler, 'unlink'], null);
 
@@ -10678,10 +10682,8 @@ $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $db->getPdo(),
     $mcpWorkspaceChoices,
     $mcpOAuthIssuer,
+    $aiAppMatch,
 );
-// WHIT-2340: the operator may let the provider match people by email, for AI
-// apps. One rule for the question, the link and the counts on the settings page.
-$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker, $twoFactorPolicyResolver);
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
 // the issuer's key is the authorisation. 404 while OAuth is off.

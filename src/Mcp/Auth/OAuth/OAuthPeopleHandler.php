@@ -154,8 +154,9 @@ final class OAuthPeopleHandler
     private function save(string $issuer, string $subject, ?string $email): bool
     {
         $identities = new ExternalIdentityRepository($this->db);
-        if ($identities->findGlobalByIssuerSubject($issuer, $subject) !== null) {
-            return true;
+        $existing = $identities->findGlobalByIssuerSubject($issuer, $subject);
+        if ($existing !== null) {
+            return $this->match->holds($existing);
         }
         $profileId = $email === null ? null : $this->match->find($issuer, $email);
         if ($email === null || $profileId === null) {
@@ -171,13 +172,13 @@ final class OAuthPeopleHandler
         }
 
         $providerKey = $this->providerKey($issuer);
-        $id = $identities->link($profileId, $providerKey, $issuer, $subject, $email);
+        $id = $identities->link($profileId, $providerKey, $issuer, $subject, $email, linkedVia: ExternalIdentityRepository::VIA_AI_APP);
         $this->audit?->record('auth.identity.linked', [
             'tenant_id'     => 0,
             'actor_user_id' => $profileId,
             'target_type'   => 'external_identity',
             'target_id'     => $id,
-            'metadata'      => ['provider_key' => $providerKey, 'via' => 'ai_app'],
+            'metadata'      => ['provider_key' => $providerKey, 'via' => ExternalIdentityRepository::VIA_AI_APP],
         ]);
 
         return true;

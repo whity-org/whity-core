@@ -125,8 +125,9 @@ final class OAuthWorkspacesHandler
         $match = $email === null ? null : $this->match->find($issuer, $email);
 
         $body = match (true) {
-            $link === null && $match !== null => ['linked' => false, 'linkable' => true, 'workspaces' => self::workspacesOf($this->db, $match), 'several' => true],
-            $link === null => ['linked' => false, 'workspaces' => [], 'several' => true],
+            $match !== null => ['linked' => false, 'linkable' => true, 'workspaces' => self::workspacesOf($this->db, $match), 'several' => true],
+            // A link made by matching stops when its person must link by hand (WHIT-2340).
+            $link === null || $this->match?->holds($link) === false => ['linked' => false, 'workspaces' => [], 'several' => true],
             default => ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id']), 'several' => true],
         };
 

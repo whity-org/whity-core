@@ -781,7 +781,7 @@ final class CoreApiSchemas
                 'summary' => 'List the people the sign-in provider may know, a page at a time',
                 'description' => 'Called by the authorization server with a JWT as for the workspace list, with header `typ` '
                     . '`whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active '
-                    . 'people with an active membership and an address they have shown they hold. Never anybody of the '
+                    . 'people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the '
                     . 'system workspace, or a service account.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
@@ -4836,7 +4836,7 @@ final class CoreApiSchemas
             ]),
             // WHIT-2340: in numbers, what matching people by email for AI apps would do.
             self::permissionRoute('GET', '/api/settings/ai-app-match', 'settings:manage', [
-                'summary' => 'Count who could be matched by email for AI apps, and who links by hand and why (system workspace only)',
+                'summary' => 'Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only)',
                 'tags' => ['settings'],
                 'mcp' => ['expose' => false],
                 'responses' => [
@@ -6783,7 +6783,8 @@ final class CoreApiSchemas
                 'last_login_at' => self::str(true),
                 // True for a workspace's own provider, false for the server's.
                 'from_workspace' => self::bool(),
-            ], ['id', 'provider_key', 'linked_at', 'from_workspace']),
+                'stopped' => ['type' => 'boolean', 'description' => 'AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now.'],
+            ], ['id', 'provider_key', 'linked_at', 'from_workspace', 'stopped']),
             'MeIdentityListResponse' => self::listEnvelope('MeIdentity'),
 
             // One of the caller's own email addresses (WC-54fb5c37).
@@ -15994,6 +15995,11 @@ final class CoreApiSchemas
             // GET /api/settings/ai-app-match (WHIT-2340)
             'AiAppMatchCountsResponse' => self::dataEnvelope(self::object([
                 'provider' => ['type' => 'boolean', 'description' => 'Whether AI apps sign in at a provider here at all.'],
+                'members' => SchemaBuilder::ref('AiAppMatchCounts'),
+                'members_customers' => SchemaBuilder::ref('AiAppMatchCounts'),
+            ], ['provider', 'members', 'members_customers'])),
+            'AiAppMatchCounts' => self::object([
+                'shared' => ['type' => 'integer', 'description' => 'People whose name, email address and language the provider could read.'],
                 'match' => self::int(),
                 'linked' => self::int(),
                 'by_hand' => self::object([
@@ -16003,7 +16009,7 @@ final class CoreApiSchemas
                     'other_account' => self::int(),
                     'address' => self::int(),
                 ], ['operator', 'administrator', 'two_step', 'other_account', 'address']),
-            ], ['provider', 'match', 'linked', 'by_hand'])),
+            ], ['shared', 'match', 'linked', 'by_hand']),
             // GET /api/settings/global — the global defaults plus registry shape.
             'GlobalSettingsResponse' => self::dataEnvelope(self::object([
                 'global' => SchemaBuilder::ref('SettingsValueMap'),

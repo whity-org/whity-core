@@ -16,7 +16,8 @@ use Whity\Mcp\Auth\OAuth\OAuthIssuer;
 
 /**
  * GET /api/v1/settings/ai-app-match (WHIT-2340): what matching people by email
- * for their AI apps would do here, in numbers. Never a name or an address. For
+ * for their AI apps would do here, in numbers, for members only and with
+ * customers, whether or not it is on. Never a name or an address. For
  * whoever may change the choice: `settings:manage` in the System workspace.
  */
 final class AiAppMatchApiHandler

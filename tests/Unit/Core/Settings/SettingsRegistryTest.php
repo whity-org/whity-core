@@ -32,7 +32,7 @@ final class SettingsRegistryTest extends TestCase
              'maintenance.active', 'maintenance.until',
              'auth.password_reset_approval_required',
              'auth.self_2fa_recovery_enabled',
-             'auth.sso_enabled', 'auth.sso_link_only', 'auth.ai_app_email_match', 'auth.sso_self_provision_workspace',
+             'auth.sso_enabled', 'auth.sso_link_only', 'auth.ai_app_email_match', 'auth.ai_app_email_match_who', 'auth.sso_self_provision_workspace',
              'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'workspaces.self_delete', 'workspaces.backup_days', 'handles.reserved',
              'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in', 'auth.app_sign_in',
              'auth.desktop_login_max_hours',
@@ -614,8 +614,8 @@ final class SettingsRegistryTest extends TestCase
         // 222 since WHIT-2156: documents.whity_credit.
         // 223 since WHIT-2175: auth.app_sign_in.
         // 224 since WHIT-2339: auth.sso_link_only.
-        // 225 since WHIT-2340: auth.ai_app_email_match.
-        self::assertCount(225, $describe);
+        // 226 since WHIT-2340: auth.ai_app_email_match and its _who.
+        self::assertCount(226, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

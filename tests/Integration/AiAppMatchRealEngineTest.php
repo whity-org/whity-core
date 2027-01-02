@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Database\Migrations\AddExternalIdentityLinkedVia;
 use Firebase\JWT\JWT;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,6 +17,7 @@ use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Auth\TwoFactorPolicyResolver;
+use Whity\Cli\Commands\IdentityAiAppMatchCommand;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\AiAppMatch;
@@ -34,8 +36,10 @@ use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Http\Middleware\RequestBodyValidator;
 use Whity\Http\RbacMiddleware;
 use Whity\Mcp\Auth\OAuth\IssuerJwtVerifier;
+use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Mcp\Auth\OAuth\OAuthIssuer;
 use Whity\Mcp\Auth\OAuth\OAuthPeopleHandler;
+use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Mcp\Auth\OAuth\OAuthWorkspacesHandler;
 
 /**
@@ -231,7 +235,7 @@ final class AiAppMatchRealEngineTest extends TestCase
     {
         $nobody = $this->answer($this->askFor(['email' => 'nobody@example.com']));
         $rania = $this->person();
-        $before = $this->match()->counts(self::ISSUER);
+        $before = $this->match()->counts(self::ISSUER)[AiAppMatch::MEMBERS];
         self::assertSame(1, $before['match'], 'she would be matched as she is');
         $change($this, $rania);
         RoleChecker::clearCache();
@@ -243,7 +247,7 @@ final class AiAppMatchRealEngineTest extends TestCase
         self::assertSame(0, $this->howMany("audit_log WHERE action = 'auth.identity.linked'"));
 
         // The operator's counts follow the same rule.
-        $counts = $this->match()->counts(self::ISSUER);
+        $counts = $this->match()->counts(self::ISSUER)[AiAppMatch::MEMBERS];
         $ofRania = $reason === AiAppMatch::LINKED ? $counts['linked'] : ($reason === null ? 0 : $counts['by_hand'][$reason]);
         self::assertSame($reason === null ? 0 : 1, $ofRania);
     }
@@ -265,7 +269,7 @@ final class AiAppMatchRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at) VALUES (" . self::LEARNCO . ", 'tenant', NULL, 0, NOW())");
 
         self::assertTrue($this->ask()['linkable'] ?? false);
-        $counts = $this->match()->counts(self::ISSUER);
+        $counts = $this->match()->counts(self::ISSUER)[AiAppMatch::MEMBERS];
         self::assertSame([1, 1], [$counts['match'], $counts['by_hand']['two_step']]);
     }
 
@@ -544,6 +548,212 @@ final class AiAppMatchRealEngineTest extends TestCase
         self::assertSame(401, $this->people()->getStatusCode());
     }
 
+    // ── a matched link, later ────────────────────────────────────────────────
+
+    /** @return array<string, array{\Closure(self, int): void, \Closure(self, int): void}> what changes, and how it is undone */
+    public static function whatStopsAMatchedLink(): array
+    {
+        $sql = static fn (string $sql): \Closure => static function (self $t, int $id) use ($sql): void {
+            $t->pdo->exec(str_replace('{id}', (string) $id, $sql));
+        };
+
+        return [
+            'they become a System operator' => [static fn (self $t, int $id) => $t->member($id, self::SYSTEM), $sql('DELETE FROM memberships WHERE tenant_id = 0 AND profile_id = {id}')],
+            'they become an administrator'  => [static fn (self $t, int $id) => $t->member($id, self::LEARNCO, $t->admin()), $sql('DELETE FROM memberships WHERE tenant_id = 7 AND profile_id = {id}')],
+            'their role becomes powerful'   => [static fn (self $t, int $id) => $t->pdo->exec("UPDATE memberships SET role_id = {$t->office} WHERE profile_id = {$id}"), static fn (self $t, int $id) => $t->pdo->exec("UPDATE memberships SET role_id = {$t->staff} WHERE profile_id = {$id}")],
+            'they own a workspace'          => [$sql('INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (3, {id}, NOW())'), $sql('DELETE FROM workspace_owners WHERE profile_id = {id}')],
+            'they are lent a permission'    => [static fn (self $t, int $id) => $t->lend('profile', $id, 'users:write'), $sql('UPDATE permission_delegations SET revoked_at = NOW() WHERE grantee_id = {id}')],
+            'their role is lent one'        => [static fn (self $t, int $id) => $t->lend('role', $t->staff, 'users:write'), $sql('UPDATE permission_delegations SET revoked_at = NOW()')],
+            'a role at one record'          => [static fn (self $t, int $id) => $t->pdo->exec("INSERT INTO resource_role_assignments (tenant_id, resource_type, resource_id, role_id, profile_id) VALUES (3, 'ou', 5, {$t->office}, NULL)"), $sql('DELETE FROM resource_role_assignments')],
+            'they turn on two-step'         => [$sql('UPDATE profiles SET two_factor_enabled = TRUE WHERE id = {id}'), $sql('UPDATE profiles SET two_factor_enabled = FALSE WHERE id = {id}')],
+            'they must turn on two-step'    => [static fn (self $t, int $id) => $t->require2fa('tenant', null, 30), $sql('DELETE FROM two_factor_policies')],
+        ];
+    }
+
+    /**
+     * @param \Closure(self, int): void $change
+     * @param \Closure(self, int): void $undo
+     */
+    #[DataProvider('whatStopsAMatchedLink')]
+    public function testAMatchedLinkStopsWhileItsPersonMustLinkByHand(\Closure $change, \Closure $undo): void
+    {
+        $rania = $this->person();
+        $this->link();
+        self::assertSame($rania, $this->mcp(), 'it works');
+        $stranger = $this->answer($this->askFor(['sub' => 'sub-nobody', 'email' => 'nobody@example.com']));
+
+        $change($this, $rania);
+        RoleChecker::clearCache();
+
+        self::assertStringContainsString('link it in Settings', (string) $this->mcp());
+        self::assertSame($stranger, $this->answer($this->askFor()), 'as for a stranger, and no `linkable`');
+        self::assertFalse($this->linkedNow());
+        self::assertSame([true], array_column($this->card($rania), 'stopped'));
+        $counts = $this->match()->counts(self::ISSUER)[AiAppMatch::MEMBERS];
+        self::assertSame([0, 1], [$counts['linked'], array_sum($counts['by_hand'])]);
+        self::assertSame(1, $this->howMany('external_identities'), 'nothing is cleaned up');
+
+        $undo($this, $rania);
+        RoleChecker::clearCache();
+        self::assertSame($rania, $this->mcp(), 'and comes back by itself');
+        self::assertTrue($this->linkedNow());
+        self::assertSame([false], array_column($this->card($rania), 'stopped'));
+    }
+
+    /**
+     * @param \Closure(self, int): void $change
+     * @param \Closure(self, int): void $undo
+     */
+    #[DataProvider('whatStopsAMatchedLink')]
+    public function testALinkThePersonMadeNeverStops(\Closure $change, \Closure $undo): void
+    {
+        $rania = $this->person();
+        (new ExternalIdentityRepository($this->pdo))->link($rania, 'whity_id', self::ISSUER, self::SUB);
+        $change($this, $rania);
+        RoleChecker::clearCache();
+
+        // A second workspace may need naming in the token; the link itself is accepted.
+        self::assertStringNotContainsString('link it in Settings', (string) $this->mcp());
+        self::assertTrue($this->ask()['linked']);
+        self::assertTrue($this->linkedNow());
+        self::assertSame([false], array_column($this->card($rania), 'stopped'));
+        self::assertSame(1, $this->match()->counts(self::ISSUER)[AiAppMatch::MEMBERS]['linked']);
+
+        $undo($this, $rania);
+        RoleChecker::clearCache();
+        self::assertSame($rania, $this->mcp());
+    }
+
+    public function testNothingElseStopsAMatchedLink(): void
+    {
+        $rania = $this->person();
+        $this->link();
+
+        $this->pdo->exec("UPDATE profile_emails SET email = 'new@example.com', shown_by = NULL WHERE profile_id = {$rania}");
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = {$rania}");
+        self::assertTrue($this->linkedNow());
+        $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH, 'false');
+        $this->set(SettingsRegistry::SSO_ENABLED, 'false');
+
+        self::assertSame($rania, $this->mcp());
+        self::assertTrue($this->ask()['linked']);
+    }
+
+    public function testAVerifierThatCannotAskRefusesAMatchedLink(): void
+    {
+        $this->person();
+        $this->link();
+
+        self::assertIsString($this->mcp(false));
+    }
+
+    public function testTheMarkIsAddedAndTakenAway(): void
+    {
+        $rania = $this->person();
+        (new ExternalIdentityRepository($this->pdo))->link($rania, 'google', 'https://accounts.google.com', 'x');
+        self::assertNull($this->value('SELECT linked_via FROM external_identities'));
+
+        require_once dirname(__DIR__, 2) . '/database/migrations/538_add_external_identity_linked_via.php';
+        $db = Database::withFactory(fn (): PDO => $this->pdo);
+        AddExternalIdentityLinkedVia::down($db);
+        $row = $this->pdo->query('SELECT * FROM external_identities');
+        self::assertNotFalse($row);
+        self::assertArrayNotHasKey('linked_via', (array) $row->fetch(PDO::FETCH_ASSOC));
+        AddExternalIdentityLinkedVia::up($db);
+        AddExternalIdentityLinkedVia::up($db);
+        self::assertNull($this->value('SELECT linked_via FROM external_identities'));
+    }
+
+    // ── members, or customers too ────────────────────────────────────────────
+
+    public function testACustomerIsAStrangerUntilTheOperatorSharesCustomersToo(): void
+    {
+        $guest = $this->customer(self::EMAIL);
+        $stranger = $this->answer($this->askFor(['sub' => 'sub-nobody', 'email' => 'nobody@example.com']));
+
+        foreach ([null, 'members', 'everybody'] as $stored) {
+            $this->pdo->exec("DELETE FROM app_settings WHERE setting_key = 'auth.ai_app_email_match_who'");
+            if ($stored !== null) {
+                $this->pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('auth.ai_app_email_match_who', '{$stored}')");
+            }
+            self::assertSame($stranger, $this->answer($this->askFor()));
+            self::assertFalse($this->linkedNow());
+            self::assertSame([], $this->json($this->people())['people']);
+        }
+
+        $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH_WHO, 'members_customers');
+        self::assertTrue($this->ask()['linkable'] ?? false);
+        self::assertSame([(string) $guest], array_column($this->json($this->people())['people'], 'id'));
+        self::assertTrue($this->linkedNow());
+
+        // And a link that is made stays when the operator goes back.
+        $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH_WHO, 'members');
+        self::assertSame($guest, $this->mcp());
+    }
+
+    public function testSomebodyWhoIsBothIsAMember(): void
+    {
+        $both = $this->customer(self::EMAIL);
+        $this->member($both, self::LEARNCO);
+
+        self::assertTrue($this->ask()['linkable'] ?? false);
+        self::assertSame([(string) $both], array_column($this->json($this->people())['people'], 'id'));
+
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE kind = 'member'");
+        self::assertSame(self::NOT_LINKED, $this->ask(), 'not by a membership that is suspended');
+    }
+
+    public function testTheCountsAreTheLengthOfTheListForBothChoicesAlsoWhileOff(): void
+    {
+        $this->person();
+        $this->person('two@example.com');
+        $this->pdo->exec("UPDATE profile_emails SET shown_by = NULL WHERE email = 'two@example.com'");
+        $this->member($this->person('admin@example.com'), self::LEARNCO, $this->admin());
+        $this->member($this->person('operator@example.com'), self::SYSTEM);
+        $this->customer('guest@example.com');
+        $this->pdo->exec('UPDATE profiles SET two_factor_enabled = TRUE WHERE id = ' . $this->customer('careful@example.com'));
+        $listed = [];
+        foreach (['members', 'members_customers'] as $who) {
+            $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH_WHO, $who);
+            $listed[$who] = count($this->json($this->people())['people']);
+        }
+        $on = $this->match()->counts(self::ISSUER);
+        $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH, null);
+
+        self::assertSame($on, $this->match()->counts(self::ISSUER));
+        self::assertSame(['members' => 2, 'members_customers' => 4], $listed);
+        self::assertSame($listed, array_map(static fn (array $of): int => $of['shared'], $on));
+        self::assertSame([1, 2], [$on['members']['match'], $on['members_customers']['match']]);
+        self::assertSame([0, 1], [$on['members']['by_hand']['two_step'], $on['members_customers']['by_hand']['two_step']]);
+
+        // The command an operator runs before turning it on prints the same, and nobody.
+        ob_start();
+        $code = (new IdentityAiAppMatchCommand($this->match(), OAuthIssuer::fixed(self::ISSUER)))->execute([], 'identity:ai-app-match');
+        $printed = (string) ob_get_clean();
+        self::assertSame(0, $code);
+        self::assertStringContainsString('Matching is off', $printed);
+        self::assertMatchesRegularExpression('/Members only\n  shared with the sign-in provider +2\n  matched by email +1\n/', $printed);
+        self::assertMatchesRegularExpression('/Members and customers\n  shared with the sign-in provider +4\n  matched by email +2\n/', $printed);
+        self::assertStringNotContainsString('@', $printed);
+        self::assertStringNotContainsString('Rania', $printed);
+    }
+
+    public function testOnPostgresTheAddressComparisonCanUseItsIndex(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('PostgreSQL only.');
+        }
+        $shown = (new \ReflectionClassConstant(AiAppMatch::class, 'SHOWN'))->getValue();
+        self::assertIsString($shown);
+        $this->pdo->exec('SET enable_seqscan = off');
+        $plan = $this->pdo->query('EXPLAIN SELECT e.id FROM profile_emails e WHERE e.profile_id = 1 AND ' . $shown);
+        self::assertNotFalse($plan);
+        $text = implode("\n", $plan->fetchAll(PDO::FETCH_COLUMN));
+        $this->pdo->exec('SET enable_seqscan = on');
+
+        self::assertStringContainsString('profile_emails_email_lower', $text);
+    }
+
     // ── the people the provider may know ─────────────────────────────────────
 
     public function testTheListHoldsWhoBelongsHereWithAnAddressTheyHaveShown(): void
@@ -602,6 +812,8 @@ final class AiAppMatchRealEngineTest extends TestCase
         $admin = $this->person('admin@example.com');
         $this->member($admin, self::SYSTEM, $this->admin());
         $this->pdo->exec('UPDATE profiles SET two_factor_enabled = TRUE WHERE id = ' . $this->person('omar@example.com'));
+        $this->customer('guest@example.com');
+        $this->set(SettingsRegistry::AI_APP_EMAIL_MATCH, null);
         $ask = function (int $profileId, int $tenantId): Response {
             TenantContext::reset();
             TenantContext::setTenantId($tenantId);
@@ -615,10 +827,9 @@ final class AiAppMatchRealEngineTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(['data' => [
-            'provider' => true,
-            'match'    => 1,
-            'linked'   => 0,
-            'by_hand'  => ['operator' => 1, 'administrator' => 0, 'two_step' => 1, 'other_account' => 0, 'address' => 0],
+            'provider'          => true,
+            'members'           => ['shared' => 2, 'match' => 1, 'linked' => 0, 'by_hand' => ['operator' => 1, 'administrator' => 0, 'two_step' => 1, 'other_account' => 0, 'address' => 0]],
+            'members_customers' => ['shared' => 3, 'match' => 2, 'linked' => 0, 'by_hand' => ['operator' => 1, 'administrator' => 0, 'two_step' => 1, 'other_account' => 0, 'address' => 0]],
         ]], $this->json($response));
         self::assertStringNotContainsString('example.com', $response->getBody());
 
@@ -701,6 +912,35 @@ final class AiAppMatchRealEngineTest extends TestCase
         )->execute([self::BAKERY, $grantor, $to, $id, $permission, $until]);
     }
 
+    private function customer(string $email): int
+    {
+        $id = $this->person($email);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = {$id}");
+
+        return $id;
+    }
+
+    /** Who an app's own token works for at /mcp, or the refusal. */
+    private function mcp(bool $withMatch = true): int|string|null
+    {
+        $jwks = new JwksProvider(fn (string $uri): array => $this->jwks);
+        $verifier = new OAuthAccessTokenVerifier(self::ISSUER, self::APP_URL . '/mcp', $this->http(), $jwks, $this->pdo, match: $withMatch ? $this->match() : null);
+        try {
+            return $verifier->verify($this->token('mcp', ['aud' => self::APP_URL . '/mcp', 'scope' => 'tools:call'], 'at+jwt'))?->profileId;
+        } catch (OAuthTokenRefusedException $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /** @return list<array<string, mixed>> the person's own card */
+    private function card(int $profileId): array
+    {
+        $tokens = $this->createStub(TokenValidator::class);
+        $tokens->method('validateAccessToken')->willReturn(['profile_id' => $profileId]);
+
+        return $this->json((new MeIdentitiesApiHandler($tokens, new ExternalIdentityRepository($this->pdo), $this->pdo, match: $this->match()))->list(new Request('GET', '/api/v1/me/identities')))['data'];
+    }
+
     private function match(): AiAppMatch
     {
         return new AiAppMatch($this->pdo, $this->checker(), new TwoFactorPolicyResolver(Database::withFactory(fn (): PDO => $this->pdo)));
@@ -769,7 +1009,12 @@ final class AiAppMatchRealEngineTest extends TestCase
 
     private function verifier(): IssuerJwtVerifier
     {
-        $http = new class () implements HttpClient {
+        return new IssuerJwtVerifier(self::ISSUER, $this->http(), new JwksProvider(fn (string $uri): array => $this->jwks));
+    }
+
+    private function http(): HttpClient
+    {
+        return new class () implements HttpClient {
             public function getJson(string $url): ?array
             {
                 return $url === 'https://auth.whity.test/.well-known/oauth-authorization-server'
@@ -782,8 +1027,6 @@ final class AiAppMatchRealEngineTest extends TestCase
                 return null;
             }
         };
-
-        return new IssuerJwtVerifier(self::ISSUER, $http, new JwksProvider(fn (string $uri): array => $this->jwks));
     }
 
     /** @param array<string, mixed> $claims */
