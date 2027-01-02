@@ -10681,7 +10681,7 @@ $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
 );
 // WHIT-2340: the operator may let the provider match people by email, for AI
 // apps. One rule for the question, the link and the counts on the settings page.
-$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker);
+$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker, $twoFactorPolicyResolver);
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
 // the issuer's key is the authorisation. 404 while OAuth is off.

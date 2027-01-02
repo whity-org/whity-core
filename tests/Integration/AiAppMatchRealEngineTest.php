@@ -15,6 +15,7 @@ use Whity\Auth\JwtParser;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
+use Whity\Auth\TwoFactorPolicyResolver;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\AiAppMatch;
@@ -167,6 +168,13 @@ final class AiAppMatchRealEngineTest extends TestCase
                                VALUES ({$other}, 'RANIA@example.com', TRUE, FALSE, 'link', TRUE, NOW())");
             }, AiAppMatch::ADDRESS],
             'two-step on'                         => [$profile('two_factor_enabled = TRUE'), AiAppMatch::TWO_STEP],
+            'two-step required of the workspace'  => [static fn (self $t, int $id) => $t->require2fa('tenant', null), AiAppMatch::TWO_STEP],
+            'two-step required of them, with days left' => [static fn (self $t, int $id) => $t->require2fa('user', $id, 30), AiAppMatch::TWO_STEP],
+            'two-step required of the unit above' => [static function (self $t, int $id): void {
+                $t->pdo->exec('INSERT INTO organizational_units (id, tenant_id, name, slug, parent_id) VALUES (901, ' . self::BAKERY . ", 'Office', 'office', NULL), (902, " . self::BAKERY . ", 'Desk', 'desk', 901)");
+                $t->pdo->exec("UPDATE memberships SET ou_id = 902 WHERE profile_id = {$id}");
+                $t->require2fa('ou', 901);
+            }, AiAppMatch::TWO_STEP],
             'a System workspace operator'         => [static fn (self $t, int $id) => $t->member($id, self::SYSTEM), AiAppMatch::OPERATOR],
             'a suspended System operator'         => [static fn (self $t, int $id) => $t->member($id, self::SYSTEM, null, 'suspended'), AiAppMatch::OPERATOR],
             'linked at a workspace\'s own provider' => [static function (self $t, int $id): void {
@@ -223,7 +231,7 @@ final class AiAppMatchRealEngineTest extends TestCase
     {
         $nobody = $this->answer($this->askFor(['email' => 'nobody@example.com']));
         $rania = $this->person();
-        $before = (new AiAppMatch($this->pdo, $this->checker()))->counts(self::ISSUER);
+        $before = $this->match()->counts(self::ISSUER);
         self::assertSame(1, $before['match'], 'she would be matched as she is');
         $change($this, $rania);
         RoleChecker::clearCache();
@@ -235,7 +243,7 @@ final class AiAppMatchRealEngineTest extends TestCase
         self::assertSame(0, $this->howMany("audit_log WHERE action = 'auth.identity.linked'"));
 
         // The operator's counts follow the same rule.
-        $counts = (new AiAppMatch($this->pdo, $this->checker()))->counts(self::ISSUER);
+        $counts = $this->match()->counts(self::ISSUER);
         $ofRania = $reason === AiAppMatch::LINKED ? $counts['linked'] : ($reason === null ? 0 : $counts['by_hand'][$reason]);
         self::assertSame($reason === null ? 0 : 1, $ofRania);
     }
@@ -247,6 +255,18 @@ final class AiAppMatchRealEngineTest extends TestCase
         $this->lend('profile', $rania, 'tasks:write');
 
         self::assertTrue($this->ask()['linkable'] ?? false);
+    }
+
+    public function testTwoStepRequiredOfSomebodyElseChangesNothing(): void
+    {
+        $this->person();
+        $other = $this->person('omar@example.com');
+        $this->require2fa('user', $other);
+        $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at) VALUES (" . self::LEARNCO . ", 'tenant', NULL, 0, NOW())");
+
+        self::assertTrue($this->ask()['linkable'] ?? false);
+        $counts = $this->match()->counts(self::ISSUER);
+        self::assertSame([1, 1], [$counts['match'], $counts['by_hand']['two_step']]);
     }
 
     public function testAnotherAddressOfTheSamePersonMustBeConfirmedItself(): void
@@ -302,7 +322,7 @@ final class AiAppMatchRealEngineTest extends TestCase
 
     public function testWithoutAProviderNothingIsThere(): void
     {
-        $match = new AiAppMatch($this->pdo, $this->checker());
+        $match = $this->match();
         $handler = new OAuthPeopleHandler(null, self::APP_URL, $this->pdo, $match);
 
         self::assertSame(404, $handler->link(new Request('POST', OAuthPeopleHandler::LINK_VERSIONED_PATH))->getStatusCode());
@@ -409,8 +429,8 @@ final class AiAppMatchRealEngineTest extends TestCase
     }
 
     /**
-     * As the provider sends them: no cookie, no header of a browser, an empty
-     * body, and only the signed token. Through the router with the routes
+     * As the provider sends them: no cookie, no header of a browser, `[]` as
+     * the body, and only the signed token. Through the router with the routes
      * `public/index.php` registers and the checks every request passes.
      */
     public function testTheProvidersRequestsPassEveryGeneralCheck(): void
@@ -432,12 +452,14 @@ final class AiAppMatchRealEngineTest extends TestCase
         $question = $send('GET', '/api/v1/oauth/workspaces', $this->token('workspaces'));
         self::assertTrue($this->json($question)['linkable'] ?? false);
 
-        $link = $send('POST', '/api/v1/oauth/link', $this->token('link', ['jti' => '01KE0A9Q7Z3M5N8P2R4T6V8X0Y']));
+        $link = $send('POST', '/api/v1/oauth/link', $this->token('link', ['jti' => '01KE0A9Q7Z3M5N8P2R4T6V8X0Y']), '[]', ['Content-Type' => 'application/json']);
         self::assertSame([200, ['linked' => true]], [$link->getStatusCode(), $this->json($link)]);
 
-        // A client that labels its empty body, or sends an empty list, is let in too.
-        self::assertSame(200, $send('POST', '/api/v1/oauth/link', $this->token('link'), '', ['Content-Type' => 'application/json', 'Content-Length' => '0'])->getStatusCode());
-        self::assertSame(200, $send('POST', '/api/v1/oauth/link', $this->token('link'), '[]', ['Content-Type' => 'application/json'])->getStatusCode());
+        // The body says nothing, so it may also be empty, labelled or not.
+        foreach ([[], ['Content-Type' => 'application/json', 'Content-Length' => '0']] as $headers) {
+            $this->pdo->exec('DELETE FROM external_identities');
+            self::assertSame(['linked' => true], $this->json($send('POST', '/api/v1/oauth/link', $this->token('link'), '', $headers)));
+        }
 
         // Without the token the handler refuses, not something before it.
         self::assertSame(401, $send('POST', '/api/v1/oauth/link', 'nothing')->getStatusCode());
@@ -449,7 +471,7 @@ final class AiAppMatchRealEngineTest extends TestCase
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         preg_match_all("#router->register\\('(GET|POST)', '(/api/(?:oauth|identity)/[a-z-]+)', \\[\\\$mcpOAuth(People|Workspaces)Handler, '(\\w+)'\\]\\);#", $index, $routes, PREG_SET_ORDER);
         self::assertCount(3, $routes, 'the three routes, with no role or permission to hold');
-        $workspaces = new OAuthWorkspacesHandler($this->verifier(), self::APP_URL . OAuthWorkspacesHandler::VERSIONED_PATH, $this->pdo, new AiAppMatch($this->pdo, $this->checker()));
+        $workspaces = new OAuthWorkspacesHandler($this->verifier(), self::APP_URL . OAuthWorkspacesHandler::VERSIONED_PATH, $this->pdo, $this->match());
         $router = new Router();
         foreach ($routes as [, $method, $path, $who, $action]) {
             $handler = $who === 'People' ? $this->handler() : $workspaces;
@@ -585,7 +607,7 @@ final class AiAppMatchRealEngineTest extends TestCase
             $request = new Request('GET', '/api/v1/settings/ai-app-match');
             $request->user = (object) ['profile_id' => $profileId, 'active_tenant_id' => $tenantId];
 
-            return (new AiAppMatchApiHandler(new AiAppMatch($this->pdo, $this->checker()), $this->checker(), OAuthIssuer::fixed(self::ISSUER)))->counts($request);
+            return (new AiAppMatchApiHandler($this->match(), $this->checker(), OAuthIssuer::fixed(self::ISSUER)))->counts($request);
         };
 
         $response = $ask($admin, self::SYSTEM);
@@ -657,6 +679,12 @@ final class AiAppMatchRealEngineTest extends TestCase
         return $id;
     }
 
+    private function require2fa(string $scope, ?int $id, int $days = 0): void
+    {
+        $this->pdo->prepare('INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at) VALUES (?, ?, ?, ?, NOW())')
+            ->execute([self::BAKERY, $scope, $id, $days]);
+    }
+
     private function admin(): int
     {
         return (int) $this->value("SELECT id FROM roles WHERE name = 'admin' AND tenant_id IS NULL");
@@ -670,6 +698,11 @@ final class AiAppMatchRealEngineTest extends TestCase
             'INSERT INTO permission_delegations (tenant_id, grantor_profile_id, grantee_type, grantee_id, permission, granted_at, expires_at)
              VALUES (?, ?, ?, ?, ?, NOW(), ?)'
         )->execute([self::BAKERY, $grantor, $to, $id, $permission, $until]);
+    }
+
+    private function match(): AiAppMatch
+    {
+        return new AiAppMatch($this->pdo, $this->checker(), new TwoFactorPolicyResolver(Database::withFactory(fn (): PDO => $this->pdo)));
     }
 
     private function checker(): RoleChecker
@@ -693,7 +726,7 @@ final class AiAppMatchRealEngineTest extends TestCase
             $this->verifier(),
             self::APP_URL . OAuthWorkspacesHandler::VERSIONED_PATH,
             $this->pdo,
-            new AiAppMatch($this->pdo, $this->checker()),
+            $this->match(),
         );
 
         return $handler->list(new Request('GET', OAuthWorkspacesHandler::VERSIONED_PATH, ['Authorization' => 'Bearer ' . $this->token('workspaces', $claims)]));
@@ -728,7 +761,7 @@ final class AiAppMatchRealEngineTest extends TestCase
             $this->verifier(),
             self::APP_URL . '/',
             $this->pdo,
-            new AiAppMatch($this->pdo, $this->checker()),
+            $this->match(),
             new AuditLogger($this->pdo),
         );
     }

@@ -142,6 +142,28 @@ own workspace. Then:
 - Password sign-in can't be turned off while SSO is off: a linked account is no
   way in.
 
+### Matching people by email for AI apps
+
+Without this, each person links their provider account themselves before an AI
+app can work for them. `auth.ai_app_email_match`, off by default, lets the
+installation do it when they allow the app at the provider and have confirmed the
+same email address there and here. It works while `auth.sso_enabled` or
+`auth.sso_link_only` is on.
+
+- **It shares personal data.** The provider can read the name, email address and
+  language of everybody who belongs to a workspace here and has confirmed their
+  address, customers included. Turn it on only if your privacy notice allows it.
+- The settings page shows, without names, how many people would be matched and how
+  many link their account themselves, and why.
+- Administrators, people with two-step or who must turn it on, members of the platform's own workspace
+  and people linked to another account are never matched.
+- It makes no account and signs nobody in. With SSO on, the link is also a way to
+  sign in with the provider, like any other link.
+- Turning it off stops the sharing and the matching. Links already made stay until
+  the person removes them.
+
+The calls are in [MCP-Server](MCP-Server.md#matching-people-by-email-whit-2340).
+
 ---
 
 ## Step 4 — Sign in
@@ -183,7 +205,8 @@ claim on the email's domain. A tenant IdP can never reach another tenant.
 | Setting | Default | Effect |
 |---|---|---|
 | `auth.sso_enabled` | `true` | Master SSO kill-switch. |
-| `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See below. |
+| `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See above. |
+| `auth.ai_app_email_match` | `false` | The operator's provider may read who belongs here, and people are linked for AI apps when both sides have confirmed the same address. See above. |
 | `auth.self_registration_enabled` | `false` | Whether public self-registration (new workspace signup) is open. |
 | `auth.registration_approval_required` | `true` | Whether new signups start pending admin approval. |
 

@@ -6,6 +6,7 @@ namespace Whity\Core\Identity;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Auth\TwoFactorPolicyResolver;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Delegation\DelegationRepository;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -29,7 +30,8 @@ use Whity\Core\Settings\SettingsRegistry;
  *    permission ({@see CustomerSafeRole::isPrivilegedPermission()}) in any
  *    workspace. Read wider than what they may do today: a suspended membership,
  *    a role held at one record and a permission lent for a while count too;
- *  - anyone with two-step on;
+ *  - anyone with two-step on, or who must turn it on in a workspace of theirs
+ *    ({@see TwoFactorPolicyResolver}), whether or not their time to do so is up;
  *  - anyone who has another sign-in account linked.
  *
  * It creates no account and no session.
@@ -51,10 +53,16 @@ final class AiAppMatch
 
     public const BY_HAND = [self::OPERATOR, self::ADMINISTRATOR, self::TWO_STEP, self::OTHER_ACCOUNT, self::ADDRESS];
 
+    /**
+     * Whose memberships count, in the matching, the counts and the provider's
+     * list: a workspace's staff and its customers. The one place to change that.
+     */
+    private const KINDS = "am.kind IN ('member', 'customer')";
+
     /** People who can use this installation today; `p` is profiles. */
     private const PERSON = "COALESCE(p.status, 'active') = 'active'
         AND COALESCE(p.auth_method, '') <> 'service'
-        AND EXISTS (SELECT 1 FROM memberships am WHERE am.profile_id = p.id AND am.status = 'active' AND am.tenant_id <> 0)";
+        AND EXISTS (SELECT 1 FROM memberships am WHERE am.profile_id = p.id AND am.status = 'active' AND am.tenant_id <> 0 AND " . self::KINDS . ')';
 
     /** An address its owner has shown they hold, and nobody else has; `e` is profile_emails. */
     private const SHOWN = "e.verified = TRUE AND e.email_conflict = FALSE AND e.vouched_at IS NULL
@@ -62,8 +70,11 @@ final class AiAppMatch
         . ProfileProvisioner::SHOWN_BY_PROVIDER . "', '" . ProfileProvisioner::SHOWN_BY_EARLIER . "')
         AND NOT EXISTS (SELECT 1 FROM profile_emails o WHERE LOWER(o.email) = LOWER(e.email) AND o.id <> e.id)";
 
-    public function __construct(private readonly PDO $db, private readonly RoleChecker $roles)
-    {
+    public function __construct(
+        private readonly PDO $db,
+        private readonly RoleChecker $roles,
+        private readonly TwoFactorPolicyResolver $twoStep,
+    ) {
     }
 
     /**
@@ -169,6 +180,7 @@ final class AiAppMatch
         );
         $stmt->execute([':issuer' => $issuer] + ($only === null ? [] : [':only' => $only]));
         $administrators = $this->administrators($only);
+        $policed = $this->inWorkspacesWithTwoStepRules($only);
 
         $standings = [];
         while (is_array($row = $stmt->fetch(PDO::FETCH_ASSOC))) {
@@ -177,7 +189,7 @@ final class AiAppMatch
                 (int) $row['linked'] > 0 => self::LINKED,
                 (int) $row['operator'] > 0 => self::OPERATOR,
                 isset($administrators[$id]) => self::ADMINISTRATOR,
-                DbBool::of($row['two_factor_enabled'] ?? false) => self::TWO_STEP,
+                DbBool::of($row['two_factor_enabled'] ?? false) || $this->mustTurnOnTwoStep($id, $policed[$id] ?? []) => self::TWO_STEP,
                 // 'idp': somebody else's provider governs the account, whatever became of its link.
                 (int) $row['accounts'] > 0 || $row['auth_method'] === AuthMethod::IDP => self::OTHER_ACCOUNT,
                 (int) $row['shown'] === 0 => self::ADDRESS,
@@ -186,6 +198,40 @@ final class AiAppMatch
         }
 
         return $standings;
+    }
+
+    /**
+     * Everybody's memberships in the workspaces that have any rule about
+     * two-step, so the resolver is asked only where it could say yes.
+     *
+     * @return array<int, list<array{tenant: int, unit: int|null}>>
+     */
+    private function inWorkspacesWithTwoStepRules(?int $only): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT am.profile_id, am.tenant_id, am.ou_id FROM memberships am
+              WHERE am.status = \'active\' AND am.tenant_id <> 0 AND ' . self::KINDS . ' AND EXISTS (SELECT 1 FROM two_factor_policies t WHERE t.tenant_id = am.tenant_id)'
+            . ($only === null ? '' : ' AND am.profile_id = ' . $only)
+        );
+        $stmt->execute();
+        $memberships = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $memberships[(int) $row['profile_id']][] = ['tenant' => (int) $row['tenant_id'], 'unit' => $row['ou_id'] === null ? null : (int) $row['ou_id']];
+        }
+
+        return $memberships;
+    }
+
+    /** @param list<array{tenant: int, unit: int|null}> $memberships */
+    private function mustTurnOnTwoStep(int $profileId, array $memberships): bool
+    {
+        foreach ($memberships as $at) {
+            if ($this->twoStep->isEnforced($at['tenant'], $profileId, $at['unit'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
