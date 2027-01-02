@@ -115,19 +115,9 @@ final class LanguageRegistry implements HostWiredService
 
             // Load all system default translations for all languages.
             foreach ($this->languages as $language) {
-                $this->translations[$language->code] = [];
-
                 try {
-                    // Load system defaults (tenant_id = NULL).
-                    $systemDefaults = $this->translationRepository->findAllSystemDefaults($language->id);
-                    foreach ($systemDefaults as $domain => $keys) {
-                        if (!isset($this->translations[$language->code][$domain])) {
-                            $this->translations[$language->code][$domain] = [];
-                        }
-                        foreach ($keys as $key => $translation) {
-                            $this->translations[$language->code][$domain][$key] = $translation->translation;
-                        }
-                    }
+                    // System defaults (tenant_id = NULL).
+                    $this->translations[$language->code] = $this->translationRepository->systemTexts($language->id);
                 } catch (\Throwable $e) {
                     throw new \Exception(
                         "Failed to load translations for language {$language->code}: {$e->getMessage()}",

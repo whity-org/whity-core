@@ -349,7 +349,7 @@ final class WorkspaceTools
 
         return self::error(
             "Nothing was changed. This connection covers several workspaces, so a change must say which one it is for. "
-            . "Send the same call again with {$how}, set to the id of the workspace the person meant. If you are not sure which, ask them; never guess.\n"
+            . "Send the same call again with {$how}, set to the id of the workspace the person meant; it is taken even if your copy of the tool's arguments does not list it. If you are not sure which, ask them; never guess.\n"
             . self::describe($available, null),
             ['workspaces' => array_map(self::metaOf(...), $available)],
         );
@@ -442,7 +442,7 @@ final class WorkspaceTools
         }
         if ($current === null) {
             return self::error(
-                "Choose which workspace to work in first. Ask the person if it is not clear, then name it with \"workspace\" in the call, or call choose_workspace.\n"
+                "Choose which workspace to work in first. Ask the person if it is not clear, then name it with \"workspace\" in the call, which every tool takes even if your copy of its arguments does not list it, or call choose_workspace.\n"
                 . self::describe($available, null),
                 ['workspaces' => self::rows($available, null), 'current' => null],
             );

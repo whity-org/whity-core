@@ -57,7 +57,7 @@ export interface RouteOpinionsState {
 export function useOverallWords(): Record<NonNullable<RouteOpinion['overall']>, string> {
   const t = useTranslation('documents');
   return {
-    good: t('opinions.overall.good', 'Good as it is'),
+    good: t('opinions.overall.good', 'No changes needed'),
     changes: t('opinions.overall.changes', 'It needs changes'),
     against: t('opinions.overall.against', 'It should not go ahead'),
   };

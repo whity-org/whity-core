@@ -36,6 +36,15 @@ interface TranslationRepositoryInterface
     public function findAllSystemDefaults(int $languageId): array;
 
     /**
+     * The words alone of every system default of a language, for a caller that
+     * loads them all and needs nothing else of a row.
+     *
+     * @param int $languageId The language ID.
+     * @return array<string, array<string, string>> Texts indexed by domain then key.
+     */
+    public function systemTexts(int $languageId): array;
+
+    /**
      * Get all tenant override translations for a language and tenant.
      *
      * @param int $languageId The language ID.
