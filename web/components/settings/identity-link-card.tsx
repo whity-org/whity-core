@@ -18,6 +18,8 @@ interface LinkedIdentity {
   email: string | null;
   /** Linked through a workspace's own provider, not the server's. */
   from_workspace?: boolean;
+  /** Linked because an email address matched; AI apps can’t use it until the person links it (WHIT-2340). */
+  stopped?: boolean;
 }
 
 /** The rows of a list answer, or none when the request failed. */
@@ -126,7 +128,7 @@ export function IdentityLinkCard() {
     ),
     failed: t('identityLink.outcome.failed', 'Nothing was linked. Try again.'),
   };
-  const linkedKeys = new Set(linked.filter((row) => !row.from_workspace).map((row) => row.provider_key));
+  const linkedKeys = new Set(linked.filter((row) => !row.from_workspace && !row.stopped).map((row) => row.provider_key));
   const unlinkedProviders = providers.filter((p) => !linkedKeys.has(p.provider_key));
   const providerOf = (row: LinkedIdentity) =>
     (row.from_workspace ? addressProviders : [...providers, ...addressProviders]).find((p) => p.provider_key === row.provider_key);
@@ -195,6 +197,17 @@ export function IdentityLinkCard() {
               </li>
             ))}
           </ul>
+        )}
+
+        {linked.some((row) => row.stopped) && (
+          <Alert data-testid="identity-link-stopped">
+            <AlertDescription>
+              {t(
+                'identityLink.stopped',
+                'AI apps can’t work for you through this account any more. It was linked automatically because your email address matched, and what you can do here now, or two-step, means you must link it yourself. Link it again below.',
+              )}
+            </AlertDescription>
+          </Alert>
         )}
 
         {unlinkedProviders.map((p, index) => (

@@ -229,7 +229,7 @@ final class AiAppMatchRealEngineTest extends TestCase
         ];
     }
 
-    /** @param \Closure(self, int): void $change */
+    /** @param \Closure(self, int): mixed $change */
     #[DataProvider('peopleWhoLinkByHand')]
     public function testThesePeopleAreNeverMatchedAndTheAnswerDoesNotSayWhy(\Closure $change, ?string $reason): void
     {
@@ -550,7 +550,7 @@ final class AiAppMatchRealEngineTest extends TestCase
 
     // ── a matched link, later ────────────────────────────────────────────────
 
-    /** @return array<string, array{\Closure(self, int): void, \Closure(self, int): void}> what changes, and how it is undone */
+    /** @return array<string, array{\Closure(self, int): mixed, \Closure(self, int): mixed}> what changes, and how it is undone */
     public static function whatStopsAMatchedLink(): array
     {
         $sql = static fn (string $sql): \Closure => static function (self $t, int $id) use ($sql): void {
@@ -571,8 +571,8 @@ final class AiAppMatchRealEngineTest extends TestCase
     }
 
     /**
-     * @param \Closure(self, int): void $change
-     * @param \Closure(self, int): void $undo
+     * @param \Closure(self, int): mixed $change
+     * @param \Closure(self, int): mixed $undo
      */
     #[DataProvider('whatStopsAMatchedLink')]
     public function testAMatchedLinkStopsWhileItsPersonMustLinkByHand(\Closure $change, \Closure $undo): void
@@ -601,8 +601,8 @@ final class AiAppMatchRealEngineTest extends TestCase
     }
 
     /**
-     * @param \Closure(self, int): void $change
-     * @param \Closure(self, int): void $undo
+     * @param \Closure(self, int): mixed $change
+     * @param \Closure(self, int): mixed $undo
      */
     #[DataProvider('whatStopsAMatchedLink')]
     public function testALinkThePersonMadeNeverStops(\Closure $change, \Closure $undo): void

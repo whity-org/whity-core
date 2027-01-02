@@ -483,7 +483,14 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.auth.ai_app_email_match.label', 'Match people by email for AI apps'),
       help: t(
         'settings.meta.auth.ai_app_email_match.help',
-        'Works while single sign-on, or the choice above, is on. On: the sign-in provider can read the name, email address and language of everybody who belongs to a workspace here and has confirmed their address, customers included. When somebody allows an AI app there, and has confirmed the same email address there and here, their account here is linked without another step and the app can work for them. It makes no new account and signs nobody in to this site. Administrators, people who have or must turn on two-step, and members of the System workspace always link their account themselves. Off: nothing is shared and everybody links their own account. Accounts already linked stay linked until they are removed.'
+        'Works while single sign-on, or the choice above, is on. On: the sign-in provider can read the name, email address and language of the people chosen below, when they have confirmed their address. When somebody allows an AI app there, and has confirmed the same email address there and here, their account here is linked without another step and the app can work for them. It makes no new account and signs nobody in to this site. Administrators, people who have or must turn on two-step, and members of the System workspace always link their account themselves. Somebody linked this way who becomes one of them later must link it themselves before AI apps work for them again. Off: nothing is shared and everybody links their own account. Accounts already linked stay linked until they are removed.'
+      ),
+    },
+    'auth.ai_app_email_match_who': {
+      label: t('settings.meta.auth.ai_app_email_match_who.label', 'Who is shared and matched'),
+      help: t(
+        'settings.meta.auth.ai_app_email_match_who.help',
+        'Members belong to a workspace here. Customers only deal with one, for example to order or book. Somebody who is both counts as a member. Accounts already linked stay linked when you change this.'
       ),
     },
     'auth.self_2fa_recovery_enabled': {
@@ -917,6 +924,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'auth.sso_enabled',
         'auth.sso_link_only',
         'auth.ai_app_email_match',
+        'auth.ai_app_email_match_who',
         'auth.password_sign_in',
         'auth.email_code_sign_in',
         'auth.app_sign_in',

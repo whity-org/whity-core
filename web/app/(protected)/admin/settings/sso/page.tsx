@@ -406,6 +406,10 @@ const SSO_ENABLED_KEY = 'auth.sso_enabled';
 const SSO_LINK_ONLY_KEY = 'auth.sso_link_only';
 /** People are matched by email for the AI apps they allow at the provider (WHIT-2340). */
 const EMAIL_MATCH_KEY = 'auth.ai_app_email_match';
+/** Whose people that covers: `members`, or `members_customers`. */
+const EMAIL_MATCH_WHO_KEY = 'auth.ai_app_email_match_who';
+/** The provider reads at most this many people; a longer list is refused whole. */
+const MOST_PEOPLE_READ = 20000;
 
 /**
  * The instance-wide "is SSO on at all" switch (formerly Global Settings'
@@ -448,6 +452,7 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
 
   const linkOnly = registry.find((e) => e.key === SSO_LINK_ONLY_KEY);
   const emailMatch = registry.find((e) => e.key === EMAIL_MATCH_KEY);
+  const emailMatchWho = registry.find((e) => e.key === EMAIL_MATCH_WHO_KEY);
 
   const handleToggle = async (key: string, next: string) => {
     setSaving(true);
@@ -509,7 +514,14 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
               disabled={saving}
               onChange={(v) => void handleToggle(EMAIL_MATCH_KEY, v)}
             />
-            <EmailMatchCounts />
+            {emailMatchWho && (
+              <EmailMatchWho
+                entry={emailMatchWho}
+                value={global?.[EMAIL_MATCH_WHO_KEY] ?? emailMatchWho.default ?? 'members'}
+                saving={saving}
+                onChange={(v) => void handleToggle(EMAIL_MATCH_WHO_KEY, v)}
+              />
+            )}
           </div>
         )}
       </CardContent>
@@ -517,8 +529,22 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
   );
 }
 
-/** How many people the email match covers, and how many link by hand and why. Never who. */
-function EmailMatchCounts() {
+/**
+ * Whose people are shared and matched, and what that means in numbers, before
+ * it is turned on: how many people each choice shares, how many would match,
+ * and how many link by hand and why. Never who.
+ */
+function EmailMatchWho({
+  entry,
+  value,
+  saving,
+  onChange,
+}: {
+  entry: RegistryEntry;
+  value: string;
+  saving: boolean;
+  onChange: (value: string) => void;
+}) {
   const t = useTranslation('admin');
   const { data, loading, error } = useFetch(async () => {
     const { data: body } = await api.GET('/api/v1/settings/ai-app-match');
@@ -528,40 +554,93 @@ function EmailMatchCounts() {
     return body.data;
   }, []);
 
-  if (loading) return null;
+  const customersToo = value === 'members_customers';
+  const choice = (
+    <RegistrySettingControl
+      entry={entry}
+      idPrefix="sso-email-match"
+      value={customersToo ? value : 'members'}
+      disabled={saving}
+      optionLabel={(option) => {
+        const name =
+          option === 'members_customers'
+            ? t('settings.sso.emailMatch.optionCustomers', 'Members and customers')
+            : t('settings.sso.emailMatch.optionMembers', 'Members only');
+        const counted = option === 'members_customers' ? data?.members_customers : data?.members;
+        return counted ? `${name} (${counted.shared})` : name;
+      }}
+      onChange={onChange}
+    />
+  );
+
+  if (loading) return choice;
   if (error || !data) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t('settings.sso.emailMatch.error', 'The counts couldn’t be loaded.')}
-      </p>
+      <>
+        {choice}
+        <p className="text-sm text-muted-foreground">
+          {t('settings.sso.emailMatch.error', 'The counts couldn’t be loaded.')}
+        </p>
+      </>
     );
   }
+
+  const counts = customersToo ? data.members_customers : data.members;
+  const shared = (
+    <div className="space-y-2 text-sm" data-testid="email-match-shared">
+      <p>
+        {customersToo
+          ? t(
+              'settings.sso.emailMatch.sharedCustomers',
+              'While matching is on, the sign-in provider can read the name, email address and language of members and customers. Number of people: {count}',
+              { count: counts.shared }
+            )
+          : t(
+              'settings.sso.emailMatch.sharedMembers',
+              'While matching is on, the sign-in provider can read the name, email address and language of members only, not customers. Number of people: {count}',
+              { count: counts.shared }
+            )}
+      </p>
+      {counts.shared > MOST_PEOPLE_READ && (
+        <p role="status" className="font-medium">
+          {t(
+            'settings.sso.emailMatch.tooMany',
+            'This is more than 20,000 people. At this size, automatic matching won’t work for new people.'
+          )}
+        </p>
+      )}
+    </div>
+  );
   if (!data.provider) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'settings.sso.emailMatch.noProvider',
-          'AI apps don’t sign in at a provider here yet, so nobody is matched.'
-        )}
-      </p>
+      <>
+        {choice}
+        {shared}
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'settings.sso.emailMatch.noProvider',
+            'AI apps don’t sign in at a provider here yet, so nobody is matched.'
+          )}
+        </p>
+      </>
     );
   }
 
   const byHand = [
-    { key: 'operator', label: t('settings.sso.emailMatch.operator', 'Members of the System workspace'), count: data.by_hand.operator },
+    { key: 'operator', label: t('settings.sso.emailMatch.operator', 'Members of the System workspace'), count: counts.by_hand.operator },
     {
       key: 'administrator',
       label: t(
         'settings.sso.emailMatch.administrator',
         'Administrators: owners, and people whose role lets them manage, approve or delete'
       ),
-      count: data.by_hand.administrator,
+      count: counts.by_hand.administrator,
     },
-    { key: 'two_step', label: t('settings.sso.emailMatch.twoStep', 'People who have two-step on, or must turn it on'), count: data.by_hand.two_step },
+    { key: 'two_step', label: t('settings.sso.emailMatch.twoStep', 'People who have two-step on, or must turn it on'), count: counts.by_hand.two_step },
     {
       key: 'other_account',
       label: t('settings.sso.emailMatch.otherAccount', 'People with another sign-in account linked'),
-      count: data.by_hand.other_account,
+      count: counts.by_hand.other_account,
     },
     {
       key: 'address',
@@ -569,12 +648,12 @@ function EmailMatchCounts() {
         'settings.sso.emailMatch.address',
         'People with no confirmed email address here, or confirmed before a record was kept'
       ),
-      count: data.by_hand.address,
+      count: counts.by_hand.address,
     },
   ].filter((row) => row.count > 0);
   const rows = [
-    { key: 'match', label: t('settings.sso.emailMatch.match', 'Matched by email'), count: data.match, reasons: [] as typeof byHand },
-    { key: 'linked', label: t('settings.sso.emailMatch.linked', 'Already linked'), count: data.linked, reasons: [] as typeof byHand },
+    { key: 'match', label: t('settings.sso.emailMatch.match', 'Matched by email'), count: counts.match, reasons: [] as typeof byHand },
+    { key: 'linked', label: t('settings.sso.emailMatch.linked', 'Already linked'), count: counts.linked, reasons: [] as typeof byHand },
     {
       key: 'by_hand',
       label: t('settings.sso.emailMatch.byHand', 'Link their account themselves'),
@@ -584,29 +663,33 @@ function EmailMatchCounts() {
   ];
 
   return (
-    <div className="space-y-2 text-sm" data-testid="email-match-counts">
-      <p className="font-medium text-foreground">{t('settings.sso.emailMatch.title', 'Who this covers')}</p>
-      <ul className="space-y-2">
-        {rows.map((row) => (
-          <li key={row.key}>
-            <div className="flex justify-between gap-4">
-              <span>{row.label}</span>
-              <span className="tabular-nums">{row.count}</span>
-            </div>
-            {row.reasons.length > 0 && (
-              <ul className="mt-1 space-y-1 ps-4 text-muted-foreground">
-                {row.reasons.map((reason) => (
-                  <li key={reason.key} className="flex justify-between gap-4">
-                    <span>{reason.label}</span>
-                    <span className="tabular-nums">{reason.count}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      {choice}
+      {shared}
+      <div className="space-y-2 text-sm" data-testid="email-match-counts">
+        <p className="font-medium text-foreground">{t('settings.sso.emailMatch.title', 'Who this covers')}</p>
+        <ul className="space-y-2">
+          {rows.map((row) => (
+            <li key={row.key}>
+              <div className="flex justify-between gap-4">
+                <span>{row.label}</span>
+                <span className="tabular-nums">{row.count}</span>
+              </div>
+              {row.reasons.length > 0 && (
+                <ul className="mt-1 space-y-1 ps-4 text-muted-foreground">
+                  {row.reasons.map((reason) => (
+                    <li key={reason.key} className="flex justify-between gap-4">
+                      <span>{reason.label}</span>
+                      <span className="tabular-nums">{reason.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 
