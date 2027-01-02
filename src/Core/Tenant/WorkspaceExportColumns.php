@@ -174,7 +174,7 @@ final class WorkspaceExportColumns
             . 'submitted_at submitted_in suggestions_kept suggestions_changed',
         'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id route_waits_since '
             . 'booking_id contact_id',
-        'form_uploads' => 'id form_id uploaded_by_profile_id created_at claimed_at submission_id stored_file_id',
+        'form_uploads' => 'id form_id uploaded_by_profile_id created_at claimed_at submission_id stored_file_id replaces_id',
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '
             . 'public_opens_at public_closes_at public_enabled_at public_enabled_by_profile_id sections submit_label reference_format open_to_members '
             . 'members_opened_at members_opened_by_profile_id title banner public_requires_sign_in final_template_id final_document_to_applicant '

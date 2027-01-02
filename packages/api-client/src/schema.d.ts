@@ -48092,6 +48092,8 @@ export interface components {
                     recipients: components["schemas"]["DocumentRouteRecipient"][];
                     changes: {
                         seen_version: number | null;
+                        /** @description On a form, when something changed: when `seen_version` was sent (UTC). */
+                        seen_at?: string;
                         current_version: number | null;
                         changes: {
                             key: string;
@@ -48099,8 +48101,28 @@ export interface components {
                             label?: string;
                             /** @enum {string} */
                             kind?: "text" | "number" | "money" | "date" | "time";
+                            /** @description For a file question, the names of its files. */
                             before?: unknown;
                             after?: unknown;
+                            /** @description On a file question of a form: its files now, then the ones taken out. Each opens at `/api/v1/routes/{routeId}/files/{fileId}`. */
+                            files?: {
+                                /**
+                                 * @description `replaced` only when the applicant chose to replace a file; otherwise one is removed and one is new.
+                                 * @enum {string}
+                                 */
+                                status: "new" | "replaced" | "removed" | "unchanged";
+                                id: number;
+                                filename: string | null;
+                                content_type: string;
+                                byte_size: number;
+                                /** @description The file it took the place of, as in `seen_version`. */
+                                earlier: {
+                                    id: number;
+                                    filename: string | null;
+                                    content_type: string;
+                                    byte_size: number;
+                                } | null;
+                            }[];
                         }[];
                     };
                     can_send_back?: boolean;
