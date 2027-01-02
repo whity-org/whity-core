@@ -358,7 +358,8 @@ final class AiAppMatchRealEngineTest extends TestCase
         $rows = $audit->fetchAll(PDO::FETCH_ASSOC);
         self::assertCount(1, $rows);
         self::assertSame([0, $rania], [(int) $rows[0]['tenant_id'], (int) $rows[0]['actor_user_id']]);
-        self::assertSame(['provider_key' => 'whity_id', 'via' => 'ai_app'], json_decode((string) $rows[0]['metadata'], true));
+        // PostgreSQL keeps the keys in its own order.
+        self::assertEquals(['provider_key' => 'whity_id', 'via' => 'ai_app'], json_decode((string) $rows[0]['metadata'], true));
         self::assertStringNotContainsString(self::EMAIL, (string) $rows[0]['metadata']);
 
         // The question now answers as for anybody linked, and asking again changes nothing.
