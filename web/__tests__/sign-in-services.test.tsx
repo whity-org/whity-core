@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import LoginPage from '@/app/login/page';
+import RegisterPage from '@/app/register/page';
 import { SignInServicesCard } from '@/components/admin/sign-in-services-card';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { AuthProvider } from '@/lib/auth-context';
@@ -168,6 +169,21 @@ describe('a sign-in at a service that didn’t work', () => {
     await open();
     expect(screen.queryByTestId('provider-only-note')).not.toBeInTheDocument();
   });
+});
+
+test.each([true, false])('the sign-up page promises a workspace only where one is made: %s', async (makes) => {
+  page = { ...page, data: [{ ...ORBIT, creates_workspace: makes }, { ...GOOGLE, creates_workspace: makes }] };
+  await act(async () => {
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <RegisterPage />
+        </ToastProvider>
+      </AuthProvider>
+    );
+  });
+  expect((await buttons()).map(([, look]) => look)).toEqual(['default', 'outline']);
+  expect(screen.queryAllByTestId('register-provider-only-note')).toHaveLength(makes ? 1 : 0);
 });
 
 describe('the operator’s settings', () => {

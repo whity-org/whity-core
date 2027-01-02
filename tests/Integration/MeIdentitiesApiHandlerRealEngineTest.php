@@ -221,7 +221,7 @@ final class MeIdentitiesApiHandlerRealEngineTest extends TestCase
 
         $providers->update($orbit, 0, ['enabled' => true]);
         self::assertSame(204, $unlink($google));
-        self::assertSame([$second], array_map(static fn (array $r): int => (int) $r['id'], array_values($this->identities->findByProfileId($ssoOnly))));
+        self::assertSame([$second], array_map(static fn (array $r): int => (int) $r['id'], $this->identities->findByProfileId($ssoOnly)));
         self::assertSame(409, $unlink($second), 'the last one');
     }
 

@@ -1155,7 +1155,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     /** @return list<string> */
     private function linkedKeys(): array
     {
-        $keys = array_map(static fn (array $row): string => (string) $row['provider_key'], array_values((new ExternalIdentityRepository($this->pdo))->findByProfileId($this->profileId)));
+        $keys = array_map(static fn (array $row): string => (string) $row['provider_key'], (new ExternalIdentityRepository($this->pdo))->findByProfileId($this->profileId));
         sort($keys);
 
         return $keys;
