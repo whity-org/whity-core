@@ -548,7 +548,7 @@ class LanguageRegistryTest extends TestCase
     /**
      * Helper: set up the registry with specific test translations.
      *
-     * @param array<string, array<string, Translation[]>> $translationsByLanguage
+     * @param array<string, array<string, array<string, string>>> $translationsByLanguage
      * @return void
      */
     private function setupWithTranslations(array $translationsByLanguage): void
