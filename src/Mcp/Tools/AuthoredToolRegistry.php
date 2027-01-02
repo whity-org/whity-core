@@ -78,6 +78,9 @@ final class AuthoredToolRegistry implements HostWiredService
     /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}> */
     private array $toolsets = [];
 
+    /** @var array<string, array{relative: string, plugin: string, texts: array{jobs: array<string, array{when: array{en: string, ar: string}, tools: list<string>, how: ?array{en: string, ar: string}}>, avoid: array<string, array{en: string, ar: string}>, next: array<string, array{text: array{en: string, ar: string}, tool: ?string}>}, choose: \Closure(string, \Whity\Sdk\Mcp\McpToolContext): mixed}> */
+    private array $guidance = [];
+
     /** @var array<string, true> plugin name => one of its toolsets declared `writesNeedApproval` */
     private array $recordsNeedApproval = [];
 
@@ -354,6 +357,49 @@ final class AuthoredToolRegistry implements HostWiredService
         return $refused;
     }
 
+    /**
+     * What a plugin tells AI apps about doing its jobs (SDK 1.302, WHIT-2353).
+     * The host prefixes the ids, so a plugin speaks only about its own toolsets.
+     * Returns the reasons any part was refused, for the caller to log.
+     *
+     * @param array<mixed> $declarations
+     * @param \Closure(string, \Whity\Sdk\Mcp\McpToolContext): mixed $choose
+     * @return list<string>
+     */
+    public function registerGuidance(array $declarations, string $pluginKey, \Closure $choose): array
+    {
+        $root    = CoreToolsets::pluginToolsetIdForClass($pluginKey);
+        $refused = [];
+        foreach ($declarations as $declaration) {
+            $relative = is_array($declaration) ? ($declaration['id'] ?? '') : null;
+            $id       = is_string($relative) ? ($relative === '' ? $root : $root . '.' . $relative) : '';
+            if (!is_array($declaration) || !is_string($relative) || !ToolSurface::isToolsetId($id)) {
+                $refused[] = 'guidance needs an array with the id of one of your toolsets';
+            } elseif (isset($this->guidance[$id]) || (isset($this->toolsets[$id]) && $this->toolsets[$id]['plugin'] !== $pluginKey)) {
+                $refused[] = "guidance for '{$id}' is already there or belongs to another plugin";
+            } else {
+                $this->guidance[$id] = [
+                    'relative' => $relative,
+                    'plugin'   => $pluginKey,
+                    'texts'    => Discovery\ProductGuidance::parse($declaration, $id, $refused),
+                    'choose'   => $choose,
+                ];
+            }
+        }
+
+        return $refused;
+    }
+
+    /**
+     * What plugins say about their jobs, by toolset id.
+     *
+     * @return array<string, array{relative: string, plugin: string, texts: array{jobs: array<string, array{when: array{en: string, ar: string}, tools: list<string>, how: ?array{en: string, ar: string}}>, avoid: array<string, array{en: string, ar: string}>, next: array<string, array{text: array{en: string, ar: string}, tool: ?string}>}, choose: \Closure(string, \Whity\Sdk\Mcp\McpToolContext): mixed}>
+     */
+    public function guidance(): array
+    {
+        return $this->guidance;
+    }
+
     /** The smallest and largest list a plugin may ask its split to serve. */
     public const MIN_TOOL_LIST_LIMIT = 10;
     public const MAX_TOOL_LIST_LIMIT = 500;
@@ -505,6 +551,7 @@ final class AuthoredToolRegistry implements HostWiredService
     {
         $this->tools = [];
         $this->toolsets = [];
+        $this->guidance = [];
         $this->warnings = [];
         $this->suppressedPlugins = [];
     }

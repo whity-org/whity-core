@@ -38,6 +38,9 @@ final class InitializeHandler implements MethodHandler
         // The display name of a split (its plugin toolset's title), or null.
         /** @var (\Closure(string): ?string)|null */
         private readonly ?\Closure $splitTitle = null,
+        // WHIT-2353: the text for this caller, with a product's own jobs at its address.
+        /** @var (\Closure(?array<string, mixed>, ?string, string): string)|null */
+        private readonly ?\Closure $connectionText = null,
     ) {}
 
     public function __invoke(?array $params, ?string $bearerToken): mixed
@@ -56,8 +59,9 @@ final class InitializeHandler implements MethodHandler
         $split                = ToolSurfaceRequest::fromParams($params)->split;
         $title                = $split !== null && $this->splitTitle !== null ? ($this->splitTitle)($split) : null;
         $result['serverInfo'] = McpProtocol::serverInfo($split, $title);
-        if ($this->instructions !== null) {
-            $result['instructions'] = $this->instructions;
+        $text = $this->connectionText !== null ? trim(($this->connectionText)($params, $bearerToken, $this->instructions ?? '')) : ($this->instructions ?? '');
+        if ($text !== '') {
+            $result['instructions'] = $text;
         }
         return $result;
     }

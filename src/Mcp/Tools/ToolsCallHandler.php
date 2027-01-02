@@ -2021,7 +2021,7 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
-    private function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
+    public function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
     {
         return new McpToolContext(
             $tenantId,

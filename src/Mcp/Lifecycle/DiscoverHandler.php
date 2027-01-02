@@ -20,6 +20,9 @@ final class DiscoverHandler implements MethodHandler
 {
     public function __construct(
         private readonly ?string $instructions = null,
+        // WHIT-2353: the text for this caller, with a product's own jobs at its address.
+        /** @var (\Closure(?array<string, mixed>, ?string, string): string)|null */
+        private readonly ?\Closure $connectionText = null,
     ) {}
 
     /** @param array<string, mixed>|null $params */
@@ -37,8 +40,15 @@ final class DiscoverHandler implements MethodHandler
             // any one caller may do with it.
             'cacheScope'        => 'public',
         ];
-        if ($this->instructions !== null) {
-            $result['instructions'] = $this->instructions;
+        $general = $this->instructions ?? '';
+        $text    = $this->connectionText !== null ? trim(($this->connectionText)($params, $bearerToken, $general)) : $general;
+        if ($text !== '') {
+            $result['instructions'] = $text;
+        }
+        if ($text !== $general) {
+            // What a product says is for this caller, and changes with what they may do.
+            $result['ttlMs']      = McpProtocol::LIST_TTL_MS;
+            $result['cacheScope'] = 'private';
         }
         return $result;
     }

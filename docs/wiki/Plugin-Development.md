@@ -1461,6 +1461,16 @@ public function getMcpToolsets(): array
 
 `everydayWords` (SDK 1.281) holds what a person says when they need the toolset, in both languages. "I want to close the month" has all the words of `close the month`, so the search answers this area and its operations even though no operation is called that. Write what people really say, two to four words each. A single common word (`customers`) would bring your area up in searches that are about something else.
 
+### Telling an AI app how your jobs are done (SDK 1.302)
+
+Implement `Contribute\PluginMcpGuidanceInterface`. `getMcpGuidance()` holds every text, in English and Arabic; `chooseMcpGuidance($toolset, $caller)` picks which of them fit this caller and answers with their ids and whole numbers only. Names, titles and notes can't travel in it, so nobody can write an order to the assistant into a record.
+
+- `jobs`: `when` completes "When the person wants …", `tools` are the steps in order (1 to 5), `how` is one line on doing it well. Say there what to ask the person in one message and what to send in one call.
+- `avoid`: what costs time for nothing.
+- `next`: where the work stands, with `{count}` taking a whole number you give, and the `tool` that carries on.
+
+An app gets at most three jobs, three `avoid` lines and one `next`, and 200 words in all from every product it can reach. A line that names a tool the caller can't reach is left out, also when the name is only in the words. On your own address (`/mcp/<your toolset>`) the jobs are also in the connection's instructions, because some apps never call `init_session`. Guidance gives no rights: each call is checked and asked about as before.
+
 The host refuses a name outside `[A-Za-z0-9_-]{1,64}`, a description over 500 characters, a toolset outside yours, an always-on tool that isn't read-only, and unknown visibility, policy or undo values. Each refusal is logged against your plugin, which still loads. An unprefixed name loads with a deprecation warning.
 
 ## Step 10 — Run work in the background (async jobs, SDK 1.28)

@@ -102,6 +102,8 @@ final class DiscoveryTools
         private readonly ?\Closure $pluginToolsets = null,
         // WHIT-2274: asking the person, and reading the answer. Null: neither listed nor callable.
         private readonly ?QuestionTools $questions = null,
+        // WHIT-2353: what products say about doing their jobs. Null: only Whity's own lines.
+        private readonly ?ProductGuidance $guidance = null,
     ) {}
 
     /** The most a bare list may hold, always-on tools included (design §5.6). */
@@ -867,7 +869,44 @@ final class DiscoveryTools
         }
         $language = self::str($arguments, 'language') === 'ar' ? 'ar' : 'en';
 
-        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language, $this->pluginToolsets !== null ? ($this->pluginToolsets)() : []));
+        $tools    = $this->visibleTools($bearerToken, $surface);
+
+        return self::result($this->briefing->brief(
+            $principal,
+            $tools,
+            $language,
+            $this->pluginToolsets !== null ? ($this->pluginToolsets)() : [],
+            $this->guidance?->for($principal, $tools, $language) ?? [],
+        ));
+    }
+
+    /**
+     * What a product's own address adds to the connection's text (WHIT-2353):
+     * its jobs, for an app that never calls init_session. Nothing elsewhere. In
+     * English, because a connection doesn't say which language its person speaks.
+     *
+     * @param array<string, mixed>|null $params
+     */
+    public function connectionText(?array $params, ?string $bearerToken, string $general): string
+    {
+        $surface = ToolSurfaceRequest::fromParams($params);
+        if ($this->guidance === null || $surface->split === null) {
+            return $general;
+        }
+        try {
+            $principal = $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+            if ($principal === null) {
+                return $general;
+            }
+            $said = $this->guidance->for($principal, $this->visibleTools($bearerToken, $surface), 'en');
+        } catch (\Throwable $e) {
+            // Help that can't be given must never cost the app its connection.
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] the connection text of a product could not be built', $e);
+
+            return $general;
+        }
+
+        return $general . ProductGuidance::sentences($said, ProductGuidance::MAX_CONNECTION_WORDS - ProductGuidance::words($general));
     }
 
     /**

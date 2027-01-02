@@ -10542,14 +10542,19 @@ $assistantHandler = new \Whity\Api\AssistantApiHandler(
 $router->register('GET',  '/api/me/briefing',        [$assistantHandler, 'briefing'], null);
 $router->register('GET',  '/api/me/assistant/tasks', [$assistantHandler, 'tasks'],    null);
 $router->register('POST', '/api/me/assistant/tasks', [$assistantHandler, 'start'],    null);
+// WHIT-2353: what an app reads on connecting; a product's own address adds its jobs.
+// By reference, like the splits: the tools behind it are built further down.
+$mcpConnectionText = static function (?array $params, ?string $bearer, string $general) use (&$mcpDiscovery): string {
+    return $mcpDiscovery instanceof DiscoveryTools ? $mcpDiscovery->connectionText($params, $bearer, $general) : $general;
+};
 $mcpHandlers = [
     // The splits are built further down; by reference so a split's display
     // name is still found when initialize runs.
     'initialize'              => new InitializeHandler(listChanged: true, splitTitle: static function (string $split) use (&$mcpSplits): ?string {
         return $mcpSplits instanceof \Whity\Mcp\Tools\McpSplits ? $mcpSplits->titleOf($split) : null;
-    }),
+    }, connectionText: $mcpConnectionText),
     // WHIT-708: required of every 2026-07-28 server.
-    'server/discover'         => new DiscoverHandler(),
+    'server/discover'         => new DiscoverHandler(connectionText: $mcpConnectionText),
     'ping'                    => new PingHandler(),
     'notifications/cancelled' => new CancelledNotificationHandler(),
     'tools/list'              => $mcpToolsListHandler,
@@ -10796,6 +10801,12 @@ $mcpDiscovery = new DiscoveryTools(
     pluginToolsets: $authoredMcpTools->toolsets(...),
     // WHIT-2274: ask_person and read_answers.
     questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger, workspaceOf: $mcpWorkspaceChoices->named(...)),
+    // WHIT-2353: how products say their jobs are done.
+    guidance: new \Whity\Mcp\Tools\Discovery\ProductGuidance(
+        $authoredMcpTools->guidance(...),
+        static fn (\Whity\Mcp\Auth\McpPrincipal $principal): \Whity\Sdk\Mcp\McpToolContext => $mcpToolsCallHandler->contextFor($principal, $principal->tenantId),
+        static fn (callable $choose): mixed => (new \Whity\Mcp\Tools\ReadOnlyRun($db->getPdo()))($choose),
+    ),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
@@ -10872,9 +10883,10 @@ $mcpTransportHandler = new McpTransportHandler(
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: false, splitTitle: $mcpSplitTitle, connectionText: $mcpConnectionText),
             'server/discover' => new DiscoverHandler(
                 'This server offers its operations through search_operations: search for what you need, search again with its operationId to see its arguments, then call_operation.',
+                $mcpConnectionText,
             ),
             'tools/list' => $mcpDiscovery->listHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
@@ -10894,9 +10906,10 @@ $mcpTransportHandler = new McpTransportHandler(
     // (WHIT-2274): an update can add one of Whity's own to this list too.
     defaultDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle, connectionText: $mcpConnectionText),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
+                $mcpConnectionText,
             ),
             'tools/list' => $mcpDiscovery->defaultListHandler(),
             'tools/call' => $mcpDiscovery->callHandler(),
@@ -10915,9 +10928,10 @@ $mcpTransportHandler = new McpTransportHandler(
     // annotations, and no call_operation. What connector directories require.
     guidedDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle, connectionText: $mcpConnectionText),
             'server/discover' => new DiscoverHandler(
                 'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
+                $mcpConnectionText,
             ),
             // WHIT-1670: a plugin's `toolListLimit` caps its split's list.
             'tools/list' => $mcpDiscovery->guidedListHandler(

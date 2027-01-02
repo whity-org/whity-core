@@ -70,6 +70,7 @@ use Whity\Sdk\PluginMcpInterface;
 use Whity\Sdk\PluginMcpResourcesInterface;
 use Whity\Sdk\PluginMcpToolsInterface;
 use Whity\Sdk\PluginMcpToolsetsInterface;
+use Whity\Sdk\Contribute\PluginMcpGuidanceInterface;
 use Whity\Sdk\PluginRequirementsInterface;
 use Whity\Core\Entitlement\PluginEntitlements;
 use Whity\Sdk\PluginEntitlementsInterface;
@@ -4017,7 +4018,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     {
         foreach ($this->registeredPlugins as $pluginKey => $info) {
             $plugin = $info['plugin'];
-            if (!$plugin instanceof PluginMcpToolsInterface && !$plugin instanceof PluginMcpToolsetsInterface) {
+            if (!$plugin instanceof PluginMcpToolsInterface && !$plugin instanceof PluginMcpToolsetsInterface && !$plugin instanceof PluginMcpGuidanceInterface) {
                 continue;
             }
 
@@ -4037,6 +4038,16 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     }
                 } catch (Throwable $e) {
                     $this->handlePluginThrowable($pluginKey, $e, 'getMcpToolsets');
+                }
+            }
+            // SDK 1.302 (WHIT-2353): what it tells AI apps about doing its jobs.
+            if ($plugin instanceof PluginMcpGuidanceInterface) {
+                try {
+                    foreach ($registry->registerGuidance($plugin->getMcpGuidance(), $pluginKey, $plugin->chooseMcpGuidance(...)) as $reason) {
+                        $this->logWarning("[Plugin:{$pluginKey}] getMcpGuidance(): {$reason}.");
+                    }
+                } catch (Throwable $e) {
+                    $this->handlePluginThrowable($pluginKey, $e, 'getMcpGuidance');
                 }
             }
             if (!$plugin instanceof PluginMcpToolsInterface) {
