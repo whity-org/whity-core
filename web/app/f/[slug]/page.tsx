@@ -529,6 +529,7 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
                     describedBy={domainsNote}
                     domains={form.allowed_domains ?? []}
                     onDone={afterCode}
+                    otherWay
                   />
                   <p className="text-sm text-muted-foreground">
                     <a href={signInHref(slug, form.form_id, joinSlug)} className="font-medium text-link hover:underline">

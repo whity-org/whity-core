@@ -380,7 +380,9 @@ final class PublicFormsApiHandler
                 'allowed_domains' => $this->signUpDomains($form),
                 'join_slug' => $this->joinSlug($form),
                 'email_code' => ($form['public_requires_sign_in'] ?? false) === true
-                    && \Whity\Auth\EmailSignInCodes::allowed($this->globalSettings),
+                    && \Whity\Auth\EmailSignInCodes::allowed($this->globalSettings)
+                    // WHIT-2347: a code is refused until the bot check is set up.
+                    && ($this->bot === null || $this->bot->isReady()),
                 // The page shows the check above the send button only when
                 // the submit will ask for its token.
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()

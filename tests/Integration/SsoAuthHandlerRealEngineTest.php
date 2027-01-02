@@ -388,6 +388,26 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertFalse(json_decode($off->getBody(), true)['password_sign_in']);
     }
 
+    /** WHIT-2347: the page never asks for an address a code can't be sent to yet. */
+    public function testACodeIsOfferedOnlyOnceTheRobotCheckIsSetUpOrGoneWithout(): void
+    {
+        $offered = fn (): bool => json_decode($this->handler->providers(new Request('GET', '/api/v1/auth/sso/providers', [], ''))->getBody(), true)['email_code'];
+        $globals = new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo);
+        $this->handler->useEmailCodeBotCheck(new \Whity\Core\Plugin\PublicForm\BotCheck(
+            $globals,
+            new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'),
+            new \Whity\Core\Http\HttpFetcher(),
+        ));
+        $globals->set(\Whity\Core\Plugin\PublicForm\BotCheck::SETTING_ALLOW_NONE, '1');
+        self::assertFalse($offered(), 'off until the operator turns codes on');
+
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::EMAIL_CODE_SIGN_IN, 'true');
+        self::assertTrue($offered());
+
+        $globals->set(\Whity\Core\Plugin\PublicForm\BotCheck::SETTING_ALLOW_NONE, '0');
+        self::assertFalse($offered());
+    }
+
     public function testProvidersOmitsDisabledProviders(): void
     {
         (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, ['enabled' => false]);

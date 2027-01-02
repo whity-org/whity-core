@@ -9143,7 +9143,7 @@
         "settings.meta.auth.ai_app_email_match_who.label": "Who is shared and matched",
         "settings.meta.auth.app_sign_in.help": "On: people sign in to Whity Desktop and other apps on their device through this server’s own sign-in page, and are asked before the app gets in. Off: apps can’t sign anyone in through the browser. Apps already signed in stay signed in.",
         "settings.meta.auth.app_sign_in.label": "Sign in from apps",
-        "settings.meta.auth.email_code_sign_in.help": "On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app.",
+        "settings.meta.auth.email_code_sign_in.help": "On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app. No code is offered until the bot check is set up, or you choose to go without one.",
         "settings.meta.auth.email_code_sign_in.label": "Sign in with an emailed code",
         "settings.meta.auth.password_sign_in.help": "Off: people sign in and sign up only with the identity provider. Password sign-in, reset and two-step set-up stop. The server can turn it back on with whity-cli auth password-sign-in on.",
         "settings.meta.auth.password_sign_in.label": "Password sign-in",

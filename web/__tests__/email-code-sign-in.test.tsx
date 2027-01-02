@@ -97,6 +97,14 @@ test('an email, a code and a name open the form', async () => {
   expect(bodies[2].body).toEqual({ challenge: 'c1', code: '123456', name: 'Awss Haddad' });
 });
 
+// WHIT-2347: an account a service looks after gets no code, and the page can't say so.
+test('everybody waiting for a code is told of the way they used before', async () => {
+  await renderForm();
+  await askFor('any@uni.example');
+
+  expect(await screen.findByTestId('email-code-other-way')).toHaveTextContent('Sign in the way you did before.');
+});
+
 test('somebody who already sent it chooses where to go', async () => {
   earlier = [{ id: 7 }];
   await renderForm();

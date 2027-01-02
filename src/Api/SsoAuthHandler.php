@@ -1337,7 +1337,10 @@ final class SsoAuthHandler
         $rest = [
             'password_sign_in' => $passwordSignIn,
             'sign_up' => $signUp,
-            'email_code' => \Whity\Auth\EmailSignInCodes::allowed($this->settings),
+            // WHIT-2347: not before the robot check is set up, or the operator
+            // goes without one. Asking for a code is refused until then.
+            'email_code' => \Whity\Auth\EmailSignInCodes::allowed($this->settings)
+                && ($this->emailCodeBot === null || $this->emailCodeBot->isReady()),
             'bot_check' => $this->emailCodeBot !== null && $this->emailCodeBot->isRequired() && $this->emailCodeBot->isReady()
                 ? ['provider' => $this->emailCodeBot->provider(), 'site_key' => $this->emailCodeBot->siteKey()]
                 : null,
