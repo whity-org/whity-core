@@ -1332,8 +1332,9 @@ final class UsersApiHandlerRealEngineTest extends TestCase
 
         $this->assertNull($can);
         $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 211'));
-        $this->assertSame(409, $staff?->getStatusCode());
-        $this->assertStringContainsString('already_staff', (string) $staff?->getBody());
+        $this->assertNotNull($staff);
+        $this->assertSame(409, $staff->getStatusCode());
+        $this->assertStringContainsString('already_staff', $staff->getBody());
     }
 
     public function testMakeStaffRefusesSomebodyAlreadyStaff(): void
