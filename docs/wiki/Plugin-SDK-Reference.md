@@ -225,7 +225,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `Notification\PluginNotificationsInterface` | Notice types you send | Plugin-Development |
 | `PluginJobsInterface`, `Jobs\PluginScheduledJobsInterface` | Jobs (each a `JobInterface`) and their schedules | Plugin-Development |
 | `Health\PluginHealthProbesInterface` | Health probes | [Plugin-Operations](Plugin-Operations.md) |
-| `PluginMcpToolsInterface`, `PluginMcpToolsetsInterface`, `PluginMcpResourcesInterface`, `PluginMcpInterface` | MCP tools, toolsets, resources, and prompts (`PluginMcpInterface` declares prompts) | Plugin-Development |
+| `PluginMcpToolsInterface`, `PluginMcpToolsetsInterface`, `Contribute\PluginMcpGuidanceInterface`, `PluginMcpResourcesInterface`, `PluginMcpInterface` | MCP tools, toolsets, resources, and prompts (`PluginMcpInterface` declares prompts) | Plugin-Development |
 | `PluginAgentsInterface`, `PluginAgentPresetsInterface` | Agents (a persona, toolsets, where a person's grant starts) under your own root; agent presets | Plugin-Development |
 | `Contribute\ListingPricingInterface` | Your own way to price a listing, such as by the day, chosen on the listing (1.196) | [Plugin-Development](Plugin-Development.md) |
 | `Contribute\PromotionConditionsInterface` | Your own condition on a coupon or offer, such as only for members (1.197) | [Plugin-Development](Plugin-Development.md) |

@@ -20,6 +20,7 @@ use Whity\Http\RequestContext;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Sdk\Mcp\McpToolContext;
+use Whity\Sdk\Mcp\ToolAnswer;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Throwable;
 use Whity\Mcp\JsonRpc\McpException;
@@ -376,6 +377,9 @@ final class ToolsCallHandler implements MethodHandler
     /** WHIT-1734: on a private answer, handed over now and kept nowhere. */
     public const META_NOT_KEPT = 'dev.whity/notKept';
 
+    /** In a result's `_meta`: the tool and arguments a product says come next (WHIT-2353). */
+    public const META_NEXT_STEP = 'dev.whity/nextStep';
+
     /**
      * Run a call a person approved (WHIT-784). Every check runs again for the
      * agent and its granting person, in the proposal's tenant; only the Ask-first
@@ -651,7 +655,59 @@ final class ToolsCallHandler implements MethodHandler
             throw new McpException(ErrorCode::INTERNAL_ERROR, "Tool '{$toolName}' failed");
         }
 
-        return $this->asToolResult($result);
+        return $result instanceof ToolAnswer ? $this->withNextStep($principal, $result) : $this->asToolResult($result);
+    }
+
+    /**
+     * A tool's answer and the step after it (WHIT-2353). The step is said beside
+     * the data, where an app that shows only the first text still reads it, and
+     * in `_meta`, for the app that reads an approved call's outcome later.
+     *
+     * @return array{content: list<array{type: string, text: string}>, isError?: true, _meta?: array<string, mixed>}
+     */
+    private function withNextStep(McpPrincipal $principal, ToolAnswer $answer): array
+    {
+        $next   = $this->nextStepOf($principal, $answer);
+        $value  = $answer->value;
+        $inside = $next !== null && is_array($value) && $value !== [] && !array_is_list($value);
+        $result = $this->asToolResult($inside ? ['nextStep' => $next] + $value : $value);
+        if ($next !== null) {
+            if (!$inside) {
+                $result['content'][] = ['type' => 'text', 'text' => (string) json_encode(['nextStep' => $next], JSON_UNESCAPED_SLASHES)];
+            }
+            $result['_meta'] = ($result['_meta'] ?? []) + [self::META_NEXT_STEP => $next];
+        }
+
+        return $answer->refused ? $result + ['isError' => true] : $result;
+    }
+
+    /**
+     * The step a tool names, when this caller can reach that tool. Only ids,
+     * numbers and codes stay among the arguments: a name or a note somebody
+     * typed would read as an instruction here.
+     *
+     * @return array{tool: string, arguments?: array<string, int|bool|string>}|null
+     */
+    private function nextStepOf(McpPrincipal $principal, ToolAnswer $answer): ?array
+    {
+        if ($answer->nextTool === null) {
+            return null;
+        }
+        try {
+            [$toolset, $tool, $access] = $this->reachable($principal, $answer->nextTool);
+            $this->assertInTokenToolsets($principal, $toolset, $tool);
+            $this->assertPersonMayCall($principal, $access);
+        } catch (McpException) {
+            return null;
+        }
+        $arguments = array_filter(
+            $answer->nextArguments,
+            static fn (mixed $value, int|string $name): bool => preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,63}$/D', (string) $name) === 1
+                && (is_int($value) || is_bool($value) || (is_string($value) && preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $value) === 1)),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return ['tool' => $answer->nextTool] + ($arguments !== [] ? ['arguments' => $arguments] : []);
     }
 
     /**
@@ -674,7 +730,8 @@ final class ToolsCallHandler implements MethodHandler
 
         return ['content' => [[
             'type' => 'text',
-            'text' => json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            // No indents: an app pays for every space it reads (WHIT-2353).
+            'text' => json_encode($result, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 ?: '{}',
         ]]];
     }
@@ -2021,7 +2078,7 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
-    private function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
+    public function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
     {
         return new McpToolContext(
             $tenantId,

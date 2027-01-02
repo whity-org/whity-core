@@ -102,6 +102,8 @@ final class DiscoveryTools
         private readonly ?\Closure $pluginToolsets = null,
         // WHIT-2274: asking the person, and reading the answer. Null: neither listed nor callable.
         private readonly ?QuestionTools $questions = null,
+        // WHIT-2353: what products say about doing their jobs. Null: only Whity's own lines.
+        private readonly ?ProductGuidance $guidance = null,
     ) {}
 
     /** The most a bare list may hold, always-on tools included (design §5.6). */
@@ -358,12 +360,12 @@ final class DiscoveryTools
      */
     public function guidedListHandler(MethodHandler $fullList, ?\Closure $limitOf = null): MethodHandler
     {
-        return new class ($fullList, $limitOf, [...($this->proposals === null ? [] : [self::proposalDefinition(), self::listDefinition()]), ...$this->questionTools()]) implements MethodHandler {
+        return new class ($this, $fullList, $limitOf, [...($this->proposals === null ? [] : [self::proposalDefinition(), self::listDefinition()]), ...$this->questionTools()]) implements MethodHandler {
             /**
              * @param (\Closure(string): ?int)|null $limitOf  split => the most operations it lists (WHIT-1670)
              * @param list<array<string, mixed>>    $approval asking for a list and following it (WHIT-1766), and asking the person (WHIT-2274)
              */
-            public function __construct(private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf, private readonly array $approval) {}
+            public function __construct(private readonly DiscoveryTools $discovery, private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf, private readonly array $approval) {}
 
             /** @param array<string, mixed>|null $params */
             public function __invoke(?array $params, ?string $bearerToken): mixed
@@ -376,16 +378,60 @@ final class DiscoveryTools
                 $tools  = array_map(static fn (array $tool): array => ToolAnnotations::withExplicitReadHint($tool), $tools);
                 $split  = ToolSurfaceRequest::fromParams($params)->split;
                 $limit  = $split !== null && $this->limitOf !== null ? ($this->limitOf)($split) : null;
+                $jobs   = $split !== null ? $this->discovery->toolsOfJobs($tools, $bearerToken) : [];
+                $tools  = DiscoveryTools::first($tools, $jobs);
                 if ($limit !== null && count($tools) > $limit) {
                     // WHIT-1670: the rest are found with search_operations and called by name.
                     $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : [])
                         + [DiscoveryTools::META_UNLISTED => count($tools) - $limit];
-                    $tools = DiscoveryTools::capped($tools, $limit);
+                    $tools = DiscoveryTools::capped($tools, $limit, $jobs);
                 }
                 $result['tools'] = [DiscoveryTools::initDefinition(), DiscoveryTools::guidedSearchDefinition(), ...$this->approval, ...$tools];
                 return $result;
             }
         };
+    }
+
+    /**
+     * The tools a product's jobs name for this caller, in the order of the jobs (WHIT-2353).
+     *
+     * @internal for the guided list
+     * @param list<array<string, mixed>> $tools the tools this caller can reach here
+     * @return list<string>
+     */
+    public function toolsOfJobs(array $tools, ?string $bearerToken): array
+    {
+        try {
+            $principal = $this->guidance !== null && $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+            $said      = $principal !== null ? $this->guidance->for($principal, $tools, 'en') : [];
+        } catch (\Throwable $e) {
+            // The order is a help; the list must come whatever happens to it.
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] the jobs of a product could not be read for its list', $e);
+
+            return [];
+        }
+        $names = [];
+        foreach ($said as $area) {
+            $now = $area['now']['tool'] ?? null;
+            array_push($names, ...($now !== null ? [$now] : []), ...array_merge(...array_column($area['firstSteps'] ?? [], 'steps')));
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * The same tools with the named ones at the top.
+     *
+     * @param list<array<string, mixed>> $tools
+     * @param list<string>               $names
+     * @return list<array<string, mixed>>
+     */
+    public static function first(array $tools, array $names): array
+    {
+        $place = array_flip($names);
+        usort($tools, static fn (array $a, array $b): int => ($place[$a['name'] ?? ''] ?? PHP_INT_MAX) <=> ($place[$b['name'] ?? ''] ?? PHP_INT_MAX));
+
+        return $tools;
     }
 
     /** How many operations a capped guided list left out (WHIT-1670). */
@@ -394,24 +440,29 @@ final class DiscoveryTools
     /**
      * The first $limit tools of a guided list, reads before writes, each group
      * in its own order: a person asking an AI app about their data most often
-     * reads, and a write left out is still found with search (WHIT-1670).
+     * reads, and a write left out is still found with search (WHIT-1670). The
+     * tools of the product's own jobs come before both (WHIT-2353).
      *
      * @param list<array<string, mixed>> $tools
+     * @param list<string>               $jobs
      * @return list<array<string, mixed>>
      */
-    public static function capped(array $tools, int $limit): array
+    public static function capped(array $tools, int $limit, array $jobs = []): array
     {
+        $named  = [];
         $reads  = [];
         $writes = [];
         foreach ($tools as $tool) {
             $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-            if ($readOnly) {
+            if (in_array($tool['name'] ?? null, $jobs, true)) {
+                $named[] = $tool;
+            } elseif ($readOnly) {
                 $reads[] = $tool;
             } else {
                 $writes[] = $tool;
             }
         }
-        return array_slice([...$reads, ...$writes], 0, max(0, $limit));
+        return array_slice([...$named, ...$reads, ...$writes], 0, max(0, $limit));
     }
 
     /**
@@ -867,7 +918,44 @@ final class DiscoveryTools
         }
         $language = self::str($arguments, 'language') === 'ar' ? 'ar' : 'en';
 
-        return self::result($this->briefing->brief($principal, $this->visibleTools($bearerToken, $surface), $language, $this->pluginToolsets !== null ? ($this->pluginToolsets)() : []));
+        $tools    = $this->visibleTools($bearerToken, $surface);
+
+        return self::result($this->briefing->brief(
+            $principal,
+            $tools,
+            $language,
+            $this->pluginToolsets !== null ? ($this->pluginToolsets)() : [],
+            $this->guidance?->for($principal, $tools, $language) ?? [],
+        ));
+    }
+
+    /**
+     * What a product's own address adds to the connection's text (WHIT-2353):
+     * its jobs, for an app that never calls init_session. Nothing elsewhere. In
+     * English, because a connection doesn't say which language its person speaks.
+     *
+     * @param array<string, mixed>|null $params
+     */
+    public function connectionText(?array $params, ?string $bearerToken, string $general): string
+    {
+        $surface = ToolSurfaceRequest::fromParams($params);
+        if ($this->guidance === null || $surface->split === null) {
+            return $general;
+        }
+        try {
+            $principal = $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+            if ($principal === null) {
+                return $general;
+            }
+            $said = $this->guidance->for($principal, $this->visibleTools($bearerToken, $surface), 'en');
+        } catch (\Throwable $e) {
+            // Help that can't be given must never cost the app its connection.
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] the connection text of a product could not be built', $e);
+
+            return $general;
+        }
+
+        return $general . ProductGuidance::sentences($said, ProductGuidance::MAX_CONNECTION_WORDS - ProductGuidance::words($general));
     }
 
     /**
