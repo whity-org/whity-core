@@ -173,3 +173,22 @@ test('the ready setups always offer the home page', async () => {
   await open();
   expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
 });
+
+test('a new workspace starts on the clock and in the money of where it is', async () => {
+  const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Amman' } as never);
+  const answer = global.fetch as jest.Mock;
+  const before = answer.getMockImplementation()!;
+  answer.mockImplementation(async (url: string, init: never) =>
+    url.endsWith('/v1/settings') ? { ok: true, status: 200, json: async () => ({ data: { effective: {}, schema: {}, overridden: ['locale'] } }) } : before(url, init)
+  );
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: /Bakery/ }));
+  expect(await screen.findByRole('combobox', { name: 'Your prices are in' })).toHaveTextContent('JOD');
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(calls()).toEqual([
+    ['PATCH', '/api/v1/settings', { settings: { timezone: 'Asia/Amman', 'billing.default_currency': 'JOD' } }],
+    ['POST', '/api/v1/workspace/templates/bakery/apply', { examples: false, theme: true }],
+  ]);
+  zone.mockRestore();
+});

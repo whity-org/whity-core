@@ -18,6 +18,9 @@ final class FakeSetup implements WorkspaceSetup
     /** @var list<array<string, mixed>> */
     public array $hours = [];
 
+    /** @var list<array<string, mixed>> */
+    public array $roles = [];
+
     public ?string $refuse = null;
 
     /** @var list<string> */
@@ -55,6 +58,7 @@ final class FakeSetup implements WorkspaceSetup
                 'overridden' => $this->overridden,
             ]]],
             $route === 'GET /api/calendar/services' => ['status' => 200, 'body' => ['data' => $this->services]],
+            $route === 'GET /api/roles' => ['status' => 200, 'body' => ['data' => $this->roles]],
             str_ends_with($route, '/hours') && $method === 'GET' => ['status' => 200, 'body' => ['data' => $this->hours]],
             isset($ids[$route]) => ['status' => 201, 'body' => ['data' => ['id' => $ids[$route]]]],
             default => ['status' => 200, 'body' => ['data' => []]],

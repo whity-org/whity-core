@@ -93,6 +93,7 @@ import { DataTable as SharedDataTable, type DataTableColumn } from '@/components
 import { Input } from '@/components/ui/input';
 import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { FieldSelect } from '@/components/field-select';
+import { FormSavedContext } from '@/components/plugin/blocks/form-saved';
 import { fieldHelp, type FieldHelp } from '@/components/plugin/field-help';
 import { WeeklyHoursFields, WeeklyHoursProblem } from '@/components/calendar/weekly-hours-fields';
 import { firstBadDay, rowsOf, weekOf, weekOrder } from '@/lib/calendar/hours';
@@ -3555,6 +3556,7 @@ function InputLabel({ inputId, label, required, error, errorId }: { inputId: str
 function FormRenderer({ block }: { block: FormBlock }) {
   const md = useMasterDetail();
   const scopeId = useModalScope();
+  const saved = React.useContext(FormSavedContext);
   // WC-block-modal-drawer: seed inputs' `defaultFrom` from the master-detail
   // context (a row published by an `open` action, or a selector's value), and —
   // when this form lives inside an overlay — close it + refetch on success.
@@ -3572,7 +3574,8 @@ function FormRenderer({ block }: { block: FormBlock }) {
       return;
     }
     md?.refresh();
-  }, [scopeId, md]);
+    saved?.();
+  }, [scopeId, md, saved]);
   return (
     <FormProvider block={block} resolveRef={resolveRef} onSubmitSuccess={onSubmitSuccess}>
       <BlockList blocks={block.children} />

@@ -20,6 +20,8 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { useHomePath, useRefreshBranding, useWorkspaceCurrency } from '@/lib/branding-context';
 import { useToast } from '@/lib/toast-context';
+import { deviceTimeZone, startCurrencies } from '@/lib/workspace-start';
+import { FieldSelect } from '@/components/field-select';
 import { DEMO_SETUP_DAYS, demoTemplateKey, forgetDemoSetup, pendingDemoSetup, takeDemoProblem, tellAlreadySetUp } from '@/lib/demo-setup';
 import { moneyText, parseMoney } from '@whity/ui/money/currency';
 import { TemplatePlan } from '@/components/workspace-templates/template-plan';
@@ -59,7 +61,10 @@ export default function TemplatePickerPage() {
     const waiting = pendingDemoSetup();
     const demo = body.data.offerPicker ? waiting : null;
     const notice = waiting === null ? takeDemoProblem() : demo === null && tellAlreadySetUp() ? ('already-set-up' as const) : null;
-    return { ...body.data, demo, notice, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
+    // What nobody has chosen yet, so it can be set right from the start.
+    const { data: settings } = await api.GET('/api/v1/settings').catch(() => ({ data: undefined }));
+    const overridden = settings?.data.overridden ?? null;
+    return { ...body.data, overridden, demo, notice, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
   }, []);
   // Undefined until the person opens or closes one: then the demo's is open.
   const [picked, setPicked] = useState<Template | null | undefined>(undefined);
@@ -75,6 +80,10 @@ export default function TemplatePickerPage() {
   const currency = useWorkspaceCurrency();
   const refreshBranding = useRefreshBranding();
   const { addToast } = useToast();
+  const zone = deviceTimeZone();
+  const asksCurrency = data?.overridden != null && !data.overridden.includes('billing.default_currency');
+  const currencies = startCurrencies(zone, currency);
+  const [pricesIn, setPricesIn] = useState<string | null>(null);
   const [examples, setExamples] = useState(true);
   const [useTheme, setUseTheme] = useState(true);
   const [applying, setApplying] = useState(false);
@@ -84,6 +93,15 @@ export default function TemplatePickerPage() {
     setApplying(true);
     setApplyError(null);
     try {
+      // First of all: the services are priced, and the hours read, by these.
+      const start = {
+        ...(data?.overridden != null && !data.overridden.includes('timezone') && zone !== null ? { timezone: zone } : {}),
+        ...(asksCurrency ? { 'billing.default_currency': pricesIn ?? currencies[0] } : {}),
+      };
+      if (template.key !== 'blank' && Object.keys(start).length > 0 && !(await saved(api.PATCH('/api/v1/settings', { body: { settings: start } })))) {
+        setApplyError(t('templates.applyError', 'The template could not be set up. Try again, or start blank.'));
+        return;
+      }
       const { response } = await api.POST('/api/v1/workspace/templates/{key}/apply', {
         params: { path: { key: template.key } },
         body: { examples: template.hasExamples ? examples : false, theme: template.theme && !demoTheme ? useTheme : false },
@@ -206,6 +224,19 @@ export default function TemplatePickerPage() {
                     : t('templates.demo.noteBlank', 'There is no ready setup for the company you built yet, so it starts empty. Go back to see the others.')}
                 </p>
               ) : null}
+              {chosen.key !== 'blank' && asksCurrency ? (
+                <div className="space-y-1.5">
+                  <label htmlFor="template-currency" className="block text-sm font-medium text-foreground">
+                    {t('templates.currency', 'Your prices are in')}
+                  </label>
+                  <FieldSelect
+                    id="template-currency"
+                    value={pricesIn ?? currencies[0]}
+                    onChange={setPricesIn}
+                    options={currencies.map((code) => ({ value: code, label: currencyName(code, language ?? 'en') }))}
+                  />
+                </div>
+              ) : null}
               {chosen.hasExamples ? (
                 <label className="flex items-start gap-3 text-sm">
                   <Switch checked={examples} onCheckedChange={setExamples} />
@@ -285,6 +316,16 @@ export default function TemplatePickerPage() {
       </Dialog>
     </div>
   );
+}
+
+/** "Jordanian Dinar (JOD)", in the reader's language. */
+function currencyName(code: string, language: string): string {
+  try {
+    const name = new Intl.DisplayNames([language], { type: 'currency' }).of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
 }
 
 /** Whether a save went through; a dropped connection counts as not. */

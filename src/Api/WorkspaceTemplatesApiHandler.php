@@ -217,7 +217,7 @@ final class WorkspaceTemplatesApiHandler
             }
 
             try {
-                return Response::json(['data' => $setup->save($kind, $profileId, JsonBody::parsed($request))]);
+                return Response::json(['data' => $setup->save($kind, $profileId, JsonBody::parsed($request), $template)]);
             } catch (\Whity\Core\Workspace\Templates\StepNotSaved $e) {
                 // Our own reason, written for the person filling the step in.
                 return Response::error($e->words, 422, ['reason' => 'unreadable']);
