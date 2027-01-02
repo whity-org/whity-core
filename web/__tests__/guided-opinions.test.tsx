@@ -18,6 +18,7 @@ jest.mock('@/lib/api/client', () => ({
   apiFetch: (...args: unknown[]) => mockFetch(...args),
 }));
 
+import { onlyPraise } from '@/lib/only-praise';
 import { GivingOpinion } from '@/components/guided-review/giving-opinion';
 import { GuidedReview } from '@/components/guided-review/guided-review';
 import { guidedOpinion, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
@@ -135,7 +136,7 @@ describe('giving an opinion', () => {
     expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument();
   });
 
-  it('needs a word about what or why, unless it is good as it is', async () => {
+  it('needs a word about what or why, unless nothing has to change', async () => {
     const user = userEvent.setup();
     answers['/notes'] = () => json({ data: { notes: {} } });
     answers['/answer'] = () => json({ data: { ok: true } });
@@ -144,9 +145,47 @@ describe('giving an opinion', () => {
     await user.click(screen.getByRole('radio', { name: 'It should not go ahead' }));
     await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Say what or why in a few words.');
-    await user.click(screen.getByRole('radio', { name: 'Good as it is' }));
+    await user.click(screen.getByRole('radio', { name: 'No changes needed' }));
     await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
     await waitFor(() => expect(posted('/answer')).toEqual([{ overall: 'good', parts: [], seen_version: 3 }]));
+  });
+
+  it('does not send “Good” as a note', async () => {
+    const user = userEvent.setup();
+    answers['/notes'] = () => json({ data: { notes: { money: 'Good', why: ' جيد. ' } } });
+    answers['/answer'] = () => json({ data: { ok: true } });
+    mockSearch = 'at=think';
+    render(element());
+    expect(await screen.findByText(/^A note that only says “Good” is not sent/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /with it$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'It needs changes' }));
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Say what or why in a few words.');
+    await user.click(screen.getByRole('radio', { name: 'No changes needed' }));
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
+    await waitFor(() => expect(posted('/answer')).toEqual([{ overall: 'good', parts: [], seen_version: 3 }]));
+  });
+
+  it.each([
+    ['Yes, it needs changes', 'changes'],
+    ['No, send it as it is', 'good'],
+  ])('asks which it is when nothing has to change and there are notes: %s', async (button, overall) => {
+    const user = userEvent.setup();
+    answers['/notes'] = () => json({ data: { notes: { money: 'Too low.' } } });
+    answers['/answer'] = () => json({ data: { ok: true } });
+    mockSearch = 'at=think';
+    render(element());
+    expect(await screen.findByText('Too low.')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'No changes needed' }));
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
+    expect(screen.getByRole('group', { name: 'Does the applicant have to change something?' })).toBeInTheDocument();
+    expect(posted('/answer')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(posted('/answer')).toEqual([{ overall, parts: [{ part: 'field:money', text: 'Too low.' }], seen_version: 3 }]));
+  });
+
+  it.each(['Good, but shorten it', 'Not good', 'No signature', 'جيد لكن ينقصه التوقيع'])('keeps “%s” as a note', (text) => {
+    expect(onlyPraise(text)).toBe(false);
   });
 
   it('is told apart in the list', async () => {
