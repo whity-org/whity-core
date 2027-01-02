@@ -73,7 +73,8 @@ final class ServiceStaffRealEngineTest extends TestCase
         $this->joins(self::BAKERY, 99);
         $this->joins(self::OTHER, self::SERVING);
 
-        self::assertNotContains(self::AWSS, $this->pdo->query('SELECT profile_id FROM calendar_staff')->fetchAll(PDO::FETCH_COLUMN));
+        self::assertSame([self::AMRO], array_column($this->calendar->listStaff(self::BAKERY), 'profile_id'));
+        self::assertSame([], $this->calendar->listStaff(self::OTHER));
     }
 
     private function joins(int $tenantId, int $roleId): void

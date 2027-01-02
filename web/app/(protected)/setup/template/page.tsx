@@ -20,7 +20,7 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { useHomePath, useRefreshBranding, useWorkspaceCurrency } from '@/lib/branding-context';
 import { useToast } from '@/lib/toast-context';
-import { deviceTimeZone, startCurrencies } from '@/lib/workspace-start';
+import { startCurrencies, startTimeZone } from '@/lib/workspace-start';
 import { FieldSelect } from '@/components/field-select';
 import { DEMO_SETUP_DAYS, demoTemplateKey, forgetDemoSetup, pendingDemoSetup, takeDemoProblem, tellAlreadySetUp } from '@/lib/demo-setup';
 import { moneyText, parseMoney } from '@whity/ui/money/currency';
@@ -80,7 +80,7 @@ export default function TemplatePickerPage() {
   const currency = useWorkspaceCurrency();
   const refreshBranding = useRefreshBranding();
   const { addToast } = useToast();
-  const zone = deviceTimeZone();
+  const zone = startTimeZone();
   const asksCurrency = data?.overridden != null && !data.overridden.includes('billing.default_currency');
   const currencies = startCurrencies(zone, currency);
   const [pricesIn, setPricesIn] = useState<string | null>(null);

@@ -1,3 +1,5 @@
+import { deviceTimeZone } from '@whity/features/datetime';
+
 /**
  * What a new workspace starts from: the clock and the money of where the
  * person setting it up is. Without this it kept UTC and US dollars, so a salon
@@ -23,14 +25,10 @@ const CURRENCY_BY_ZONE: Readonly<Record<string, string>> = {
   'Europe/Vienna': 'EUR',
 };
 
-/** This device's IANA time zone, or null when it can't say or says UTC. */
-export function deviceTimeZone(): string | null {
-  try {
-    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return zone && zone.includes('/') && !zone.startsWith('Etc/') ? zone : null;
-  } catch {
-    return null;
-  }
+/** This device's IANA time zone, or null when it can't say or says UTC, as an unset one does. */
+export function startTimeZone(): string | null {
+  const zone = deviceTimeZone();
+  return zone !== null && zone.includes('/') && !zone.startsWith('Etc/') ? zone : null;
 }
 
 /** The currencies to choose from, the likeliest first: the place's own, then the workspace's. */
