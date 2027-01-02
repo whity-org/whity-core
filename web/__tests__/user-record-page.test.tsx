@@ -116,10 +116,27 @@ function renderRecord(props: Partial<React.ComponentProps<typeof UserRecordScree
       onBack={onBack}
       wholeAccounts={props.wholeAccounts}
       standing={props.standing}
+      makeStaff={props.makeStaff}
     />
   );
   return { adapter, onBack, unmount };
 }
+
+describe('UserRecordScreen — a customer', () => {
+  it('offers Make staff and says that another role does not do it; staff see neither (WHIT-2341)', async () => {
+    const makeStaff = jest.fn();
+    const { unmount } = renderRecord({ adapter: fakeAdapter({ getUser: jest.fn().mockResolvedValue({ ...USER, kind: 'customer' }) }), makeStaff });
+    await userEvent.click(await screen.findByTestId('user-record-make-staff'));
+    expect(makeStaff).toHaveBeenCalledWith(expect.objectContaining({ id: 42 }));
+    expect(screen.getByTestId('user-record-customer-role')).toBeInTheDocument();
+    unmount();
+
+    renderRecord({ makeStaff });
+    await screen.findByTestId('user-record-send-reset-link');
+    expect(screen.queryByTestId('user-record-make-staff')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('user-record-customer-role')).not.toBeInTheDocument();
+  });
+});
 
 describe('UserRecordScreen — the record and what it states', () => {
   it('loads the person by the id the route gave it, and titles the page with them', async () => {

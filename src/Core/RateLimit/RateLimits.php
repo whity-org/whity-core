@@ -176,6 +176,12 @@ final class RateLimits
         return RateLimitRule::keyed('invitations.check', 30, self::HOUR);
     }
 
+    /** Addresses looked up before a person is asked to approve inviting them: room for a list of 50, put right twice (WHIT-2341). */
+    public static function invitationAsksPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitations.ask', 150, self::HOUR);
+    }
+
     /** Team invitations sent by one person in a workspace, per hour. */
     public static function teamInvitationsPerInviterHour(): RateLimitRule
     {

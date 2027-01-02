@@ -10318,6 +10318,15 @@ $agentProposalMethod = static function (string $tool) use ($toolDeriver): ?strin
     return is_string($method) ? $method : null;
 };
 $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute, $branchedInvoices);
+// WHIT-2341: "Invite sara@example.com as Reviewer" on the card (what is stored and
+// emailed stays the operation's name, WHIT-2052), and nobody is asked to approve an invitation that could not be sent.
+$agentProposalSentences = new \Whity\Core\Agent\ProposalSentences($db->getPdo(), $agentProposalRoute, $agentProposalMethod, static fn (string $role, string $language, int $tenantId): string => $languageRegistry->translate($language, 'roles', $role, $tenantId));
+$proposalDiffs->register('post_api_invitations', static fn (array $arguments, int $tenantId): ?array => $agentProposalSentences->invitationRows($tenantId, $arguments));
+$mcpToolsCallHandler->setChecksFirst([
+    'POST /api/invitations'                                => $invitationsHandler->refusal(...),
+    'POST /api/me/workspaces/{workspaceId}/invitations'    => $invitationsHandler->refusal(...),
+    'POST /api/users/{id}/make-staff'                      => $usersHandler->makeStaffRefusal(...),
+]);
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
@@ -10339,6 +10348,7 @@ $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()),
     new \Whity\Auth\ActiveTenantMembershipGuard($db->getPdo()),
     $taskRulesSetBy,
+    $agentProposalSentences,
 );
 \Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);
@@ -10367,6 +10377,7 @@ $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
     $agentProposalChecks,
     $agentQuestions,
+    $agentProposalSentences,
 );
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only

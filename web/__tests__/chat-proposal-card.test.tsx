@@ -94,3 +94,8 @@ it('says what became of it once it is decided', () => {
   expect(screen.getByText('Approved')).toBeInTheDocument();
   expect(buttons()).toEqual([]);
 });
+
+it('says when it was approved and could not be done (WHIT-2341)', () => {
+  show({ status: 'approved', not_run: true });
+  expect(screen.getByText('Approved, but it did not run')).toBeInTheDocument();
+});

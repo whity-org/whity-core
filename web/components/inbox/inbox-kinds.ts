@@ -11,6 +11,7 @@ import type { IconName } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { changesInRow, type RowChange } from '@/components/agents/decide-in-row';
+import { didNotRun } from '@/components/agents/not-run';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
 import { questionAsker } from '@/lib/question-asker';
 import type { AgentQuestion } from './question-view';
@@ -153,7 +154,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           icon: 'robot',
           agent: true,
           title: plainSummary(proposal, { arabic }),
-          state: outcome[proposal.status] ?? t('inbox.state.asksFirst', 'Asks you first'),
+          state: (didNotRun(proposal) ? t('inbox.state.notRun', 'Approved, but it did not run') : outcome[proposal.status]) ?? t('inbox.state.asksFirst', 'Asks you first'),
           detail: proposal.subject ?? null,
           from: (arabic && proposal.agent?.nameAr) || proposal.agent?.name || kind,
           action: done ? null : decide,

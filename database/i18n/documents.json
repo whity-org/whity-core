@@ -1504,6 +1504,7 @@
         "inbox.state.done": "Done",
         "inbox.state.expired": "Ran out of time",
         "inbox.state.info": "For your information",
+        "inbox.state.notRun": "Approved, but it did not run",
         "inbox.state.opinionSent": "You sent your opinion",
         "inbox.state.rejected": "You rejected",
         "inbox.state.returned": "Returned to you",

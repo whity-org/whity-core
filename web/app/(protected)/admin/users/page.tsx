@@ -822,6 +822,10 @@ export default function UsersPage() {
             the operator just used.
           */}
           <MembershipsModal
+            onMakeStaff={() => {
+              setIsMembershipsModalOpen(false);
+              setIsMakeStaffOpen(true);
+            }}
             isOpen={isMembershipsModalOpen}
             onOpenChange={(open) => {
               setIsMembershipsModalOpen(open);

@@ -23,7 +23,7 @@
 
 import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { UserRecordScreen } from '@whity/features/users';
+import { UserRecordScreen, type UserRecord } from '@whity/features/users';
 import { RecordPageSkeleton } from '@whity/features/record';
 import { useAdapterInWords } from '@/components/use-people-refusal';
 import { webUsersAdapter } from '@/lib/users-adapter';
@@ -32,6 +32,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
 import { useAuth } from '@/lib/auth-context';
 import { useStanding } from '@/components/users-standing';
+import { MakeStaffModal } from '../make-staff-modal';
 import { useInvitationsSent } from '@/components/invitations/invitations-sent';
 
 /**
@@ -62,6 +63,7 @@ export default function Page() {
   const [version, setVersion] = useState(0);
   const { suspend, giveBack, dialog } = useStanding(() => setVersion((v) => v + 1));
   const { user: me } = useAuth();
+  const [customer, setCustomer] = useState<UserRecord | null>(null);
 
   // The feature's own copy lives in the `admin` domain, the shared UI chrome in
   // `common`. One screen takes one translator, so resolve `admin` first and fall
@@ -115,6 +117,7 @@ export default function Page() {
       key={version}
       wholeAccounts={me?.tenant_id === 0}
       standing={me?.id === userId ? undefined : { suspend, giveBack }}
+      makeStaff={setCustomer}
       adapter={adapter}
       userId={userId}
       can={hasPermission}
@@ -130,6 +133,17 @@ export default function Page() {
       }}
     />
     {dialog}
+    {customer !== null && (
+      <MakeStaffModal
+        isOpen
+        onOpenChange={(open) => !open && setCustomer(null)}
+        user={customer}
+        onSuccess={() => {
+          setCustomer(null);
+          setVersion((v) => v + 1);
+        }}
+      />
+    )}
     </>
   );
 }

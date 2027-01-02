@@ -13,6 +13,7 @@ use Whity\Core\Identity\InvitationNote;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RateLimit\RateLimited;
+use Whity\Core\RateLimit\RateLimitRule;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
@@ -154,6 +155,9 @@ final class InvitationsApiHandler
         return Response::json(['data' => $send() + (array) (json_decode($response->getBody(), true)['data'] ?? [])], 201);
     }
 
+    /** The operation that makes a customer staff, as an assistant calls it. */
+    private const MAKE_STAFF = 'post_api_users_id_make_staff';
+
     /** The most addresses one list may hold. */
     private const LIST_MAX = 50;
 
@@ -176,12 +180,10 @@ final class InvitationsApiHandler
         if (!is_array($emails) || $emails === [] || count($emails) > self::LIST_MAX || array_filter($emails, 'is_string') !== $emails) {
             return Response::error('Send between 1 and ' . self::LIST_MAX . ' email addresses', 422, ['field' => 'emails']);
         }
-        $rule = RateLimits::invitationChecksPerPerson();
-        $key = 'invite:check:actor:' . $ctx['userId'];
-        if ($rule->blocked($this->store, $key) !== null) {
-            return RateLimited::response($this->store->ttl($key));
+        $limited = $this->countCheck(RateLimits::invitationChecksPerPerson(), 'invite:check:actor:' . $ctx['userId']);
+        if ($limited !== null) {
+            return $limited;
         }
-        $rule->record($this->store, $key);
 
         try {
             $people = [];
@@ -216,73 +218,12 @@ final class InvitationsApiHandler
      */
     public function prepare(Request $request, array $params = [], bool $confirmed = false): array
     {
-        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
-        if ($ctx instanceof Response) {
-            return [$ctx, null];
+        $asked = $this->asked($request, $params);
+        if ($asked instanceof Response) {
+            return [$asked, null];
         }
-
-        $body = JsonBody::parsed($request);
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
-        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
-            return [Response::error('A valid email address is required', 422, ['field' => 'email']), null];
-        }
-
-        $onlyNew = ($body['only_new'] ?? false) === true;
-        $replaces = $body['replaces'] ?? null;
-        $old = null;
-        if ($replaces !== null) {
-            $old = is_int($replaces) ? $this->service->openStaffInvitation($replaces, $ctx['tenantId']) : null;
-            if ($old === null) {
-                return [$this->gone(), null];
-            }
-            // The same checks as for a new one: what they may not give, they may not pass on.
-            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name'], 'note' => $body['note'] ?? $old['note']];
-        }
-
-        // WHIT-1980: optional, and only a suggestion; the person's own word wins.
-        $name = null;
-        if (is_string($body['name'] ?? null) ? trim($body['name']) !== '' : ($body['name'] ?? null) !== null) {
-            $name = ChosenName::clean($body['name']);
-            if ($name === null) {
-                return [Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']), null];
-            }
-        }
-
-        // WHIT-2025: what they will be asked to do; it goes into the email.
-        $note = null;
-        if (is_string($body['note'] ?? null) ? trim($body['note']) !== '' : ($body['note'] ?? null) !== null) {
-            $note = InvitationNote::clean($body['note']);
-            if ($note === null) {
-                return [Response::error('Use plain words, up to ' . InvitationNote::MAX_LENGTH . ' characters, with no web or email address', 422, ['field' => 'note']), null];
-            }
-        }
-
-        $roleRef = $body['role_id'] ?? $body['role'] ?? null;
-        $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
-        if ($roleId === null) {
-            return [Response::error('That role does not exist in this tenant', 422, ['field' => 'role_id']), null];
-        }
-        // #2235: an invitation hands out its role on accept, so the inviter must
-        // hold it. The default role is the workspace's choice, not the caller's.
-        if ($roleRef !== null && $roleRef !== '') {
-            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
-            if ($missing !== []) {
-                return [RoleGrantGuard::refusal($missing), null];
-            }
-        }
-
-        $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
-        if ($ouId === false) {
-            return [Response::error('That organizational unit does not exist in this tenant', 422, ['field' => 'ou_id']), null];
-        }
-        // #2514: accepting an invitation places the invitee into its OU, inheriting
-        // every role on that OU chain, so the inviter must hold those permissions.
-        if ($ouId !== null) {
-            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
-            if ($missing !== []) {
-                return [RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold'), null];
-            }
-        }
+        ['ctx' => $ctx, 'email' => $email, 'name' => $name, 'note' => $note, 'roleId' => $roleId, 'ouId' => $ouId,
+            'onlyNew' => $onlyNew, 'replaces' => $replaces, 'old' => $old, 'elsewhere' => $elsewhere] = $asked;
 
         $throttled = $this->throttle($ctx['tenantId'], $ctx['userId']);
         if ($throttled instanceof Response) {
@@ -308,23 +249,14 @@ final class InvitationsApiHandler
 
                 return [$this->gone(), null];
             }
-            if ($onlyNew && $this->service->isInvited($ctx['tenantId'], $email)) {
+            $inTheWay = $this->inTheWay($ctx, $email, $roleId, $onlyNew, $elsewhere);
+            if ($inTheWay !== null) {
+                // Nothing was sent, so a wrong address isn't taken back either.
                 if ($ownTx && $this->db->inTransaction()) {
                     $this->db->rollBack();
                 }
 
-                return [Response::error('That address already has an invitation waiting', 409, ['code' => 'already_invited']), null];
-            }
-            if ($this->service->isSuspended($ctx['tenantId'], $email)) {
-                if ($ownTx && $this->db->inTransaction()) {
-                    $this->db->rollBack();
-                }
-
-                if ($this->service->wasTurnedDown($ctx['tenantId'], $email)) {
-                    return [Response::error('This person\'s registration was turned down, so an invitation would not let them in', 409, ['code' => 'turned_down']), null];
-                }
-
-                return [Response::error('This person\'s access to this workspace is suspended, so an invitation would not let them in', 409, ['code' => 'suspended']), null];
+                return [$inTheWay, null];
             }
             $seat = $this->seats?->decide($ctx['tenantId'], null, $email);
             if ($seat !== null && !$seat->allowed) {
@@ -350,7 +282,7 @@ final class InvitationsApiHandler
         }
 
         if ($result['result'] === InvitationService::INVITE_ALREADY_MEMBER) {
-            return [Response::error('That address is already an active member of this tenant', 409, ['code' => 'already_member']), null];
+            return [$this->alreadyHere($ctx, $email, $roleId, $elsewhere), null];
         }
 
         if ($old !== null) {
@@ -382,6 +314,179 @@ final class InvitationsApiHandler
         return [
             Response::json(['data' => $row], 201),
             fn (): array => $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays),
+        ];
+    }
+
+    /**
+     * Why {@see self::create()} would refuse this now, or null. Nothing is
+     * written and nobody is emailed: it is asked before a person is asked to
+     * approve an invitation that could not be sent (WHIT-2341). Sending asks
+     * everything again.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function refusal(Request $request, array $params = []): ?Response
+    {
+        $asked = $this->asked($request, $params);
+        if ($asked instanceof Response) {
+            return $asked;
+        }
+        // It says what is known about an address, so there is an end to it.
+        $limited = $this->countCheck(RateLimits::invitationAsksPerPerson(), 'invite:ask:actor:' . $asked['ctx']['userId']);
+        if ($limited !== null) {
+            return $limited;
+        }
+        $inTheWay = $this->inTheWay($asked['ctx'], $asked['email'], $asked['roleId'], $asked['onlyNew'] && $asked['old'] === null, $asked['elsewhere']);
+        if ($inTheWay !== null) {
+            return $inTheWay;
+        }
+        // The place an invitation being corrected holds is free for the right address.
+        $seat = $asked['old'] === null ? $this->seats?->decide($asked['ctx']['tenantId'], null, $asked['email']) : null;
+
+        return $seat !== null && !$seat->allowed ? $this->noPlace($seat) : null;
+    }
+
+    /** One more address somebody asked about, or the answer when they asked about too many. */
+    private function countCheck(RateLimitRule $rule, string $key): ?Response
+    {
+        if ($rule->blocked($this->store, $key) !== null) {
+            return RateLimited::response($this->store->ttl($key));
+        }
+        $rule->record($this->store, $key);
+
+        return null;
+    }
+
+    /**
+     * What is known here about the address that an invitation can't get past, or null.
+     *
+     * @param array{tenantId: int, userId: int} $ctx
+     */
+    private function inTheWay(array $ctx, string $email, int $roleId, bool $onlyNew, bool $elsewhere): ?Response
+    {
+        $tenantId = $ctx['tenantId'];
+        if ($this->service->isActiveMember($tenantId, $email)) {
+            return $this->alreadyHere($ctx, $email, $roleId, $elsewhere);
+        }
+        if ($onlyNew && $this->service->isInvited($tenantId, $email)) {
+            return Response::error('That address already has an invitation waiting', 409, ['code' => 'already_invited']);
+        }
+        if ($this->service->isSuspended($tenantId, $email)) {
+            return $this->service->wasTurnedDown($tenantId, $email)
+                ? Response::error('This person\'s registration was turned down, so an invitation would not let them in', 409, ['code' => 'turned_down'])
+                : Response::error('This person\'s access to this workspace is suspended, so an invitation would not let them in', 409, ['code' => 'suspended']);
+        }
+
+        return null;
+    }
+
+    /**
+     * They are in this workspace already. A customer is not invited as staff but
+     * made staff, so that is named as the next step with the role that was asked
+     * for (WHIT-2341). Who somebody is here is told only to those who may see the
+     * people here; anybody else gets the same answer for a customer and for staff.
+     *
+     * @param array{tenantId: int, userId: int} $ctx
+     */
+    private function alreadyHere(array $ctx, string $email, int $roleId, bool $elsewhere): Response
+    {
+        $customer = $this->roleChecker->hasPermissionForProfile($ctx['userId'], CorePermissions::USERS_READ, $ctx['tenantId'])
+            ? $this->service->customerHere($ctx['tenantId'], $email)
+            : null;
+        // A connected app is not told apart who is a private person here either.
+        if ($customer === null || PrivatePeople::hides($this->db, $customer, $ctx['tenantId'])) {
+            return Response::error('That address is already an active member of this tenant', 409, ['code' => 'already_member']);
+        }
+
+        return Response::error(
+            'This person is already in this workspace as a customer, so nothing was sent. Make them staff with this role instead.',
+            409,
+            ['code' => 'already_customer', 'kind' => 'customer']
+            // Make staff acts on the workspace that is open, so for another one it is only said.
+            + ($elsewhere ? [] : ['next' => ['operation' => self::MAKE_STAFF, 'arguments' => ['id' => $customer, 'role_id' => $roleId]]]),
+        );
+    }
+
+    /**
+     * Who asks, and what for, once all of it is known to make sense.
+     *
+     * @param array<string, mixed> $params
+     * @return Response|array{ctx: array{tenantId: int, userId: int}, email: string, name: ?string, note: ?string, roleId: int, ouId: ?int, onlyNew: bool, replaces: mixed, old: array<string, mixed>|null, elsewhere: bool}
+     */
+    private function asked(Request $request, array $params): Response|array
+    {
+        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+
+        $body = JsonBody::parsed($request);
+        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
+            return Response::error('A valid email address is required', 422, ['field' => 'email']);
+        }
+
+        $onlyNew = ($body['only_new'] ?? false) === true;
+        $replaces = $body['replaces'] ?? null;
+        $old = null;
+        if ($replaces !== null) {
+            $old = is_int($replaces) ? $this->service->openStaffInvitation($replaces, $ctx['tenantId']) : null;
+            if ($old === null) {
+                return $this->gone();
+            }
+            // The same checks as for a new one: what they may not give, they may not pass on.
+            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name'], 'note' => $body['note'] ?? $old['note']];
+        }
+
+        // WHIT-1980: optional, and only a suggestion; the person's own word wins.
+        $name = null;
+        if (is_string($body['name'] ?? null) ? trim($body['name']) !== '' : ($body['name'] ?? null) !== null) {
+            $name = ChosenName::clean($body['name']);
+            if ($name === null) {
+                return Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']);
+            }
+        }
+
+        // WHIT-2025: what they will be asked to do; it goes into the email.
+        $note = null;
+        if (is_string($body['note'] ?? null) ? trim($body['note']) !== '' : ($body['note'] ?? null) !== null) {
+            $note = InvitationNote::clean($body['note']);
+            if ($note === null) {
+                return Response::error('Use plain words, up to ' . InvitationNote::MAX_LENGTH . ' characters, with no web or email address', 422, ['field' => 'note']);
+            }
+        }
+
+        $roleRef = $body['role_id'] ?? $body['role'] ?? null;
+        $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
+        if ($roleId === null) {
+            return Response::error('That role does not exist in this tenant', 422, ['field' => 'role_id']);
+        }
+        // #2235: an invitation hands out its role on accept, so the inviter must
+        // hold it. The default role is the workspace's choice, not the caller's.
+        if ($roleRef !== null && $roleRef !== '') {
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
+            if ($missing !== []) {
+                return RoleGrantGuard::refusal($missing);
+            }
+        }
+
+        $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
+        if ($ouId === false) {
+            return Response::error('That organizational unit does not exist in this tenant', 422, ['field' => 'ou_id']);
+        }
+        // #2514: accepting an invitation places the invitee into its OU, inheriting
+        // every role on that OU chain, so the inviter must hold those permissions.
+        if ($ouId !== null) {
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
+            if ($missing !== []) {
+                return RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+            }
+        }
+
+        return [
+            'ctx' => $ctx, 'email' => $email, 'name' => $name, 'note' => $note, 'roleId' => $roleId, 'ouId' => $ouId,
+            'onlyNew' => $onlyNew, 'replaces' => $replaces, 'old' => $old,
+            'elsewhere' => isset($params[WorkspaceFromPath::PARAM]),
         ];
     }
 

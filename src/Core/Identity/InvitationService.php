@@ -702,6 +702,24 @@ final class InvitationService
     }
 
     /**
+     * The profile behind this address when every active membership it holds here
+     * is a customer's, or null. Such a person is made staff, not invited (WHIT-2341).
+     */
+    public function customerHere(int $tenantId, string $email): ?int
+    {
+        $profileId = $this->profileIdForEmail($email);
+        if ($profileId === null) {
+            return null;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT kind FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active'"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
+
+        return $stmt->fetchAll(PDO::FETCH_COLUMN) === ['customer'] ? $profileId : null;
+    }
+
+    /**
      * Whether an administrator stopped this person's access here. An invitation
      * is no way around that, so none is sent (WHIT-2025).
      */

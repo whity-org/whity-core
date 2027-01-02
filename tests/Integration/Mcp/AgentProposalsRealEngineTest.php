@@ -219,6 +219,32 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame([], $this->proposals->listFor(self::TENANT, self::RANA));
     }
 
+    /** WHIT-2341: the app hears at once what can't be done, and no person is asked. */
+    public function testWhatWouldBeRefusedIsNeverPutToAPerson(): void
+    {
+        $asked = [];
+        $this->toolsCall->setChecksFirst(['POST /api/forms' => static function (Request $request) use (&$asked): ?Response {
+            $asked[] = $name = ((array) json_decode($request->getBody(), true))['name'] ?? null;
+
+            return match ($name) {
+                'Taken'  => Response::error('That name is taken', 409, ['code' => 'taken']),
+                'Broken' => throw new \RuntimeException('the check itself failed'),
+                default  => null,
+            };
+        }]);
+
+        $taken = ($this->toolsCall)(['name' => 'post_api_forms', 'arguments' => ['name' => 'Taken']], 'bearer');
+        self::assertTrue($taken['isError']);
+        self::assertSame('taken', json_decode($taken['content'][0]['text'], true)['details']['code'] ?? null);
+        self::assertSame([], $this->proposals->listFor(self::TENANT, self::RANA));
+
+        $this->ask(['name' => 'Free']);
+        $this->ask(['name' => 'Broken']);
+        self::assertSame(['Taken', 'Free', 'Broken'], $asked);
+        self::assertCount(2, $this->proposals->listFor(self::TENANT, self::RANA), 'a check that goes wrong stops nobody');
+        self::assertSame([], $this->created, 'asking ran nothing');
+    }
+
     public function testApprovalRunsItOnceAsTheirDelegate(): void
     {
         $id = $this->ask(['name' => 'Leave request']);

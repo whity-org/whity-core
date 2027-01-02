@@ -31615,6 +31615,8 @@ export interface components {
                 tool?: string;
                 summary: string;
                 status: string;
+                /** @description It was approved, and then could not be done. */
+                not_run?: boolean;
                 waiting_for: components["schemas"]["ChatPerson"];
                 can_decide: boolean;
                 expires_at?: string | null;
@@ -120211,7 +120213,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
+            /** @description Already an active member (`already_member`), already here as a customer (`already_customer`: `details.next` names the operation that makes them staff with this role, and its arguments; only for callers who may see users), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
