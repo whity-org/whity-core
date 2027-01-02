@@ -479,6 +479,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Works while single sign-on is off. On: signed-in people can link their account at this server’s identity provider in My settings › Password and two-step, so AI apps that sign in there can work for them. Nobody can use the provider to sign in, join, accept an invitation or confirm anything, and no sign-in page shows it. Off: nothing can be linked while single sign-on is off.'
       ),
     },
+    'auth.ai_app_email_match': {
+      label: t('settings.meta.auth.ai_app_email_match.label', 'Match people by email for AI apps'),
+      help: t(
+        'settings.meta.auth.ai_app_email_match.help',
+        'Works while single sign-on, or the choice above, is on. On: the sign-in provider can read the name, email address and language of everybody who belongs to a workspace here and has confirmed their address, customers included. When somebody allows an AI app there, and has confirmed the same email address there and here, their account here is linked without another step and the app can work for them. It makes no new account and signs nobody in to this site. Administrators, people with two-step and members of the System workspace always link their account themselves. Off: nothing is shared and everybody links their own account. Accounts already linked stay linked until they are removed.'
+      ),
+    },
     'auth.self_2fa_recovery_enabled': {
       label: t('settings.meta.auth.self_2fa_recovery_enabled.label', 'Self-service two-step recovery'),
       help: t(
@@ -909,6 +916,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
       keys: [
         'auth.sso_enabled',
         'auth.sso_link_only',
+        'auth.ai_app_email_match',
         'auth.password_sign_in',
         'auth.email_code_sign_in',
         'auth.app_sign_in',

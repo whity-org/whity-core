@@ -159,6 +159,14 @@ final class SettingsRegistry
     // See Api\SsoAuthHandler.
     public const SSO_LINK_ONLY = 'auth.sso_link_only';
 
+    // Matching people by email for their AI apps (WHIT-2340). Global/operator-level.
+    // When 'true', the operator's sign-in provider may read who belongs to a
+    // workspace here (name, email and language), and an AI app somebody allows
+    // there works for them without linking first when both sides have proved the
+    // same address. Never for administrators, people with two-step or the System
+    // workspace. Default 'false'. See Core\Identity\AiAppMatch.
+    public const AI_APP_EMAIL_MATCH = 'auth.ai_app_email_match';
+
     // Self-service workspace on a first federated sign-in. Global/operator-level.
     // When 'true', a person who signs in through an OPERATOR (global-trust,
     // tenant 0) identity provider and holds no membership anywhere gets a new
@@ -1390,6 +1398,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_LINK_ONLY,
+        self::AI_APP_EMAIL_MATCH,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
@@ -1509,6 +1518,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_LINK_ONLY,
+        self::AI_APP_EMAIL_MATCH,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
@@ -1703,6 +1713,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED => 'true',
         self::SSO_ENABLED => 'true',
         self::SSO_LINK_ONLY => 'false',
+        self::AI_APP_EMAIL_MATCH => 'false',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
@@ -2379,6 +2390,7 @@ final class SettingsRegistry
             self::SELF_2FA_RECOVERY_ENABLED => self::validateBoolean($value, self::SELF_2FA_RECOVERY_ENABLED),
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_LINK_ONLY => self::validateBoolean($value, self::SSO_LINK_ONLY),
+            self::AI_APP_EMAIL_MATCH => self::validateBoolean($value, self::AI_APP_EMAIL_MATCH),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),

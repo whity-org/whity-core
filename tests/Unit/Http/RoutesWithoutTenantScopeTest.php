@@ -53,6 +53,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
                     'POST /api/v1/auth/sso/workspace', 'GET /api/v1/invitations/accept', 'POST /api/v1/invitations/accept', 'POST /api/v1/invitations/opened',
                     'POST /api/v1/login', 'POST /api/v1/login/2fa', 'GET /api/v1/oauth/workspaces',
+                    'POST /api/v1/oauth/link', 'GET /api/v1/identity/people',
                     'GET /api/v1/public/signup/confirm', 'POST /api/v1/public/signup/confirm',
                     'GET /api/v1/public/signup/workspaces/{workspace}', 'POST /api/v1/public/signup/workspaces/{workspace}',
                 ],
@@ -208,7 +209,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 137: a computer that prints: pairing with a one-time code, then its own jobs with its own credential (WHIT-2155).
         // 138: whether the email with a sign-in code came back, told only to the browser that asked for the code (WHIT-2260).
         // 140: reporting a problem on a workspace's public page, by the host or by the page's key (WHIT-2180).
-        self::assertLessThanOrEqual(140, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 142: the sign-in provider linking a person who agreed there, and reading whom it may know; signed by its key (WHIT-2340).
+        self::assertLessThanOrEqual(142, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

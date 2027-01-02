@@ -64,9 +64,10 @@ final class PrivatePeopleListsTest extends TestCase
         'Core/Tenant/WorkspaceOwners.php',
     ];
 
-    /** Not reached by a connected AI app: the data feed has its own keys, an owner's copy of the workspace has no permission slug, the emails about its deletion go to its own people, the seeder is a command, and only a signed-in person puts somebody in a role that reads visit records (staff, never a private person). */
+    /** Not reached by a connected AI app: the sign-in provider's list of who can use the installation has its own signed token and its own choice by the operator, the data feed has its own keys, an owner's copy of the workspace has no permission slug, the emails about its deletion go to its own people, the seeder is a command, and only a signed-in person puts somebody in a role that reads visit records (staff, never a private person). */
     private const NOT_FOR_AI_APPS = [
         'Api/GivenPermissionsApiHandler.php',
+        'Core/Identity/AiAppMatch.php',
         'Core/Report/Feed/Datasets/StaffDataset.php',
         'Core/Tenant/Deletion/DeletionNotifier.php',
         'Core/Tenant/Export/WorkspaceExporter.php',

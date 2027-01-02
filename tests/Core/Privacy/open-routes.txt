@@ -59,6 +59,7 @@ POST /api/email/request-verification
 POST /api/email/verify
 GET /api/health
 POST /api/identity/account-events
+GET /api/identity/people
 GET /api/instance/status
 GET /api/invitations/accept
 POST /api/invitations/accept
@@ -67,6 +68,7 @@ GET /api/languages
 POST /api/login
 POST /api/login/2fa
 GET /api/navigation/hidden
+POST /api/oauth/link
 GET /api/openapi.json
 POST /api/payments/webhook/{provider}
 GET /api/public/booking/{workspace}

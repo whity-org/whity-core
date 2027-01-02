@@ -7,6 +7,8 @@ namespace Whity\Mcp\Auth\OAuth;
 use PDO;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Core\Http\HttpClient;
+use Whity\Core\Identity\AiAppMatch;
+use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -42,6 +44,14 @@ use Whity\Core\Response;
  * (`linked: false`), so the consent screen can tell the person to sign in to
  * Whity once first.
  *
+ * Where the operator lets the provider match people by email (WHIT-2340,
+ * {@see AiAppMatch}), the assertion may also carry `email` with
+ * `email_verified: true`. For an unlinked subject whose address safely belongs
+ * to one person here, the answer is `linked: false` with `linkable: true` and
+ * that person's workspaces, so the consent screen can offer them. Nothing is
+ * saved: {@see OAuthPeopleHandler::link()} does that after the person agrees.
+ * Anybody else gets the same answer as with the choice off.
+ *
  * Answers 404 while OAuth is off, like the protected-resource metadata, and a
  * bare 401 for any assertion that does not verify, saying nothing about why.
  */
@@ -67,16 +77,17 @@ final class OAuthWorkspacesHandler
         private readonly ?IssuerJwtVerifier $verifier,
         private readonly ?string $audience,
         private readonly PDO $db,
+        private readonly ?AiAppMatch $match = null,
     ) {}
 
     /**
      * On when {@see ProtectedResource} is (an issuer and APP_URL both set).
      * Given a resolver (WHIT-1623), the issuer is read on each request.
      */
-    public static function fromEnv(ProtectedResource $resource, string $appUrl, HttpClient $http, JwksProvider $jwks, PDO $db, ?OAuthIssuer $issuer = null): self
+    public static function fromEnv(ProtectedResource $resource, string $appUrl, HttpClient $http, JwksProvider $jwks, PDO $db, ?OAuthIssuer $issuer = null, ?AiAppMatch $match = null): self
     {
         $verifier = IssuerJwtVerifier::fromEnv($resource, $http, $jwks, $issuer);
-        return new self($verifier, $verifier === null ? null : self::audienceFor($appUrl), $db);
+        return new self($verifier, $verifier === null ? null : self::audienceFor($appUrl), $db, $match);
     }
 
     /** The URL an assertion's `aud` must name, or null with no APP_URL. */
@@ -98,8 +109,9 @@ final class OAuthWorkspacesHandler
             return Response::error('Not found', 404);
         }
 
-        $subject = $this->subject($request);
-        if ($subject === null) {
+        $claims = self::assertion($request, $this->verifier, $this->audience, self::ASSERTION_TYPE, self::MAX_LIFETIME_SECONDS);
+        $subject = $claims['sub'] ?? null;
+        if ($claims === null || !is_string($subject) || $subject === '') {
             return Response::error('Unauthorized', 401)->withHeaders([
                 'WWW-Authenticate' => 'Bearer error="invalid_token"',
                 'Cache-Control'    => 'no-store',
@@ -109,34 +121,60 @@ final class OAuthWorkspacesHandler
         $link = (new ExternalIdentityRepository($this->db))
             ->findGlobalByIssuerSubject($issuer, $subject);
 
-        $body = $link === null
-            ? ['linked' => false, 'workspaces' => [], 'several' => true]
-            : ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id']), 'several' => true];
+        $email = $link === null && $this->match?->on() === true ? self::provenEmail($claims) : null;
+        $match = $email === null ? null : $this->match?->find($issuer, $email);
+
+        $body = match (true) {
+            $link === null && $match !== null => ['linked' => false, 'linkable' => true, 'workspaces' => self::workspacesOf($this->db, $match), 'several' => true],
+            $link === null => ['linked' => false, 'workspaces' => [], 'several' => true],
+            default => ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id']), 'several' => true],
+        };
 
         return Response::json($body)->withHeaders(['Cache-Control' => 'no-store']);
     }
 
-    /** The assertion's verified `sub`, or null when it does not verify. */
-    private function subject(Request $request): ?string
+    /**
+     * The claims of the signed assertion in the Authorization header, or null
+     * when it does not verify or lives too long. Shared with the other routes the
+     * provider calls ({@see OAuthPeopleHandler}).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function assertion(Request $request, IssuerJwtVerifier $verifier, string $audience, string $type, int $lifetime): ?array
     {
         $header = trim((string) $request->getHeader('Authorization'));
         if (!preg_match('/^Bearer\s+(\S+)$/i', $header, $m)) {
             return null;
         }
 
-        $claims = $this->verifier?->verify($m[1], (string) $this->audience, self::ASSERTION_TYPE);
+        $claims = $verifier->verify($m[1], $audience, $type);
         if ($claims === null) {
             return null;
         }
 
         $iat = $claims['iat'] ?? null;
         $exp = $claims['exp'] ?? null;
-        if (!is_int($iat) || !is_int($exp) || $exp - $iat > self::MAX_LIFETIME_SECONDS) {
+        if (!is_int($iat) || !is_int($exp) || $exp - $iat > $lifetime) {
             return null;
         }
 
-        $sub = $claims['sub'] ?? null;
-        return is_string($sub) && $sub !== '' ? $sub : null;
+        return $claims;
+    }
+
+    /**
+     * The address the provider says this person has shown there, or null.
+     *
+     * @param array<string, mixed> $claims
+     */
+    public static function provenEmail(array $claims): ?string
+    {
+        $email = $claims['email'] ?? null;
+        if (($claims['email_verified'] ?? null) !== true || !is_string($email)) {
+            return null;
+        }
+        $email = EmailAddress::normalise($email);
+
+        return $email !== '' && strlen($email) <= 255 ? $email : null;
     }
 
     /**

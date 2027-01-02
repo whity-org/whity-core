@@ -10679,6 +10679,9 @@ $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $mcpWorkspaceChoices,
     $mcpOAuthIssuer,
 );
+// WHIT-2340: the operator may let the provider match people by email, for AI
+// apps. One rule for the question, the link and the counts on the settings page.
+$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker);
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
 // the issuer's key is the authorisation. 404 while OAuth is off.
@@ -10689,8 +10692,23 @@ $mcpOAuthWorkspacesHandler = \Whity\Mcp\Auth\OAuth\OAuthWorkspacesHandler::fromE
     $mcpOAuthJwks,
     $db->getPdo(),
     $mcpOAuthIssuer,
+    $aiAppMatch,
 );
 $router->register('GET', '/api/oauth/workspaces', [$mcpOAuthWorkspacesHandler, 'list']);
+$mcpOAuthPeopleHandler = \Whity\Mcp\Auth\OAuth\OAuthPeopleHandler::fromEnv(
+    $mcpProtectedResource,
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    new \Whity\Core\Http\HttpFetcher(),
+    $mcpOAuthJwks,
+    $db->getPdo(),
+    $aiAppMatch,
+    $mcpOAuthIssuer,
+    $auditLogger,
+);
+$router->register('POST', '/api/oauth/link', [$mcpOAuthPeopleHandler, 'link']);
+$router->register('GET', '/api/identity/people', [$mcpOAuthPeopleHandler, 'people']);
+$aiAppMatchHandler = new \Whity\Api\AiAppMatchApiHandler($aiAppMatch, $roleChecker, $mcpOAuthIssuer);
+$router->register('GET', '/api/settings/ai-app-match', [$aiAppMatchHandler, 'counts'], null, null, CorePermissions::SETTINGS_MANAGE);
 // WHIT-1635: Whity ID pushes a signed event when a person closes, reopens or
 // deletes their account (RFC 8935). Closing ends their sessions here; deleting
 // removes the sign-in link. The issuer's key is the authorisation; 404 while
