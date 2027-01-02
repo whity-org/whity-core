@@ -123,6 +123,28 @@ SSO has a global kill-switch, `auth.sso_enabled` (Global Settings), default
 sign-in instance-wide (both operator and tenant IdPs) and empties the login
 button list. Manage it under **Admin → Settings → Global**.
 
+### Several services beside each other
+
+With more than one provider on, **Settings → Single sign-on → On the sign-in
+page**, in the platform's own workspace, decides how people see them:
+
+- **The order**, with Move up and Move down. It is the same on the sign-in,
+  sign-up, join, form and invitation pages and in My settings, and it also
+  orders a workspace's own providers. Untouched, it is the order by provider key.
+- **Which button is filled.** Where the services are the only way in, the first
+  of several is the filled button. Beside an email form (a password, an emailed
+  code, or sign-up by email) the form's own button is the filled one and every
+  service is outline. A service on its own is always outline.
+- **A line and a link** under the buttons, in English and Arabic, such as "Used
+  Orbit before? Use it again." Plain text, up to 120 characters for the line and
+  60 for the link's words. The link is a page on this site (starts with `/`) or
+  an `https://` address; the server refuses anything else. Empty shows nothing.
+
+The pages say that a button also creates a workspace only where it does: the
+server's own provider, with `auth.sso_self_provision_workspace` on. A sign-in
+that fails is explained by the buttons and stays there until the person does
+something.
+
 ### A provider for AI apps only
 
 An installation can keep its own sign-in and still let AI apps that sign in at
@@ -218,6 +240,9 @@ claim on the email's domain. A tenant IdP can never reach another tenant.
 | `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See above. |
 | `auth.ai_app_email_match` | `false` | The operator's provider may read who belongs here, and people are linked for AI apps when both sides have confirmed the same address. See above. |
 | `auth.ai_app_email_match_who` | `members` | Whose people that covers: `members`, or `members_customers`. |
+| `auth.sign_in_order` | empty | Provider keys with commas between them, first one first. |
+| `auth.sign_in_note_en`, `auth.sign_in_note_ar` | empty | The line under the buttons. |
+| `auth.sign_in_link_url`, `auth.sign_in_link_en`, `auth.sign_in_link_ar` | empty | The link beside that line: its address and its words. |
 | `auth.self_registration_enabled` | `false` | Whether public self-registration (new workspace signup) is open. |
 | `auth.registration_approval_required` | `true` | Whether new signups start pending admin approval. |
 

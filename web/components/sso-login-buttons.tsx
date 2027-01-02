@@ -21,6 +21,29 @@ export interface SsoProvider {
   display_names?: Record<string, string> | null;
   /** WHIT-1595: the provider's own icon, an https address or a path on this site. */
   icon_url?: string | null;
+  /** WHIT-2344: somebody new who signs in with it may make a workspace of their own here. */
+  creates_workspace?: boolean;
+}
+
+/** WHIT-2344: what the operator wrote under the buttons: one line, one link, or nothing. */
+export interface BesideServices {
+  note?: Record<string, string> | null;
+  link?: { url: string; text: Record<string, string> } | null;
+}
+
+/** The two fields as the server sends them, on the providers list and on a join page. */
+export function readBeside(body: unknown): BesideServices {
+  const raw = (body && typeof body === 'object' ? body : {}) as {
+    sign_in_note?: BesideServices['note'];
+    sign_in_link?: BesideServices['link'];
+  };
+  return { note: raw.sign_in_note ?? null, link: raw.sign_in_link ?? null };
+}
+
+/** The reader's language, else whichever language the operator wrote. */
+function inReadersLanguage(text: Record<string, string> | null | undefined, language: string | null): string | null {
+  const base = (language ?? '').toLowerCase().split('-')[0] ?? '';
+  return text?.[base] || text?.en || text?.ar || null;
 }
 
 /**
@@ -60,9 +83,76 @@ function startUrl(
 /** WHIT-1549: sends the browser on to the operator's Whity ID, where a person keeps their own addresses. */
 export const WHITY_ID_ADDRESSES_HREF = '/api/v1/auth/sso/email-addresses';
 
+/**
+ * The services beside each other, in the operator's order, with the operator's
+ * line and link under them (WHIT-2344). Shared by every page that offers them.
+ *
+ * `onlyWay`: nothing else on the page has a main button. Of several services
+ * the first is then the filled one. Beside an email form the form's button is
+ * the main one, and a service on its own looks as it always did: outline.
+ */
+export function SignInServices({
+  providers,
+  href,
+  testId,
+  onlyWay,
+  beside,
+}: {
+  providers: SsoProvider[];
+  href: (providerKey: string) => string;
+  /** The start of each button's test id. */
+  testId: string;
+  onlyWay: boolean;
+  beside: BesideServices;
+}) {
+  const t = useTranslation('auth');
+  const language = useLanguageCode();
+  const note = inReadersLanguage(beside.note, language);
+  const linkText = inReadersLanguage(beside.link?.text, language);
+
+  return (
+    <>
+      {providers.map((provider, index) => {
+        const filled = onlyWay && providers.length > 1 && index === 0;
+        return (
+          <Button
+            key={provider.provider_key}
+            asChild
+            variant={filled ? 'default' : 'outline'}
+            className="w-full gap-2"
+            data-testid={`${testId}-${provider.provider_key}`}
+          >
+            <a href={href(provider.provider_key)}>
+              <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} filled={filled} />
+              {t('sso.signInWith', 'Continue with {provider}', {
+                provider: providerName(provider, language),
+              })}
+            </a>
+          </Button>
+        );
+      })}
+      {(note !== null || (beside.link && linkText !== null)) && (
+        <p className="text-center text-sm text-muted-foreground" dir="auto" data-testid="sign-in-note">
+          {note}
+          {beside.link && linkText !== null && (
+            <>
+              {note !== null && ' '}
+              <a href={beside.link.url} className="font-medium text-link hover:underline">
+                {linkText}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** What the sign-in, sign-up and invitation pages learn from the providers list. */
 export interface SsoSignInInfo {
   providers: SsoProvider[];
+  /** WHIT-2344: every service here makes a newcomer's workspace too, so a page may say so. */
+  createsWorkspace: boolean;
   /** False when the server signs people in only through its identity provider (WHIT-1168). */
   passwordSignIn: boolean;
   /**
@@ -112,7 +202,16 @@ function readEmailCode(body: unknown): Pick<SsoSignInInfo, 'emailCode' | 'botChe
   };
 }
 
-export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; iconUrl?: string | null }) {
+export function ProviderIcon({
+  providerKey,
+  iconUrl,
+  filled = false,
+}: {
+  providerKey: string;
+  iconUrl?: string | null;
+  /** On the main button, where a mark in the brand colour would not show. */
+  filled?: boolean;
+}) {
   // WHIT-1595: a provider's own icon wins, so a white-labelled Whity ID shows its brand.
   if (typeof iconUrl === 'string' && iconUrl !== '') {
     // eslint-disable-next-line @next/next/no-img-element -- a provider's icon from its own address
@@ -120,7 +219,7 @@ export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; ic
   }
   if (providerKey === 'google') return <IconBrandGoogle className="h-4 w-4" aria-hidden="true" />;
   // Whity ID, the Whity identity service, keyed whity_id (SSO provider keys are [a-z0-9_]+).
-  if (providerKey === 'whity_id') return <Mark size={16} label="" />;
+  if (providerKey === 'whity_id') return <Mark size={16} label="" tone={filled ? 'onbrand' : 'auto'} />;
   if (providerKey === 'microsoft') return <IconBrandWindows className="h-4 w-4" aria-hidden="true" />;
   return <IconLock className="h-4 w-4" aria-hidden="true" />;
 }
@@ -138,6 +237,7 @@ export function SsoLoginButtons({
   form,
   choose,
   next,
+  codeForm = false,
 }: {
   /** Told once the list is in, so the page can drop the password form when it is off. */
   onLoaded?: (info: SsoSignInInfo) => void;
@@ -151,9 +251,13 @@ export function SsoLoginButtons({
   choose?: boolean;
   /** The page to open afterwards (WHIT-2342). A form or an invitation has its own way back. */
   next?: string;
+  /** The page shows the emailed-code form when the server has it, so that form has the main button. */
+  codeForm?: boolean;
 } = {}) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
+  const [beside, setBeside] = useState<BesideServices>({});
+  const [emailCode, setEmailCode] = useState(false);
   const [providers, setProviders] = useState<SsoProvider[]>([]);
   const [passwordSignIn, setPasswordSignIn] = useState(true);
 
@@ -182,7 +286,15 @@ export function SsoLoginButtons({
         if (!cancelled) {
           setProviders(valid);
           setPasswordSignIn(passwords);
-          onLoaded?.({ providers: valid, passwordSignIn: passwords, signUp: readSignUpHint(body), ...readEmailCode(body) });
+          setBeside(readBeside(body));
+          setEmailCode(readEmailCode(body).emailCode);
+          onLoaded?.({
+            providers: valid,
+            createsWorkspace: valid.length > 0 && valid.every((p) => p.creates_workspace === true),
+            passwordSignIn: passwords,
+            signUp: readSignUpHint(body),
+            ...readEmailCode(body),
+          });
         }
       } catch {
         // Fail closed: no buttons rendered if the listing is unavailable.
@@ -201,23 +313,14 @@ export function SsoLoginButtons({
   }
 
   return (
-    <div className="space-y-3" data-testid="sso-login-buttons">
-      {providers.map((provider) => (
-        <Button
-          key={provider.provider_key}
-          asChild
-          variant="outline"
-          className="w-full gap-2"
-          data-testid={`sso-start-${provider.provider_key}`}
-        >
-          <a href={startUrl(provider.provider_key, { invite, form, choose, next, language })}>
-            <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
-            {t('sso.signInWith', 'Continue with {provider}', {
-              provider: providerName(provider, language),
-            })}
-          </a>
-        </Button>
-      ))}
+    <div className="flex flex-col gap-3" data-testid="sso-login-buttons">
+      <SignInServices
+        providers={providers}
+        href={(key) => startUrl(key, { invite, form, choose, next, language })}
+        testId="sso-start"
+        onlyWay={!passwordSignIn && !(codeForm && emailCode)}
+        beside={beside}
+      />
       {passwordSignIn ? (
         <div className="flex items-center gap-3">
           <span className="h-px flex-1 bg-border" />

@@ -197,6 +197,34 @@ final class MeIdentitiesApiHandlerRealEngineTest extends TestCase
         self::assertSame(204, $removed->getStatusCode());
     }
 
+    /**
+     * WHIT-2344: two services are linked. Removing one leaves the other, but a
+     * link whose service the operator switched off is no way in.
+     */
+    public function testOfTwoLinkedServicesTheOneThatStillOpensStays(): void
+    {
+        $providers = new \Whity\Core\Identity\IdentityProviderRepository($this->pdo);
+        $add = static fn (string $key): int => $providers->insert(0, [
+            'provider_key' => $key, 'display_name' => $key, 'client_id' => 'c', 'client_secret_encrypted' => null,
+            'issuer' => 'https://' . str_replace('_', '-', $key) . '.example.test', 'discovery_url' => null, 'scopes' => 'openid', 'enabled' => true,
+        ]);
+        $add('google');
+        $orbit = $add('whity_id');
+        $ssoOnly = $this->seedProfile('two-services', '');
+        $google = $this->identities->link($ssoOnly, 'google', 'iss-g', 'sub-g', 's@example.test');
+        $second = $this->identities->link($ssoOnly, 'whity_id', 'iss-o', 'sub-o', 's@example.test');
+        $unlink = fn (int $id): int => $this->handlerFor($ssoOnly)->unlink(new Request('DELETE', '/api/me/identities/' . $id, [], ''), ['id' => (string) $id])->getStatusCode();
+
+        $providers->update($orbit, 0, ['enabled' => false]);
+        self::assertSame(409, $unlink($google), 'the other service is switched off');
+        self::assertCount(2, $this->identities->findByProfileId($ssoOnly));
+
+        $providers->update($orbit, 0, ['enabled' => true]);
+        self::assertSame(204, $unlink($google));
+        self::assertSame([$second], array_map(static fn (array $r): int => (int) $r['id'], $this->identities->findByProfileId($ssoOnly)));
+        self::assertSame(409, $unlink($second), 'the last one');
+    }
+
     public function testCannotUnlinkLastIdentityOfPasswordlessAccount(): void
     {
         // Passwordless (SSO-provisioned) profile with a single linked identity.

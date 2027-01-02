@@ -256089,6 +256089,34 @@
                                     "$ref": "#/components/schemas/SignupJoinProvider"
                                 }
                             },
+                            "sign_in_note": {
+                                "type": "object",
+                                "nullable": true,
+                                "additionalProperties": {
+                                    "type": "string"
+                                },
+                                "description": "The operator's short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none."
+                            },
+                            "sign_in_link": {
+                                "type": "object",
+                                "nullable": true,
+                                "description": "The operator's link beside that line: a path on this site or an https address, and its words per language code. Null when there is none.",
+                                "properties": {
+                                    "url": {
+                                        "type": "string"
+                                    },
+                                    "text": {
+                                        "type": "object",
+                                        "additionalProperties": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "url",
+                                    "text"
+                                ]
+                            },
                             "brand": {
                                 "nullable": true,
                                 "allOf": [
@@ -266087,13 +266115,18 @@
                         "type": "string",
                         "nullable": true,
                         "description": "WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon."
+                    },
+                    "creates_workspace": {
+                        "type": "boolean",
+                        "description": "WHIT-2344: somebody new who signs in with it may make a workspace of their own here."
                     }
                 },
                 "required": [
                     "provider_key",
                     "display_name",
                     "display_names",
-                    "icon_url"
+                    "icon_url",
+                    "creates_workspace"
                 ]
             },
             "SsoProviderListResponse": {
@@ -266104,6 +266137,34 @@
                         "items": {
                             "$ref": "#/components/schemas/SsoProvider"
                         }
+                    },
+                    "sign_in_note": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The operator's short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none."
+                    },
+                    "sign_in_link": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The operator's link beside that line: a path on this site or an https address, and its words per language code. Null when there is none.",
+                        "properties": {
+                            "url": {
+                                "type": "string"
+                            },
+                            "text": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "url",
+                            "text"
+                        ]
                     },
                     "password_sign_in": {
                         "type": "boolean"

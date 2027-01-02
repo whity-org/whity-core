@@ -6433,7 +6433,8 @@ final class CoreApiSchemas
                 'display_name' => self::str(),
                 'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
-            ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
+                'creates_workspace' => self::bool() + ['description' => 'WHIT-2344: somebody new who signs in with it may make a workspace of their own here.'],
+            ], ['provider_key', 'display_name', 'display_names', 'icon_url', 'creates_workspace']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
             // only through these providers; pages then drop the password form.
             // WHIT-1420: what a Whity Desktop device reads to reconcile its plugins.
@@ -6476,7 +6477,13 @@ final class CoreApiSchemas
                 ], ['sequence', 'issuedAt', 'expiresAt', 'envelope']), ['nullable' => true]),
             ], ['data']),
             'SsoProviderListResponse' => self::object([
+                // WHIT-2344: in the order the operator set.
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SsoProvider')],
+                'sign_in_note' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string'], 'description' => 'The operator\'s short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none.'],
+                'sign_in_link' => ['type' => 'object', 'nullable' => true, 'description' => 'The operator\'s link beside that line: a path on this site or an https address, and its words per language code. Null when there is none.', 'properties' => [
+                    'url' => self::str(),
+                    'text' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                ], 'required' => ['url', 'text']],
                 'password_sign_in' => self::bool(),
                 // What "New here?" on the sign-in page points to: workspace
                 // sign-up when the operator opened it, else the one
@@ -16517,6 +16524,11 @@ final class CoreApiSchemas
                 // The operator's sign-in providers a visitor may join with: link
                 // to GET /api/v1/auth/sso/{provider_key}/start?join={workspace_slug}.
                 'providers' => ['type' => 'array', 'items' => SchemaBuilder::ref('SignupJoinProvider')],
+                'sign_in_note' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string'], 'description' => 'The operator\'s short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none.'],
+                'sign_in_link' => ['type' => 'object', 'nullable' => true, 'description' => 'The operator\'s link beside that line: a path on this site or an https address, and its words per language code. Null when there is none.', 'properties' => [
+                    'url' => self::str(),
+                    'text' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                ], 'required' => ['url', 'text']],
                 'brand' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PublicWorkspaceBrand')], 'description' => 'The workspace logo and colour for the page (WHIT-1044).'],
             ], [
                 'workspace_name', 'workspace_slug', 'approval_required', 'allowed_domains', 'bot_check',

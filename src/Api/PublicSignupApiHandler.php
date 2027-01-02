@@ -141,6 +141,7 @@ final class PublicSignupApiHandler
                 ? null
                 : (\Whity\Core\Identity\PasswordSignIn::allowed($this->globalSettings) ? 'bot_check_unavailable' : 'password_sign_in_off'),
             'providers' => $this->joinProviders(),
+            ...($this->joinProviders?->beside() ?? ['sign_in_note' => null, 'sign_in_link' => null]),
             'brand' => $this->brandFor((int) $workspace['id'], (string) $workspace['name']),
         ]], 200)->withHeaders(['Cache-Control' => 'public, no-cache']);
     }

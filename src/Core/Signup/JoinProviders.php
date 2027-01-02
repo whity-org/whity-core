@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Core\Signup;
 
 use Whity\Core\Identity\IdentityProviderRepository;
+use Whity\Core\Identity\SignInServices;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -36,7 +38,7 @@ final class JoinProviders
             }
 
             $out = [];
-            foreach ($this->idps->listForTenant(self::SYSTEM_TENANT_ID) as $row) {
+            foreach (SignInServices::inOrder($this->idps->listForTenant(self::SYSTEM_TENANT_ID), $this->settings) as $row) {
                 if (($row['enabled'] ?? false) === true) {
                     $out[] = [
                         'provider_key' => (string) $row['provider_key'],
@@ -53,6 +55,22 @@ final class JoinProviders
             error_log('[customer-signup] provider list failed: ' . $e->getMessage());
 
             return [];
+        }
+    }
+
+    /**
+     * The operator's line and link under these buttons (WHIT-2344), each null when there is none.
+     *
+     * @return array{sign_in_note: array<string, string>|null, sign_in_link: array{url: string, text: array<string, string>}|null}
+     */
+    public function beside(): array
+    {
+        try {
+            return ['sign_in_note' => SignInServices::note($this->settings), 'sign_in_link' => SignInServices::link($this->settings)];
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[customer-signup] sign-in line failed', $e);
+
+            return ['sign_in_note' => null, 'sign_in_link' => null];
         }
     }
 }

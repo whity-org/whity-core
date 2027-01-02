@@ -30,6 +30,7 @@ import {
 } from '../settings-shared';
 import { useSettingsRefusal } from '../use-settings-refusal';
 import { WhityIdConnectCard } from '@/components/admin/whity-id-connect-card';
+import { SignInServicesCard } from '@/components/admin/sign-in-services-card';
 
 /** Only the system tenant (id 0) is the operator/global scope. */
 const SYSTEM_TENANT_ID = 0;
@@ -396,6 +397,11 @@ export default function SsoProvidersPage() {
             </Card>
           ))}
         </div>
+      )}
+
+      {/* WHIT-2344: how the services look beside each other. */}
+      {isSystemTenant && providers !== null && providers.length > 0 && (
+        <SignInServicesCard providers={providers} addToast={addToast} />
       )}
     </div>
   );

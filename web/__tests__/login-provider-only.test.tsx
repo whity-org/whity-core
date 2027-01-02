@@ -18,13 +18,14 @@ jest.mock('next/navigation', () => ({
 
 // The buttons report what the providers list said; the real one fetches it.
 let passwordSignIn = true;
+let createsWorkspace = true;
 jest.mock('@/components/sso-login-buttons', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { useEffect } = require('react');
   return {
-    SsoLoginButtons: ({ onLoaded, form, choose }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean; signUp: { workspace: boolean; joinSlug: string | null } }) => void; form?: string; choose?: boolean }) => {
+    SsoLoginButtons: ({ onLoaded, form, choose }: { onLoaded?: (info: { providers: unknown[]; passwordSignIn: boolean; createsWorkspace: boolean; signUp: { workspace: boolean; joinSlug: string | null } }) => void; form?: string; choose?: boolean }) => {
       useEffect(() => {
-        onLoaded?.({ providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], passwordSignIn, signUp: { workspace: true, joinSlug: null } });
+        onLoaded?.({ providers: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], passwordSignIn, createsWorkspace, signUp: { workspace: true, joinSlug: null } });
       }, [onLoaded]);
       return <span data-testid="sso-buttons" data-form={form ?? ''} data-choose={choose ? '1' : ''}>Continue with Whity ID</span>;
     },
@@ -69,6 +70,18 @@ describe('LoginPage when password sign-in is off', () => {
     expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
     expect(screen.queryByText('Forgot your password?')).not.toBeInTheDocument();
     expect(screen.queryByText('Create a workspace')).not.toBeInTheDocument();
+  });
+
+  // WHIT-2344: an installation that makes no workspaces never promises one.
+  test('says nothing about a workspace where the button makes none', async () => {
+    passwordSignIn = false;
+    createsWorkspace = false;
+    renderLogin();
+
+    await waitFor(() => expect(screen.queryByTestId('login-loading')).not.toBeInTheDocument());
+    expect(screen.getByText('Continue with Whity ID')).toBeInTheDocument();
+    expect(screen.queryByTestId('provider-only-note')).not.toBeInTheDocument();
+    createsWorkspace = true;
   });
 
   // #2355: signing in from a form's public link hands the form to the provider

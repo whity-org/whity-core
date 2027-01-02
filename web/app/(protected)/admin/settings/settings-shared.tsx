@@ -479,6 +479,37 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Works while single sign-on is off. On: signed-in people can link their account at this server’s identity provider in My settings › Password and two-step, so AI apps that sign in there can work for them. Nobody can use the provider to sign in, join, accept an invitation or confirm anything, and no sign-in page shows it. Off: nothing can be linked while single sign-on is off.'
       ),
     },
+    'auth.sign_in_order': {
+      label: t('settings.meta.auth.sign_in_order.label', 'Order of the sign-in services'),
+      help: t(
+        'settings.meta.auth.sign_in_order.help',
+        'People see the services in this order on the sign-in, sign-up, join, form and invitation pages. Where a page has no email form, the first one is the filled button.'
+      ),
+    },
+    'auth.sign_in_note_en': {
+      label: t('settings.meta.auth.sign_in_note_en.label', 'Line under the buttons, in English'),
+      help: t(
+        'settings.meta.auth.sign_in_note_en.help',
+        'Optional. One short line of plain text, such as: Used Orbit before? Use it again. Empty shows nothing.'
+      ),
+    },
+    'auth.sign_in_note_ar': {
+      label: t('settings.meta.auth.sign_in_note_ar.label', 'Line under the buttons, in Arabic'),
+      help: t('settings.meta.auth.sign_in_note_ar.help', 'If only one language is filled in, everyone sees that one.'),
+    },
+    'auth.sign_in_link_url': {
+      label: t('settings.meta.auth.sign_in_link_url.label', 'Link beside the line'),
+      help: t(
+        'settings.meta.auth.sign_in_link_url.help',
+        'Optional. A page on this site that starts with /, or an address that starts with https://. It shows only when it also has words.'
+      ),
+    },
+    'auth.sign_in_link_en': {
+      label: t('settings.meta.auth.sign_in_link_en.label', 'Words of the link, in English'),
+    },
+    'auth.sign_in_link_ar': {
+      label: t('settings.meta.auth.sign_in_link_ar.label', 'Words of the link, in Arabic'),
+    },
     'auth.ai_app_email_match': {
       label: t('settings.meta.auth.ai_app_email_match.label', 'Match people by email for AI apps'),
       help: t(
@@ -1070,7 +1101,11 @@ export function groupRegistry(registry: readonly RegistryEntry[], t: TranslateFn
   // conditional layout + write-only password + test-send), so they are excluded
   // from this generic form rather than dumped into "Other settings".
   const leftover = registry.filter(
-    (entry) => !claimed.has(entry.key) && !entry.key.startsWith('mail.')
+    (entry) =>
+      !claimed.has(entry.key) &&
+      !entry.key.startsWith('mail.') &&
+      // The order, line and link of the sign-in services have their own card under Single sign-on.
+      !entry.key.startsWith('auth.sign_in_')
   );
   if (leftover.length > 0) {
     sections.push({ section: otherSection(t), entries: leftover });

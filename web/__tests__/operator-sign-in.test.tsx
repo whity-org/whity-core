@@ -141,6 +141,69 @@ describe('linking Whity ID in Settings › Security', () => {
     });
   });
 
+  describe('with two services (WHIT-2344)', () => {
+    let linked: unknown[] = [];
+    beforeEach(() => {
+      linked = [];
+      del.mockReset();
+      del.mockResolvedValue({ response: { status: 204 } });
+      get.mockImplementation(async (path: string) => ({
+        data: {
+          data:
+            path === '/api/v1/auth/sso/providers'
+              ? [
+                  { provider_key: 'whity_id', display_name: 'Orbit', display_names: { ar: 'مدار' } },
+                  { provider_key: 'google', display_name: 'Google' },
+                ]
+              : linked,
+        },
+        response: { ok: true },
+      }));
+    });
+    const row = (id: number, key: string) => ({ id, provider_key: key, email: `${key}@example.test`, from_workspace: false });
+
+    test('offers both, and the other one once one is linked', async () => {
+      searchParams = new URLSearchParams();
+      const { unmount } = render(<IdentityLinkCard />);
+      expect((await screen.findAllByRole('link')).map((a) => a.getAttribute('href'))).toEqual([
+        '/api/v1/auth/sso/whity_id/start?link=1',
+        '/api/v1/auth/sso/google/start?link=1',
+      ]);
+      unmount();
+
+      linked = [row(1, 'whity_id')];
+      render(<IdentityLinkCard />);
+      expect((await screen.findAllByRole('link')).map((a) => a.textContent)).toEqual(['Link Google']);
+    });
+
+    test.each([
+      ['linked', 'google', 'Google is linked. You can now sign in with it too.'],
+      ['failed', 'whity_id', 'Orbit wasn’t linked. Try again.'],
+      ['already_linked', 'google', 'You already have an account at Google linked.'],
+      // An older server doesn't say which, and a made-up one is never repeated.
+      ['linked', null, 'Linked. From now on, sign in with it.'],
+      ['linked', '<b>x</b>', 'Linked. From now on, sign in with it.'],
+    ])('the result %s for %s names the right service', async (outcome, provider, words) => {
+      searchParams = new URLSearchParams({ identity_link: outcome, ...(provider !== null && { provider }) });
+      render(<IdentityLinkCard />);
+      expect(await screen.findByTestId('identity-link-outcome')).toHaveTextContent(words);
+    });
+
+    test('removing one leaves the other and offers the removed one again', async () => {
+      searchParams = new URLSearchParams();
+      linked = [row(1, 'whity_id'), row(2, 'google')];
+      render(<IdentityLinkCard />);
+      await screen.findByText('Google');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
+      expect(await screen.findByRole('link', { name: 'Link Orbit' })).toBeInTheDocument();
+      expect(del).toHaveBeenCalledWith('/api/v1/me/identities/{id}', { params: { path: { id: 1 } } });
+      expect(screen.getByText('google@example.test')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
+    });
+  });
+
   describe('when the operator keeps the provider for AI apps only (WHIT-2339)', () => {
     beforeEach(() => {
       get.mockImplementation(async (path: string, options?: { params?: { query?: { link?: string } } }) => ({

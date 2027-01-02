@@ -83,6 +83,8 @@ export default function RegisterPage() {
   // identity provider. The plugin from the link is remembered above either
   // way, and the welcome step starts its trial once the workspace exists.
   const [passwordSignIn, setPasswordSignIn] = useState(true);
+  // WHIT-2344: said only where the services here make a newcomer's workspace.
+  const [createsWorkspace, setCreatesWorkspace] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -451,13 +453,15 @@ export default function RegisterPage() {
       ) : !passwordSignIn ? (
         <div className="space-y-4" data-testid="register-provider-only">
           {demoNote}
-          <SsoLoginButtons />
-          <p className="text-center text-sm text-muted-foreground">
-            {t(
-              'register.providerOnly.note',
-              'Your account and your workspace are made in one go after you continue.'
-            )}
-          </p>
+          <SsoLoginButtons onLoaded={(info) => setCreatesWorkspace(info.createsWorkspace)} />
+          {createsWorkspace && (
+            <p className="text-center text-sm text-muted-foreground" data-testid="register-provider-only-note">
+              {t(
+                'register.providerOnly.note',
+                'Your account and your workspace are made in one go after you continue.'
+              )}
+            </p>
+          )}
           <p className="text-center text-sm text-muted-foreground">
             {t('register.signIn.prompt', 'Already have an account?')}{' '}
             <Link href="/login" className="font-medium text-link hover:underline">

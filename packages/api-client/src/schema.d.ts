@@ -46603,6 +46603,17 @@ export interface components {
                 /** @enum {string|null} */
                 email_signup_reason: "bot_check_unavailable" | "password_sign_in_off" | null;
                 providers: components["schemas"]["SignupJoinProvider"][];
+                /** @description The operator's short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none. */
+                sign_in_note?: {
+                    [key: string]: string;
+                } | null;
+                /** @description The operator's link beside that line: a path on this site or an https address, and its words per language code. Null when there is none. */
+                sign_in_link?: {
+                    url: string;
+                    text: {
+                        [key: string]: string;
+                    };
+                } | null;
                 /** @description The workspace logo and colour for the page (WHIT-1044). */
                 brand?: components["schemas"]["PublicWorkspaceBrand"] | null;
             };
@@ -49613,9 +49624,22 @@ export interface components {
             };
             /** @description WHIT-1595: the provider's own icon, an https address or a path on this site; null for the built-in icon. */
             icon_url: string | null;
+            /** @description WHIT-2344: somebody new who signs in with it may make a workspace of their own here. */
+            creates_workspace: boolean;
         };
         SsoProviderListResponse: {
             data: components["schemas"]["SsoProvider"][];
+            /** @description The operator's short line under the sign-in buttons, per language code (en, ar), plain text. Null when there is none. */
+            sign_in_note?: {
+                [key: string]: string;
+            } | null;
+            /** @description The operator's link beside that line: a path on this site or an https address, and its words per language code. Null when there is none. */
+            sign_in_link?: {
+                url: string;
+                text: {
+                    [key: string]: string;
+                };
+            } | null;
             password_sign_in: boolean;
             sign_up?: {
                 workspace: boolean;

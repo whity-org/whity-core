@@ -159,6 +159,22 @@ final class SettingsRegistry
     // See Api\SsoAuthHandler.
     public const SSO_LINK_ONLY = 'auth.sso_link_only';
 
+    // The sign-in services beside each other (WHIT-2344). Global/operator-level.
+    //   - order: provider keys with commas between them, first one first. One
+    //     that isn't named comes after those that are, by its key, so an empty
+    //     order is the order there always was.
+    //   - note_*: a short plain line under the buttons, in English and Arabic.
+    // See Core\Identity\SignInServices.
+    public const SIGN_IN_ORDER = 'auth.sign_in_order';
+    public const SIGN_IN_NOTE_EN = 'auth.sign_in_note_en';
+    public const SIGN_IN_NOTE_AR = 'auth.sign_in_note_ar';
+    public const SIGN_IN_NOTE_MAX = 120;
+    //   - link_*: one link beside that line, a page on this site or an https
+    //     address, with its own words. Shown only with an address and words.
+    public const SIGN_IN_LINK_URL = 'auth.sign_in_link_url';
+    public const SIGN_IN_LINK_EN = 'auth.sign_in_link_en';
+    public const SIGN_IN_LINK_AR = 'auth.sign_in_link_ar';
+    public const SIGN_IN_LINK_MAX = 60;
     // Matching people by email for their AI apps (WHIT-2340). Global/operator-level.
     // When 'true', the operator's sign-in provider may read who belongs to a
     // workspace here (name, email and language), and an AI app somebody allows
@@ -1402,6 +1418,12 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_LINK_ONLY,
+        self::SIGN_IN_ORDER,
+        self::SIGN_IN_NOTE_EN,
+        self::SIGN_IN_NOTE_AR,
+        self::SIGN_IN_LINK_URL,
+        self::SIGN_IN_LINK_EN,
+        self::SIGN_IN_LINK_AR,
         self::AI_APP_EMAIL_MATCH,
         self::AI_APP_EMAIL_MATCH_WHO,
         self::SSO_SELF_PROVISION_WORKSPACE,
@@ -1719,6 +1741,12 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED => 'true',
         self::SSO_ENABLED => 'true',
         self::SSO_LINK_ONLY => 'false',
+        self::SIGN_IN_ORDER => '',
+        self::SIGN_IN_NOTE_EN => '',
+        self::SIGN_IN_NOTE_AR => '',
+        self::SIGN_IN_LINK_URL => '',
+        self::SIGN_IN_LINK_EN => '',
+        self::SIGN_IN_LINK_AR => '',
         self::AI_APP_EMAIL_MATCH => 'false',
         self::AI_APP_EMAIL_MATCH_WHO => 'members',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
@@ -2397,6 +2425,12 @@ final class SettingsRegistry
             self::SELF_2FA_RECOVERY_ENABLED => self::validateBoolean($value, self::SELF_2FA_RECOVERY_ENABLED),
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_LINK_ONLY => self::validateBoolean($value, self::SSO_LINK_ONLY),
+            self::SIGN_IN_ORDER => self::validateSignInOrder($value),
+            self::SIGN_IN_NOTE_EN, self::SIGN_IN_NOTE_AR => self::validateSignInLine($value, $key, self::SIGN_IN_NOTE_MAX),
+            self::SIGN_IN_LINK_EN, self::SIGN_IN_LINK_AR => self::validateSignInLine($value, $key, self::SIGN_IN_LINK_MAX),
+            self::SIGN_IN_LINK_URL => \Whity\Core\Identity\SignInServices::isLinkAddress($value) || $value === ''
+                ? null
+                : self::SIGN_IN_LINK_URL . ' must be a path on this site that starts with /, or an https:// address.',
             self::AI_APP_EMAIL_MATCH => self::validateBoolean($value, self::AI_APP_EMAIL_MATCH),
             self::AI_APP_EMAIL_MATCH_WHO => self::validateEnum($key, $value),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
@@ -2689,6 +2723,28 @@ final class SettingsRegistry
     }
 
     /** A JSON list of distinct core tab ids from {@see CUSTOMER_AREA_TABS}. */
+    /** Provider keys with commas between them, each once; empty for the order without a choice (WHIT-2344). */
+    private static function validateSignInOrder(string $value): ?string
+    {
+        $keys = $value === '' ? [] : explode(',', $value);
+
+        return preg_match('/^(?:[a-z0-9_]{1,64}(?:,[a-z0-9_]{1,64}){0,19})?$/D', $value) === 1 && count(array_unique($keys)) === count($keys)
+            ? null
+            : self::SIGN_IN_ORDER . ' must match the pattern google,microsoft with each provider once.';
+    }
+
+    /** One short line of text: shown as it is written, never as HTML (WHIT-2344). */
+    private static function validateSignInLine(string $value, string $key, int $max): ?string
+    {
+        if (mb_strlen($value) > $max) {
+            return $key . ' must be at most ' . $max . ' characters.';
+        }
+
+        return preg_match('/[\p{Cc}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $value) === 0
+            ? null
+            : $key . ' must match the pattern of one line of plain text.';
+    }
+
     private static function validateCustomerAreaTabs(string $value, string $key): ?string
     {
         $list = json_decode($value, true);
