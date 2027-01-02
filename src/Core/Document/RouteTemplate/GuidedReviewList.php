@@ -13,6 +13,7 @@ use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteSeen;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
@@ -398,6 +399,15 @@ final class GuidedReviewList
      */
     public function all(int $tenantId, int $profileId): array
     {
+        return [
+            'applications' => array_map(static fn (array $one): array => array_diff_key($one, ['form_id' => true]), $this->applications($tenantId, $profileId)),
+            'answered' => $this->answered($tenantId, $profileId),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function applications(int $tenantId, int $profileId): array
+    {
         $people = [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)];
         $rows = [];
         foreach ($this->reached($tenantId, $people) as $row) {
@@ -406,9 +416,98 @@ final class GuidedReviewList
             }
         }
         $rows = array_filter($rows, fn (array $row): bool => $this->fits($tenantId, (int) $row['route_id']));
-        $applications = $rows === [] ? [] : $this->described($tenantId, $rows, $people);
 
-        return ['applications' => $applications, 'answered' => $this->answered($tenantId, $profileId)];
+        return $rows === [] ? [] : $this->described($tenantId, $rows, $people);
+    }
+
+    /** Applications on one page of {@see queue()}. */
+    public const QUEUE_PAGE = 50;
+
+    /** Who can have an application in {@see queue()}. */
+    public const WITH = ['you', 'reviewers', 'decision', 'applicant', 'others', 'certificate', 'nobody', 'finished'];
+
+    /**
+     * The same applications as {@see all()} in few words, for an AI app that works
+     * through them (WHIT-2357): the stage, who holds it, who was asked, by when,
+     * and for how long it has been there. The longest waiting first. Finished ones
+     * only when they are asked for, or one application is.
+     *
+     * @param array{with?: string, late?: bool, reviewer?: string, form_id?: int, submission_id?: int, min_days?: int} $filters
+     * @return array{applications: list<array<string, mixed>>, total: int}
+     */
+    public function queue(int $tenantId, int $profileId, array $filters = [], int $page = 1): array
+    {
+        $now = $this->now !== null ? ($this->now)() : gmdate('Y-m-d H:i:s');
+        $days = static fn (string $since): int => max(0, intdiv((int) strtotime($now . ' UTC') - (int) strtotime($since . ' UTC'), 86400));
+        $found = [];
+        foreach ($this->applications($tenantId, $profileId) as $one) {
+            $asked = $one['due_at'] === null ? null : ($this->opinionRows->waitedFor($tenantId, [(int) $one['route_id']])[(int) $one['route_id']] ?? null);
+            $due = $asked['due_at'] ?? null;
+            $late = $due !== null && $due < $now;
+            $waiting = $days((string) $one['since']);
+            $fits = (isset($filters['submission_id']) ? $one['subject_id'] === $filters['submission_id'] : ($one['with'] !== 'finished' || ($filters['with'] ?? null) === 'finished'))
+                && (!isset($filters['with']) || $one['with'] === $filters['with'])
+                && (!isset($filters['late']) || $late === $filters['late'])
+                && (!isset($filters['form_id']) || $one['form_id'] === $filters['form_id'])
+                && (!isset($filters['min_days']) || $waiting >= $filters['min_days'])
+                && (!isset($filters['reviewer']) || array_filter($asked['people'] ?? [], static fn (string $name): bool => mb_stripos($name, (string) $filters['reviewer']) !== false) !== []);
+            if ($fits) {
+                $found[] = [
+                    'route_id' => $one['route_id'],
+                    'submission_id' => $one['subject_id'],
+                    'form_id' => $one['form_id'],
+                    'headline' => $one['headline'],
+                    'form' => $one['form'],
+                    'reference' => $one['reference'],
+                    'applicant' => $one['applicant'],
+                    'sent_at' => $one['sent_at'],
+                    'with' => $one['with'],
+                    'since' => $one['since'],
+                    'waiting_days' => $waiting,
+                    'reviewers' => $asked['people'] ?? [],
+                    'answered' => $asked['answered'] ?? 0,
+                    'due_at' => $due,
+                    'late' => $late,
+                    'undecided' => $one['undecided'],
+                    'outcome' => $one['outcome'],
+                ];
+            }
+        }
+        usort($found, static fn (array $a, array $b): int => [$a['since'], $a['route_id']] <=> [$b['since'], $b['route_id']]);
+        $shown = array_slice($found, (max(1, $page) - 1) * self::QUEUE_PAGE, self::QUEUE_PAGE);
+
+        return ['applications' => $shown === [] ? [] : $this->withHolders($tenantId, $shown), 'total' => count($found)];
+    }
+
+    /**
+     * @param non-empty-list<array<string, mixed>> $applications
+     * @return list<array<string, mixed>>
+     */
+    private function withHolders(int $tenantId, array $applications): array
+    {
+        $ids = array_map(static fn (array $one): int => (int) $one['route_id'], $applications);
+        $stmt = $this->db->prepare(
+            'SELECT r.route_id, r.profile_id AS actor_profile_id, NULL AS submitted_by_profile_id, r.role, s.label
+               FROM document_route_recipients r
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
+              WHERE r.tenant_id = ? AND r.route_id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ') AND r.closed_by_event_id IS NULL
+              ORDER BY r.id ASC'
+        );
+        $stmt->execute([$tenantId, ...$ids]);
+        $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+        $names = $this->names($tenantId, $rows);
+        $seen = new RouteSeen($this->db);
+
+        return array_map(static function (array $one) use ($tenantId, $rows, $names, $seen): array {
+            $here = array_values(array_filter($rows, static fn (array $row): bool => (int) $row['route_id'] === (int) $one['route_id']));
+
+            return $one + [
+                // Null while the applicant has it: no stage does.
+                'stage' => ($here[0]['role'] ?? null) === RouteRecipientRepository::ROLE_STEP ? ($here[0]['label'] ?? null) : null,
+                'holders' => array_values(array_unique(array_filter(array_map(static fn (array $row): string => $names[(int) $row['actor_profile_id']] ?? '', $here), static fn (string $name): bool => $name !== ''))),
+                'state' => $seen->state($tenantId, (int) $one['route_id']),
+            ];
+        }, $applications);
     }
 
     /**
@@ -492,6 +591,7 @@ final class GuidedReviewList
                 'reference' => $row['reference'] !== null ? (string) $row['reference'] : null,
                 'applicant' => $row['submitted_by_profile_id'] !== null ? ($named[(int) $row['submitted_by_profile_id']] ?? null) : null,
                 'sent_at' => (string) $row['submitted_at'],
+                'form_id' => $formId,
                 'with' => $with,
                 'people' => array_map(static fn (int $id): string => $named[$id] ?? '', array_slice($who, 0, self::MOST_NAMED)),
                 'more' => max(0, count($who) - self::MOST_NAMED),

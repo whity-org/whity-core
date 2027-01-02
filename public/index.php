@@ -5834,12 +5834,13 @@ $guidedReviewList = new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $routeRecipientRepository,
     $formFieldRepository,
 );
-$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList, $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
+$guidedSendBack = new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
     $guidedReviewEmail,
     $routeStepRepository,
     $routeRecipientRepository,
     $formSentBackEmail,
-), $guidedDecision, $routeCertificates, new \Whity\Core\Document\RouteTemplate\ReviewSettled(
+);
+$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList, $guidedReviewEmail, $documentRouter, $guidedSendBack, $guidedDecision, $routeCertificates, new \Whity\Core\Document\RouteTemplate\ReviewSettled(
     $db->getPdo(),
     $routeOpinionRepository,
     $routeEventRepository,
@@ -5857,6 +5858,7 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList
 ), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters, $documentRenderClient));
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/me/reviews/all',                                [$guidedReviewsHandler, 'all'], null);
+$router->register('GET',  '/api/me/reviews/queue',                              [$guidedReviewsHandler, 'queue'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/settled',                  [$guidedReviewsHandler, 'settled'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/send-back',                [$guidedReviewsHandler, 'sendBack'], null);
@@ -5916,6 +5918,7 @@ $router->register('POST', '/api/route-questions/{id:\d+}/close',                
 $routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions, $roleChecker);
 $router->register('GET',  '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'list'],   null);
 $router->register('POST', '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'ask'],    null);
+$router->register('POST', '/api/routes/{routeId:\d+}/opinion-notes',           [$routeOpinionsHandler, 'chooseNotes'], null);
 $router->register('POST', '/api/route-opinions/{id:\d+}/cancel',               [$routeOpinionsHandler, 'cancel'], null);
 $router->register('POST', '/api/route-opinions/{id:\d+}/note',                 [$routeOpinionsHandler, 'note'],   null);
 $router->register('POST', '/api/route-opinions/{id:\d+}/answer',               [$routeOpinionsHandler, 'answer'], null);
@@ -10291,6 +10294,8 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 ))->registerOn($proposalDiffs);
 // WHIT-2294: a new task by its title, and its project by the name Taskaat has for it.
 (new \Whity\Core\Taskaat\TaskProposalPreviews($taskaatClient))->registerOn($proposalDiffs);
+// WHIT-2357: a review step shows the application, who is asked, and the email that goes out.
+(new \Whity\Core\Agent\ReviewProposalPreviews($db->getPdo(), $routeRepository, $documentRouter, $routeOpinions, $guidedReviewEmail, $guidedSendBack))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst);
@@ -10330,6 +10335,9 @@ $mcpToolsCallHandler->setChecksFirst([
     'POST /api/invitations'                                => $invitationsHandler->refusal(...),
     'POST /api/me/workspaces/{workspaceId}/invitations'    => $invitationsHandler->refusal(...),
     'POST /api/users/{id}/make-staff'                      => $usersHandler->makeStaffRefusal(...),
+    'POST /api/routes/{routeId}/opinions'                  => $routeOpinionsHandler->askRefusal(...),
+    'POST /api/routes/{routeId}/opinion-notes'             => $routeOpinionsHandler->chooseNotesRefusal(...),
+    'POST /api/routes/{routeId}/actions'                   => $routesHandler->actRefusal(...),
 ]);
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the

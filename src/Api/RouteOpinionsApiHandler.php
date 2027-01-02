@@ -13,12 +13,14 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * Opinions on a form submission while it is on a step (WHIT-1712).
  *
  *   GET  /api/v1/routes/{routeId}/opinions       what was asked and answered
  *   POST /api/v1/routes/{routeId}/opinions       ask people
+ *   POST /api/v1/routes/{routeId}/opinion-notes  choose about several notes at once
  *   POST /api/v1/route-opinions/{id}/cancel      take a request back
  *   POST /api/v1/route-opinions/{id}/note        keep, edit or remove a note
  *   POST /api/v1/route-opinions/{id}/answer      the reviewer's opinion
@@ -31,6 +33,8 @@ use Whity\Http\JsonBody;
  */
 final class RouteOpinionsApiHandler
 {
+    private const MAX_CHOICES = 200;
+
     public function __construct(
         private readonly RouteOpinions $opinions,
         /** WHIT-1856: who was invited is shown to people who may read invitations. Without it, only how many. */
@@ -49,30 +53,134 @@ final class RouteOpinionsApiHandler
     {
         return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
             $routeId = (int) ($params['routeId'] ?? 0);
-            if ($this->opinions->forCoordinator($tenantId, $callerId, $routeId) === null) {
-                return Response::error('Not found', 404);
+            $asked = $this->asked($request, $tenantId, $callerId, $routeId);
+            if ($asked instanceof Response) {
+                return $asked;
             }
-            $body = JsonBody::parsed($request);
-            $reviewers = $body['reviewers'] ?? null;
-            if (!is_array($reviewers) || !array_is_list($reviewers) || array_filter($reviewers, static fn (mixed $id): bool => !is_int($id)) !== []) {
-                return Response::error("'reviewers' must be a list of people", 422);
-            }
-            $days = $body['days'] ?? null;
-            if ($days !== null && !is_int($days)) {
-                return Response::error("'days' must be a whole number", 422);
-            }
-            $message = $body['message'] ?? null;
-            if ($message !== null && !is_string($message)) {
-                return Response::error("'message' must be text", 422);
-            }
-            $seen = $body['seen'] ?? null;
-            if ($seen !== null && !is_int($seen)) {
-                return Response::error("'seen' must be the route's 'state', a whole number", 422);
-            }
-            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message, $seen);
+            $this->opinions->ask($tenantId, $callerId, $routeId, $asked['reviewers'], $asked['days'], $asked['message'], $asked['seen']);
 
             return $this->shown($tenantId, $callerId, $routeId, 201);
         });
+    }
+
+    /**
+     * Why {@see self::ask()} would refuse this now, or null (WHIT-2357): nobody is
+     * asked to approve a request that can't be made. Nothing is written.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function askRefusal(Request $request, array $params): ?Response
+    {
+        $answer = $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $routeId = (int) ($params['routeId'] ?? 0);
+            $asked = $this->asked($request, $tenantId, $callerId, $routeId);
+            $askable = $asked instanceof Response ? null : $this->opinions->askable($tenantId, $callerId, $routeId);
+
+            return match (true) {
+                $asked instanceof Response => $asked,
+                $askable === null => Response::error('Only the person holding this now can do that. It may have moved on.', 422, ['code' => 'not_with_you']),
+                $asked['reviewers'] === [] => Response::error('Choose at least one person to ask.', 422, ['code' => 'choose_who_to_ask']),
+                array_diff($asked['reviewers'], array_keys($askable['people'])) !== [] => Response::error('One of these people cannot be asked for an opinion here.', 422, ['code' => 'can_not_be_asked']),
+                array_intersect($asked['reviewers'], $askable['asked']) !== [] => Response::error('One of these people has already been asked and has not answered yet.', 422, ['code' => 'asked_already']),
+                default => Response::json([]),
+            };
+        });
+
+        return $answer->getStatusCode() >= 400 ? $answer : null;
+    }
+
+    /** @return Response|array{reviewers: list<int>, days: ?int, message: ?string, seen: ?int} */
+    private function asked(Request $request, int $tenantId, int $callerId, int $routeId): Response|array
+    {
+        if ($this->opinions->forCoordinator($tenantId, $callerId, $routeId) === null) {
+            return Response::error('Not found', 404);
+        }
+        $body = JsonBody::parsed($request);
+        $reviewers = [];
+        $given = $body['reviewers'] ?? null;
+        foreach (is_array($given) && array_is_list($given) ? $given : [null] as $id) {
+            if (!is_int($id)) {
+                return Response::error("'reviewers' must be a list of people", 422);
+            }
+            $reviewers[] = $id;
+        }
+        $days = $body['days'] ?? null;
+        if ($days !== null && !is_int($days)) {
+            return Response::error("'days' must be a whole number", 422);
+        }
+        $message = $body['message'] ?? null;
+        if ($message !== null && !is_string($message)) {
+            return Response::error("'message' must be text", 422);
+        }
+        $seen = $body['seen'] ?? null;
+        if ($seen !== null && !is_int($seen)) {
+            return Response::error("'seen' must be the route's 'state', a whole number", 422);
+        }
+
+        return ['reviewers' => $reviewers, 'days' => $days, 'message' => $message, 'seen' => $seen];
+    }
+
+    /**
+     * Keep, reword or leave out any of an application's notes, all in one go
+     * (WHIT-2357). One that can't be done changes none of them.
+     *
+     * @param array<string, string> $params
+     */
+    public function chooseNotes(Request $request, array $params): Response
+    {
+        return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $routeId = (int) ($params['routeId'] ?? 0);
+            $choices = self::choices($request);
+            if ($choices instanceof Response) {
+                return $choices;
+            }
+
+            return $this->opinions->decideSeveral($tenantId, $callerId, $routeId, $choices)
+                ? $this->shown($tenantId, $callerId, $routeId, 200)
+                : Response::error('Not found', 404);
+        });
+    }
+
+    /**
+     * Why {@see self::chooseNotes()} would refuse this now, or null. Nothing is written.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function chooseNotesRefusal(Request $request, array $params): ?Response
+    {
+        $answer = $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $choices = self::choices($request);
+            if ($choices instanceof Response) {
+                return $choices;
+            }
+
+            return $this->opinions->decideSeveral($tenantId, $callerId, (int) ($params['routeId'] ?? 0), $choices, true)
+                ? Response::json([])
+                : Response::error('Not found', 404);
+        });
+
+        return $answer->getStatusCode() >= 400 ? $answer : null;
+    }
+
+    /** @return Response|non-empty-list<array{opinion_id: int, part: ?string, decision: string, text: ?string, seen: ?int}> */
+    private static function choices(Request $request): Response|array
+    {
+        $given = JsonBody::parsed($request)['choices'] ?? null;
+        $choices = [];
+        foreach (is_array($given) && array_is_list($given) ? $given : [] as $one) {
+            $part = is_array($one) ? ($one['part'] ?? null) : null;
+            $text = is_array($one) ? ($one['text'] ?? null) : null;
+            $seen = is_array($one) ? ($one['seen'] ?? null) : null;
+            if (!is_array($one) || !is_int($one['opinion_id'] ?? null) || !is_string($one['decision'] ?? null)
+                || ($part !== null && !is_string($part)) || ($text !== null && !is_string($text)) || ($seen !== null && !is_int($seen))) {
+                return Response::error("Each of 'choices' needs an 'opinion_id' and a 'decision'; 'part' and 'text' are text, and 'seen' the opinion's 'state'", 422);
+            }
+            $choices[] = ['opinion_id' => $one['opinion_id'], 'part' => $part, 'decision' => $one['decision'], 'text' => $text, 'seen' => $seen];
+        }
+
+        return $choices === [] || count($choices) > self::MAX_CHOICES
+            ? Response::error("'choices' must be a list of 1 to " . self::MAX_CHOICES, 422)
+            : $choices;
     }
 
     /** @param array<string, string> $params */
@@ -141,7 +249,8 @@ final class RouteOpinionsApiHandler
 
     private function shown(int $tenantId, int $callerId, int $routeId, int $status): Response
     {
-        $seesInvitations = $this->roleChecker?->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId) ?? false;
+        $seesInvitations = McpCallerScope::permits(McpCallerScope::active(), CorePermissions::USERS_READ, true)
+            && ($this->roleChecker?->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId) ?? false);
         $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId, $seesInvitations);
 
         return $data === null ? Response::error('Not found', 404) : Response::json(['data' => $data], $status);

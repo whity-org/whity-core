@@ -73,6 +73,49 @@ final class GuidedReviewsApiHandler
             : Response::json(['data' => $this->list->all(...$caller)]);
     }
 
+    /** The applications the caller reviews, in few words and with filters (WHIT-2357). */
+    public function queue(Request $request): Response
+    {
+        $caller = self::caller($request);
+        if ($caller === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $query = $_GET;
+        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $own);
+        $query = $own + $query;
+        $filters = [];
+        foreach (['form_id', 'submission_id', 'min_days', 'page'] as $number) {
+            $value = $query[$number] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+            if (!is_string($value) || preg_match('/^\d{1,9}$/', $value) !== 1) {
+                return Response::error("'{$number}' must be a whole number", 422);
+            }
+            $filters[$number] = (int) $value;
+        }
+        $with = $query['with'] ?? null;
+        if ($with !== null && $with !== '') {
+            if (!in_array($with, GuidedReviewList::WITH, true)) {
+                return Response::error("'with' must be one of: " . implode(', ', GuidedReviewList::WITH), 422);
+            }
+            $filters['with'] = $with;
+        }
+        $late = $query['late'] ?? null;
+        if ($late !== null && $late !== '') {
+            $filters['late'] = in_array($late, ['1', 'true'], true);
+        }
+        $reviewer = $query['reviewer'] ?? null;
+        if (is_string($reviewer) && trim($reviewer) !== '') {
+            $filters['reviewer'] = trim($reviewer);
+        }
+        $page = max(1, $filters['page'] ?? 1);
+        unset($filters['page']);
+        $found = $this->list->queue($caller[0], $caller[1], $filters, $page);
+
+        return Response::json(['data' => $found['applications'], 'total' => $found['total'], 'page' => $page, 'per_page' => GuidedReviewList::QUEUE_PAGE]);
+    }
+
     /**
      * For whoever holds or held a stage of it, themselves or for somebody away.
      * A reviewer who was asked for an opinion, and the applicant, get a 404.
