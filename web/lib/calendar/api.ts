@@ -26,6 +26,8 @@ export type CalendarServiceRequest = Schemas['CalendarServiceRequest'];
 export type CalendarSlot = Schemas['CalendarSlot'];
 export type CalendarBooking = Schemas['CalendarBooking'];
 /** WHIT-1449: what Make invoice made, and what happened to the deposit. */
+/** WHIT-2361: who a customer with only a name is, when Contacts has someone like them. */
+export type CalendarBookingInvoiceRequest = Schemas['CalendarBookingInvoiceRequest'];
 export type CalendarBookingInvoiceMade = Schemas['CalendarBookingInvoiceMade'];
 export type CalendarBookingCreateRequest = Schemas['CalendarBookingCreateRequest'];
 /** One service of a booking of several, and who does it (null: anyone). WHIT-1173. */
@@ -483,9 +485,9 @@ export const calendarApi = {
     ),
 
   /** WHIT-1449 (AP.26, MO.1): Make invoice; made once, the applied deposit as its payment. */
-  makeInvoice: async (bookingId: number) =>
+  makeInvoice: async (bookingId: number, who: CalendarBookingInvoiceRequest = {}) =>
     send<CalendarBookingInvoiceMade>(
-      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } } }),
+      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } }, body: who }),
       'The invoice could not be made'
     ),
 

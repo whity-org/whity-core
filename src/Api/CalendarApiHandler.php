@@ -590,10 +590,27 @@ final class CalendarApiHandler
             if ($this->bookingInvoices === null) {
                 throw new CalendarRejectedException('Invoices are not available here.', 503);
             }
-            $made = $this->bookingInvoices->make($tenantId, (int) $params['id'], $actor);
+            [$sameAs, $new] = self::whoItIs($request);
+            $made = $this->bookingInvoices->make($tenantId, (int) $params['id'], $actor, $sameAs, $new);
 
             return Response::json(['data' => $made], $made['repeated'] ? 200 : 201);
         });
+    }
+
+    /**
+     * Who a customer with only a name is, when Contacts has someone like them (WHIT-2361).
+     *
+     * @return array{0: ?int, 1: bool} the contact it is, or that it is someone new
+     */
+    private static function whoItIs(Request $request): array
+    {
+        $body = JsonBody::parsed($request);
+        $same = $body['contact_id'] ?? null;
+        if (($same !== null && (!is_int($same) || $same < 1)) || !is_bool($body['new_contact'] ?? false)) {
+            throw new CalendarRejectedException('contact_id is a contact\'s id, and new_contact is true or false.', 422);
+        }
+
+        return [$same, ($body['new_contact'] ?? false) === true];
     }
 
     public function setBookingInvoices(\Whity\Core\Calendar\BookingInvoices $bookingInvoices): void

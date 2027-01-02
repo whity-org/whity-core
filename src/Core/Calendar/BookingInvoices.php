@@ -10,7 +10,6 @@ use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Payments;
-use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Sdk\Hooks\Events;
 
@@ -91,9 +90,11 @@ final class BookingInvoices
     /**
      * The booking's invoice, made now or found, and what happened to its deposit.
      *
+     * @param ?int $sameAs for a customer who gave only a name: who of those {@see BookingCustomers} offered it is
+     * @param bool $newContact it is none of them
      * @return array{invoice: array{id: int, number: ?string, status: string}, repeated: bool, deposit: string}
      */
-    public function make(int $tenantId, int $bookingId, int $actor): array
+    public function make(int $tenantId, int $bookingId, int $actor, ?int $sameAs = null, bool $newContact = false): array
     {
         $booking = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($booking['status'] !== BookingRepository::STATUS_CONFIRMED) {
@@ -115,7 +116,7 @@ final class BookingInvoices
         }
 
         if ($contactId <= 0) {
-            $contactId = $this->customerByName($tenantId, $bookingId, $name, $actor);
+            $contactId = (new BookingCustomers($this->db))->resolve($tenantId, $bookingId, $actor, $sameAs, $newContact);
         }
 
         try {
@@ -139,20 +140,6 @@ final class BookingInvoices
             'repeated' => $made['repeated'],
             'deposit' => $this->settleDeposit($tenantId, $booking, $invoice, $actor),
         ];
-    }
-
-    /**
-     * Someone who walked in and gave only a name still pays: they become a
-     * customer with that name, and the booking keeps them. Never matched to a
-     * contact of the same name, which may be another person's.
-     */
-    private function customerByName(int $tenantId, int $bookingId, string $name, int $actor): int
-    {
-        $contactId = (new ContactRepository($this->db))->insert($tenantId, ['name' => mb_substr($name, 0, 200), 'is_customer' => true], $actor);
-        $this->db->prepare('UPDATE calendar_bookings SET contact_id = :contact_id WHERE tenant_id = :tenant_id AND id = :id AND contact_id IS NULL')
-            ->execute([':contact_id' => $contactId, ':tenant_id' => $tenantId, ':id' => $bookingId]);
-
-        return $contactId;
     }
 
     /**

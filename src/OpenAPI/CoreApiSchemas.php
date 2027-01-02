@@ -14371,6 +14371,10 @@ final class CoreApiSchemas
                 'number' => self::str(true) + ['description' => 'Null while it is a draft.'],
                 'status' => self::str(),
             ], 'required' => ['id', 'number', 'status']],
+            'CalendarBookingInvoiceRequest' => self::object([
+                'contact_id' => self::int() + ['description' => 'The contact offered with `contact_exists` that the customer is'],
+                'new_contact' => self::bool() + ['description' => 'The customer is none of those offered: add them'],
+            ], []),
             'CalendarBookingInvoiceMade' => self::object([
                 'invoice' => SchemaBuilder::ref('CalendarBookingInvoice'),
                 'repeated' => self::bool() + ['description' => 'True when the booking already had this invoice.'],
@@ -26719,14 +26723,15 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/calendar/bookings/{id:\d+}/invoice', 'invoices:write', [
                 'summary' => 'Make invoice: a draft invoice for the booking\'s services, made once; an applied deposit is its payment (WHIT-1449)',
-                'description' => 'A person\'s action; an agent is refused. One line for each service at the price the booking kept, for the booking\'s customer, in the books\' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider\'s reference, and settles the invoice once the invoice is issued. A booking in another currency than the books\' is refused (`other_currency`); nothing is converted.',
+                'description' => 'A person\'s action; an agent is refused. One line for each service at the price the booking kept, for the booking\'s customer, in the books\' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider\'s reference, and settles the invoice once the invoice is issued. A booking in another currency than the books\' is refused (`other_currency`); nothing is converted. A customer who gave only a name becomes a contact; when Contacts has someone with that name or phone it answers `contact_exists` with `contacts` (id, name, phone_end, same_phone, is_customer), and the next call says which one it is, or that it is someone new (WHIT-2361).',
                 'tags' => ['calendar'],
+                'request' => 'CalendarBookingInvoiceRequest',
                 'responses' => [
                     200 => self::jsonResponse('The invoice it already had', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
                     201 => self::jsonResponse('The invoice, made now', self::dataEnvelope(SchemaBuilder::ref('CalendarBookingInvoiceMade'))),
                     403 => self::errorResponse('Not a person with invoices:write'),
                     404 => self::errorResponse('Not found'),
-                    409 => self::errorResponse('Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`)'),
+                    409 => self::errorResponse('Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), its invoice was cancelled (`invoice_cancelled`), or Contacts has someone like them (`contact_exists`)'),
                     422 => self::errorResponse('No customer linked (`no_customer`), a service without a price (`no_price`), or the contact is not a customer'),
                 ] + self::authErrors(),
             ]),
