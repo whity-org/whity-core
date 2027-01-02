@@ -34,10 +34,11 @@ final class ChatChanges
      */
     private const NEVER = [
         'pay', 'paid', 'payment', 'payout', 'payroll', 'refund', 'deposit', 'capture', 'charge', 'void', 'billing', 'bank', 'cash', 'commission',
+        'invoice', 'bill', 'journal', 'ledger', 'tax', 'price', 'subscription',
         'key', 'secret', 'token', 'credential', 'password', 'passkey', 'sso', 'oauth', 'otp', '2fa', 'login',
-        'access', 'permission', 'role', 'member', 'membership', 'owner', 'ownership', 'invitation', 'invite', 'delegation', 'convene', 'convening',
+        'access', 'permission', 'role', 'user', 'member', 'membership', 'owner', 'ownership', 'invitation', 'invite', 'delegation', 'convene', 'convening',
         'public', 'link', 'share', 'feed', 'webhook', 'connect', 'connection', 'connector', 'integration', 'plugin', 'setting',
-        'delete', 'erase', 'purge', 'destroy',
+        'delete', 'erase', 'purge', 'destroy', 'sign', 'signature', 'export', 'backup',
     ];
 
     /** The same for the fields a call sends, where `key` is only what a record is called in code. */
