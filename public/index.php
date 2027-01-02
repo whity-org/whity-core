@@ -10293,7 +10293,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 (new \Whity\Core\Taskaat\TaskProposalPreviews($taskaatClient))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
-$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst);
+$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst, chatQuestions: new \Whity\Mcp\Tools\Chat\ChatQuestions($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
@@ -10786,6 +10786,7 @@ $mcpDiscovery = new DiscoveryTools(
             return $readable;
         },
         questions: true,
+        askFirst: $mcpAskFirst,
     ),
     // WHIT-754: a plugin's always-on tool is listed only once this workspace's
     // admin turned it on (the mcp.always_on_plugin_tools setting).

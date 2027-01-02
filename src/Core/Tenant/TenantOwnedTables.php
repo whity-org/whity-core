@@ -767,6 +767,8 @@ final class TenantOwnedTables
         // MCP idempotency keys (WHIT-931). Its one cross-tenant statement is
         // the retention prune, marked for the guard.
         'mcp_call_keys' => '308_create_mcp_call_keys.php',
+        // What Whity asked in an AI app's chat (WHIT-2352); pruned the same way.
+        'mcp_chat_questions' => '539_create_mcp_chat_questions.php',
         // Inventory (WHIT-1232, design section 31). Every query binds tenant_id;
         // inv_moves is append-only (a trigger refuses UPDATE and DELETE).
         'inv_units' => '317_create_inventory_items.php',

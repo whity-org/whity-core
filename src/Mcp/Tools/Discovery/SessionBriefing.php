@@ -55,6 +55,8 @@ final class SessionBriefing
         private readonly ?\Closure $readableSources = null,
         // WHIT-2274: whether an assistant can ask the person here.
         private readonly bool $questions = false,
+        // WHIT-2352: where a person's own app asks, one of AskFirst::MODES.
+        private readonly ?\Whity\Mcp\Auth\AskFirst $askFirst = null,
     ) {
     }
 
@@ -134,6 +136,17 @@ final class SessionBriefing
             $briefing['askFirst'] = $ar
                 ? 'العمليات المعلّمة askFirst لا تُنفَّذ فورًا: تصبح اقتراحًا يوافق عليه الشخص الذي تعمل نيابة عنه أو يعدّله أو يرفضه، وتنتهي صلاحيته بعد ٧ أيام. أخبر الشخص بأن طلبك ينتظر موافقته، وتحقّق من حالته عبر get_proposal.'
                 : 'Operations marked askFirst do not run straight away: they become a suggestion the person you act for approves, edits or declines, and it expires after 7 days. Tell them it is waiting, and check on it with get_proposal.';
+        }
+        $where = $isAgent || $principal->principalKind === 'session' ? null : $this->askFirst?->modeFor($principal);
+        if ($where !== null) {
+            $briefing['approvals'] = $where;
+        }
+        if ($asks && $where === \Whity\Mcp\Auth\AskFirst::CHAT) {
+            // The chat covers everyday work only, and only an app that can show the question.
+            $briefing['askFirst'] = ($ar
+                ? 'التغييرات اليومية المعلّمة askFirst يسأل Whity الشخص عنها هنا في المحادثة، إن كان تطبيقك يستطيع عرض سؤال Whity (MCP 2026-07-28 مع elicitation)؛ لا تجب عنه بنفسك أبدًا. وما عدا ذلك ينتظر موافقته في Whity: '
+                : 'For everyday changes marked askFirst, Whity asks the person here in the chat, if your app can show Whity\'s question (MCP 2026-07-28 with elicitation). Never answer it yourself. Everything else waits for them in Whity: ')
+                . $briefing['askFirst'];
         }
         if ($isAgent) {
             $off = 0;

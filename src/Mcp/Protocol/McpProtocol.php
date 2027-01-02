@@ -42,6 +42,8 @@ final class McpProtocol
     public const META_VERSION      = 'io.modelcontextprotocol/protocolVersion';
     public const META_SERVER_INFO  = 'io.modelcontextprotocol/serverInfo';
     public const META_CLIENT_INFO  = 'io.modelcontextprotocol/clientInfo';
+    /** What the client can do, said on each request (2026-07-28). */
+    public const META_CLIENT_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
 
     /** How long a client may reuse a list before asking again, absent change notifications. */
     public const LIST_TTL_MS     = 60_000;
@@ -154,7 +156,8 @@ final class McpProtocol
         }
 
         if (self::isModern($version)) {
-            $result['resultType'] = 'complete';
+            // A handler that asks something first says `input_required` itself (WHIT-2352).
+            $result['resultType'] ??= 'complete';
             $meta = is_array($result['_meta'] ?? null) ? $result['_meta'] : [];
             $result['_meta'] = $meta + [self::META_SERVER_INFO => self::serverInfo()];
             if (in_array($method, self::CACHEABLE, true)) {

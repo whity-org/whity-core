@@ -156,7 +156,7 @@ final class AiPrincipalsApiHandler
             $countRow = $countStmt->fetch(PDO::FETCH_ASSOC);
             $total    = $countRow !== false ? (int) ($countRow['cnt'] ?? 0) : 0;
 
-            $listSql  = 'SELECT t.id, t.jti, t.profile_id, t.tenant_id, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at, t.asks_first
+            $listSql  = 'SELECT t.id, t.jti, t.profile_id, t.tenant_id, t.name, t.principal_kind, t.scope, t.expires_at, t.created_at, t.last_used_at, t.asks_first, t.asks_how
                  FROM   mcp_tokens t
                  ' . $where . '
                  ' . $q->orderBy() . '
@@ -275,6 +275,7 @@ final class AiPrincipalsApiHandler
             'lastUsedAt'    => isset($row['last_used_at']) ? (string) $row['last_used_at'] : null,
             // WHIT-1892: null for an agent, which follows its grant.
             'asksFirst'     => ($row['principal_kind'] ?? 'user') === 'user' ? DbBool::of($row['asks_first'] ?? true) : null,
+            'asks'          => ($row['principal_kind'] ?? 'user') === 'user' ? \Whity\Mcp\Auth\AskFirst::modeOf($row['asks_first'] ?? true, $row['asks_how'] ?? null) : null,
         ];
     }
 }

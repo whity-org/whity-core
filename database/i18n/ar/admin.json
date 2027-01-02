@@ -1116,6 +1116,7 @@
         "audit.sentence.mcp_app_refused": "{actor}: حاول تطبيق الذكاء الاصطناعي {target} الدخول مجدداً بعد إزالة وصوله",
         "audit.sentence.mcp_app_revoked": "{actor}: إزالة وصول تطبيق الذكاء الاصطناعي {target}",
         "audit.sentence.mcp_ask_first_required_changed": "{actor}: تغيير ما إذا كان على كل تطبيقات الذكاء الاصطناعي أن تسأل قبل أي تغيير",
+        "audit.sentence.mcp_change_approved_in_chat": "{actor}: الموافقة على تغيير في المحادثة مع تطبيق الذكاء الاصطناعي {target}",
         "audit.sentence.mcp_connection_created": "{actor}: ربط تطبيق ذكاء اصطناعي",
         "audit.sentence.mcp_connection_revoked": "{actor}: فصل تطبيق ذكاء اصطناعي",
         "audit.sentence.mcp_resources_read": "{actor}: قراءة بيانات عبر تطبيق ذكاء اصطناعي متصل",

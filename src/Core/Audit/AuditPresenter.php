@@ -57,7 +57,7 @@ final class AuditPresenter
     private const NAMED_AS = ['plugin' => 'plugin', 'tenant_plugin' => 'plugin', 'code_plugin' => 'plugin', 'code_plugin_access' => 'plugin'];
 
     /** Core's entries that name the operation an AI app asked for. */
-    private const OPERATION_ACTIONS = ['mcp.tools.call', 'agent.action.ran', 'agent.proposal.approved', 'agent.proposal.declined'];
+    private const OPERATION_ACTIONS = ['mcp.tools.call', 'mcp.change.approved_in_chat', 'agent.action.ran', 'agent.proposal.approved', 'agent.proposal.declined'];
 
     public function __construct(
         private readonly PDO $db,

@@ -169,6 +169,7 @@ final class AuditExportFields
         'mcp.app.ask_first_changed' => ['before', 'after'],
         'mcp.app.revoked' => ['by'],
         'mcp.ask_first_required_changed' => ['before', 'after'],
+        'mcp.change.approved_in_chat' => ['name', 'tool', 'way'],
         'mcp.resources.read' => ['plugin'],
         'mcp.token.ask_first_changed' => ['before', 'after'],
         'mcp.tools.call' => self::MCP_CALL,

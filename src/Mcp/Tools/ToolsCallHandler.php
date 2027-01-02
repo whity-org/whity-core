@@ -30,6 +30,10 @@ use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\ProposalDoubts;
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalTier;
+use Whity\Mcp\Tools\Chat\ChatChanges;
+use Whity\Mcp\Tools\Chat\ChatQuestions;
+use Whity\Mcp\Tools\Chat\ChatQuestionText;
+use Whity\Mcp\Tools\Chat\ChatTurn;
 use Whity\Mcp\Tools\Undo\UndoSpec;
 use Whity\Mcp\Tools\Undo\UndoConflictException;
 use Whity\Core\Agent\AgentActionRepository;
@@ -106,6 +110,9 @@ final class ToolsCallHandler implements MethodHandler
         // WHIT-1892: whether a person's own app asks before it changes anything.
         // Null: it doesn't, as before.
         private readonly ?AskFirst $askFirst = null,
+        // WHIT-2352: asks a person in the app's chat. Null: everything that
+        // waits, waits in Whity.
+        private readonly ?ChatQuestions $chatQuestions = null,
     ) {}
 
     /**
@@ -315,8 +322,33 @@ final class ToolsCallHandler implements MethodHandler
             || !in_array(strtoupper((string) ($declaration['method'] ?? '')), ['PUT', 'PATCH', 'DELETE'], true)) {
             return null;
         }
+        $record = $this->recordAt($path, $plugin, $arguments, $principal);
+        if ($record === null) {
+            return null;
+        }
+        $version = $record['_version'] ?? null;
+        if (!is_string($version) || $version === '') {
+            $version = is_int($record['version'] ?? null) ? (string) $record['version'] : null;
+        }
+
+        return $version === null ? null : hash('sha256', $version);
+    }
+
+    /**
+     * What GET answers for a record, read as the caller, and only where they may
+     * read it. Null when there is nothing to read there.
+     *
+     * @param string|null          $plugin    whose address it must be; null for core's own
+     * @param array<string, mixed> $arguments
+     * @param bool                 $toldToApp the app is told what is read, so its token must allow it too
+     * @return array<string, mixed>|null
+     * @throws \RuntimeException when it can't be read just now
+     */
+    private function recordAt(string $path, ?string $plugin, array $arguments, McpPrincipal $principal, bool $toldToApp = false): ?array
+    {
         [$concrete, $names] = $this->substitutePath($path, $arguments);
-        $matched = $this->router->match(new Request('GET', $concrete));
+        $matched = $this->router->match(new Request('GET', $concrete))
+            ?? ($plugin === null ? $this->router->match(new Request('GET', $this->router->versionedPath($concrete))) : null);
         if ($matched === null || $matched['namespacePrefix'] !== $plugin) {
             return null;
         }
@@ -327,7 +359,7 @@ final class ToolsCallHandler implements MethodHandler
         } else {
             $may = !is_string($role) || $role === '' || $this->roleChecker->hasRoleForProfile($principal->userId, $role, $principal->tenantId);
         }
-        if (!$may) {
+        if (!$may || ($toldToApp && (!is_string($permission) || !McpScope::of($principal)->allowsPermission($permission)))) {
             return null;
         }
 
@@ -342,15 +374,8 @@ final class ToolsCallHandler implements MethodHandler
         }
         $answer = $response->getStatusCode() === 200 ? json_decode($response->getBody(), true) : null;
         $record = is_array($answer) && is_array($answer['data'] ?? null) ? $answer['data'] : $answer;
-        if (!is_array($record)) {
-            return null;
-        }
-        $version = $record['_version'] ?? null;
-        if (!is_string($version) || $version === '') {
-            $version = is_int($record['version'] ?? null) ? (string) $record['version'] : null;
-        }
 
-        return $version === null ? null : hash('sha256', $version);
+        return is_array($record) ? $record : null;
     }
 
     /** WHIT-812: on an agent's result, the action to undo and until when. */
@@ -375,6 +400,9 @@ final class ToolsCallHandler implements MethodHandler
 
     /** WHIT-1734: on a private answer, handed over now and kept nowhere. */
     public const META_NOT_KEPT = 'dev.whity/notKept';
+
+    /** WHIT-2352: on a result kept for a retry, of a call its person approved in the chat. */
+    public const META_APPROVED_IN_CHAT = 'dev.whity/approvedInChat';
 
     /**
      * Run a call a person approved (WHIT-784). Every check runs again for the
@@ -777,13 +805,14 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         $doubts = ProposalDoubts::from(is_array($params['_meta'] ?? null) ? $params['_meta'][self::META_DOUBTS] ?? null : null);
+        $chat   = ChatTurn::fromParams($params);
         $key    = self::idempotencyKeyOf($params);
         if ($key === null || $this->callKeys === null) {
             $this->countAgentWork($principal);
-            return $this->run($principal, $toolName, $arguments, false, $surface->split, doubts: $doubts);
+            return $this->run($principal, $toolName, $arguments, false, $surface->split, doubts: $doubts, chat: $chat);
         }
 
-        return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split, $doubts);
+        return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split, $doubts, $chat);
     }
 
     private ?\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $unpaidPlugins = null;
@@ -869,7 +898,7 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
-    private function runOnce(McpCallKeys $keys, McpPrincipal $principal, string $toolName, array $arguments, string $key, ?string $split, ProposalDoubts $doubts): mixed
+    private function runOnce(McpCallKeys $keys, McpPrincipal $principal, string $toolName, array $arguments, string $key, ?string $split, ProposalDoubts $doubts, ChatTurn $chat): mixed
     {
         $claim = $keys->claim($principal->tenantId, self::keyOwner($principal), $toolName, $key, McpCallKeys::hashArguments($arguments));
 
@@ -914,15 +943,20 @@ final class ToolsCallHandler implements MethodHandler
         $id = $claim['id'];
         try {
             $this->countAgentWork($principal);
-            $result = $this->run($principal, $toolName, $arguments, false, $split, doubts: $doubts);
+            $result = $this->run($principal, $toolName, $arguments, false, $split, doubts: $doubts, chat: $chat);
         } catch (Throwable $e) {
             $this->releaseKey($keys, $id, $principal->tenantId);
             throw $e;
         }
 
-        if (is_array($result) && ($result['isError'] ?? false) === true) {
+        // A question, or a no, is not what the call answered: the same key goes
+        // with the answer, and may try again (WHIT-2352).
+        if ((is_array($result) && ($result['isError'] ?? false) === true) || in_array($chat->outcome, [ChatTurn::ASKED, ChatTurn::NOTHING_DONE], true)) {
             $this->releaseKey($keys, $id, $principal->tenantId);
             return $result;
+        }
+        if ($chat->outcome === ChatTurn::APPROVED && is_array($result)) {
+            $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : []) + [self::META_APPROVED_IN_CHAT => true];
         }
         $kept = $result;
         if (self::isPrivate($result)) {
@@ -967,7 +1001,7 @@ final class ToolsCallHandler implements MethodHandler
             }
         }
         // Also for a person's own app that asks since (WHIT-1892).
-        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool, $toolName, [$arguments])) && !self::isProposalResult($stored)) {
+        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool, $toolName, [$arguments])) && !self::isProposalResult($stored) && !self::wasApprovedInChat($stored)) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
         }
         $this->assertPersonMayCall($principal, $access);
@@ -1096,6 +1130,12 @@ final class ToolsCallHandler implements MethodHandler
             && ($decoded['proposal']['status'] ?? null) === AgentProposalRepository::WAITING;
     }
 
+    /** Whether a stored result is of a call its person approved in the chat, so its retry may have it back. */
+    private static function wasApprovedInChat(mixed $result): bool
+    {
+        return is_array($result) && ($result['_meta'][self::META_APPROVED_IN_CHAT] ?? false) === true;
+    }
+
     private function releaseKey(McpCallKeys $keys, int $id, int $tenantId): void
     {
         try {
@@ -1169,7 +1209,7 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
-    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null, string $which = '', ?ProposalDoubts $doubts = null): mixed
+    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null, string $which = '', ?ProposalDoubts $doubts = null, ?ChatTurn $chat = null): mixed
     {
         // Route the AI principal into AuditContext so that any hook-fired audit
         // entries (e.g. user.created by a mutation tool) also capture the MCP
@@ -1205,9 +1245,9 @@ final class ToolsCallHandler implements MethodHandler
             if ($authored !== null) {
                 try {
                     $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
-                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName), doubts: $doubts);
+                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName), doubts: $doubts, chat: $chat);
                     if ($proposal !== null) {
-                        $end = ['outcome' => 'waiting'];
+                        $end = ['outcome' => $chat?->outcome === ChatTurn::NOTHING_DONE ? 'refused' : 'waiting'];
                         return $proposal;
                     }
                     $result = $this->withUndo(
@@ -1221,6 +1261,7 @@ final class ToolsCallHandler implements MethodHandler
                         fn (): mixed => $this->labelledRead($toolName)
                             ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
                             : $this->executeAuthored($toolName, $arguments, $authored, $principal),
+                        $chat?->outcome === ChatTurn::APPROVED,
                     );
                     $end = self::endedWith($result, null);
                     return $result;
@@ -1261,9 +1302,9 @@ final class ToolsCallHandler implements MethodHandler
                 return self::notAsked($declaration['personOnlyReason']);
             }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments), $doubts);
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments), $doubts, $chat);
             if ($proposal !== null) {
-                $end = ['outcome' => ($proposal['isError'] ?? false) === true ? 'refused' : 'waiting'];
+                $end = ['outcome' => ($proposal['isError'] ?? false) === true || $chat?->outcome === ChatTurn::NOTHING_DONE ? 'refused' : 'waiting'];
                 return $proposal;
             }
             $result = $this->withUndo(
@@ -1278,6 +1319,7 @@ final class ToolsCallHandler implements MethodHandler
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
                     return $this->executeResolved($toolName, $arguments, $declaration, $principal, $status);
                 },
+                $chat?->outcome === ChatTurn::APPROVED,
             );
             $end = self::endedWith($result, $status);
             return $result;
@@ -1364,18 +1406,21 @@ final class ToolsCallHandler implements MethodHandler
      *
      * @param array<string, mixed> $arguments
      * @param \Closure(): mixed   $execute
+     * @param bool                 $inChat  the person approved it in the app's chat: recorded as an approved proposal is
      */
-    private function withUndo(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId, ?UndoSpec $spec, string $summary, ?string $permission, \Closure $execute): mixed
+    private function withUndo(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId, ?UndoSpec $spec, string $summary, ?string $permission, \Closure $execute, bool $inChat = false): mixed
     {
         // A person's own app is recorded only for what they approved (WHIT-1892).
-        if ($this->actions === null || ($proposalId === null && (!AgentScopeGrant::appliesTo($principal) || $spec === null))) {
+        if ($this->actions === null || ($proposalId === null && !$inChat && (!AgentScopeGrant::appliesTo($principal) || $spec === null))) {
             return $execute();
         }
+        $approved    = $proposalId !== null || $inChat;
+        $actor       = $inChat ? ConnectedApps::askerOf($principal) : $principal->agentPrincipalId();
         $permissions = $permission !== null && $permission !== '' ? [$permission] : [];
-        $plain       = function (mixed $result) use ($principal, $toolName, $arguments, $proposalId, $summary, $permissions): mixed {
+        $plain       = function (mixed $result) use ($principal, $actor, $toolName, $arguments, $proposalId, $summary, $permissions): mixed {
             if (is_array($result) && ($result['isError'] ?? false) !== true) {
                 try {
-                    $this->actions->record($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $proposalId, $toolName, SecretFields::cover($arguments), $summary, $permissions, null, null);
+                    $this->actions->record($principal->tenantId, $actor, $principal->userId, $proposalId, $toolName, SecretFields::cover($arguments), $summary, $permissions, null, null);
                 } catch (\Throwable $e) {
                     error_log("[mcp] recording {$toolName} failed (tenant {$principal->tenantId}): " . $e->getMessage());
                 }
@@ -1392,7 +1437,7 @@ final class ToolsCallHandler implements MethodHandler
             $readArguments = UndoSpec::resolve($spec->readArguments, ['arguments' => $arguments]);
             $before        = $readArguments !== null ? $this->readJson($principal, $spec->readOperation, $readArguments) : null;
             if ($before === null) {
-                return $proposalId !== null ? $plain($execute()) : $execute();
+                return $approved ? $plain($execute()) : $execute();
             }
         }
 
@@ -1401,7 +1446,7 @@ final class ToolsCallHandler implements MethodHandler
             return $result;
         }
         if (self::isPrivate($result)) {
-            return $proposalId !== null ? $plain($result) : $result;
+            return $approved ? $plain($result) : $result;
         }
 
         try {
@@ -1419,7 +1464,7 @@ final class ToolsCallHandler implements MethodHandler
                     : UndoSpec::resolve($spec->arguments, $document);
                 if ($inverseArguments === null) {
                     error_log("[mcp] undo for {$toolName} not offered: an inverse argument points at nothing");
-                    return $proposalId !== null ? $plain($result) : $result;
+                    return $approved ? $plain($result) : $result;
                 }
                 $inverse['arguments'] = $inverseArguments;
             } else {
@@ -1442,7 +1487,7 @@ final class ToolsCallHandler implements MethodHandler
 
             $id = $this->actions->record(
                 $principal->tenantId,
-                $principal->agentPrincipalId(),
+                $actor,
                 $principal->userId,
                 $proposalId,
                 $toolName,
@@ -1521,7 +1566,7 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null, ?ProposalDoubts $doubts = null): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null, ?ProposalDoubts $doubts = null, ?ChatTurn $chat = null): ?array
     {
         // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
         // write an AI app asks for into a proposal, whoever's app it is.
@@ -1534,10 +1579,10 @@ final class ToolsCallHandler implements MethodHandler
             // holds for approval keeps running as it did; what the connection
             // holds runs as the person's own app (WHIT-1892).
             if ($areaApproval) {
-                return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts);
+                return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts, chat: $chat);
             }
             return $this->asksFirst($principal, $tool, $toolName, [$arguments])
-                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind, $doubts)
+                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind, $doubts, $chat)
                 : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
@@ -1588,14 +1633,18 @@ final class ToolsCallHandler implements MethodHandler
      * Stores the call as a proposal for the person the caller acts for, and
      * answers with it (WHIT-784). Approving it runs the call as they asked.
      *
+     * Everyday work of a person's own app is asked in its chat instead, where the
+     * app can show Whity's question (WHIT-2352). Null: they just said yes there,
+     * and the call runs now.
+     *
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $tool
      * @param array<string, mixed> $access
      * @param string|null          $runsAs the kind of the person's own app the approved call runs as; null: an agent
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null, ?ProposalDoubts $doubts = null): array
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null, ?ProposalDoubts $doubts = null, ?ChatTurn $chat = null): ?array
     {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
@@ -1641,12 +1690,31 @@ final class ToolsCallHandler implements MethodHandler
         // A card for what the record was before is another card.
         $hash    = McpCallKeys::hashArguments($version === null ? $arguments : ['call' => $arguments, 'version' => $version]);
         $asker   = ConnectedApps::askerOf($principal);
+        if ($chat?->code !== null && $chat->answer !== null && $chat->answer !== ChatTurn::YES) {
+            $this->chatQuestions?->decline($chat->code, $principal->tenantId, $principal->userId, $asker, $toolName, McpCallKeys::hashArguments($arguments));
+
+            return self::nothingDone($chat, $chat->answer === 'cancel'
+                ? 'Nothing was done: the person closed the question without answering. Ask them in your own words whether they still want it before you call it again.'
+                : 'Nothing was done: the person said no. Do not ask again unless they want it after all.');
+        }
         $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
             return $this->proposalResult($principal, $waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+        $preview     = null;
+        $makePreview = function () use (&$preview, $principal, $toolName, $arguments): array {
+            return $preview ??= $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal)) ?? ['diff' => null, 'failed' => false];
+        };
+        $inChat = $this->askInChat($principal, $toolName, $arguments, $tool, $version, $runsAs !== null, $makePreview, $chat);
+        if (is_array($inChat)) {
+            return $inChat;
+        }
+        if ($inChat === true) {
+            return null;
+        }
+        $why     = $inChat;
+        $preview = $makePreview();
         $id = $this->proposals->create(
             $principal->tenantId,
             $asker,
@@ -1656,8 +1724,8 @@ final class ToolsCallHandler implements MethodHandler
             array_values(array_filter($principal->scope, 'is_string')),
             $permission !== null ? [$permission] : [],
             $summary,
-            diff: $preview['diff'] ?? null,
-            previewFailed: $preview['failed'] ?? false,
+            diff: $preview['diff'],
+            previewFailed: $preview['failed'],
             // WHIT-812: the card says how long it can be undone once it runs.
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
@@ -1674,7 +1742,166 @@ final class ToolsCallHandler implements MethodHandler
             return $this->proposalResult($principal, $waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        return $this->proposalResult($principal, $id, $summary, $permission !== null ? [$permission] : [], false);
+        return $this->proposalResult($principal, $id, $summary, $permission !== null ? [$permission] : [], false, $why);
+    }
+
+    /**
+     * Asks the person in the app's chat, or takes the answer they gave there
+     * (WHIT-2352). What decides is read again with each call: the person's choice,
+     * the workspace's rule, the record, and, before this, their permission and the
+     * workspace's plan.
+     *
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $tool
+     * @param bool $connectionAsks false when the area asks, which the chat never settles
+     * @param \Closure(): array{diff: array<array-key, mixed>|null, failed: bool} $preview
+     * @return array<string, mixed>|true|string the call's answer, true when it may run now, or why it waits in Whity
+     */
+    private function askInChat(McpPrincipal $principal, string $toolName, array $arguments, array $tool, ?string $version, bool $connectionAsks, \Closure $preview, ?ChatTurn $chat): array|true|string
+    {
+        if ($this->askFirst === null || $this->chatQuestions === null || $chat === null || AgentScopeGrant::appliesTo($principal)) {
+            return '';
+        }
+        if ($this->askFirst->modeFor($principal) !== AskFirst::CHAT) {
+            return $this->askFirst->required($principal->tenantId) ? 'This workspace has AI apps approved in Whity. ' : 'The person chose to approve what this app asks for in Whity. ';
+        }
+        if (!$connectionAsks || TaskaatTools::alwaysWaits($toolName, $arguments) || !$this->isForTheChat($toolName, $tool) || ChatChanges::sendsMore($arguments)) {
+            return 'This is not one of the everyday changes that can be approved in the chat, so it is approved in Whity. ';
+        }
+        if (!$chat->canAsk) {
+            return 'This app can not show Whity\'s question in the chat, so it is approved in Whity. ';
+        }
+
+        $asker   = ConnectedApps::askerOf($principal);
+        $hash    = McpCallKeys::hashArguments($arguments);
+        $changed = false;
+        if ($chat->code !== null && $chat->answer === ChatTurn::YES) {
+            $answer = $this->chatQuestions->accept($chat->code, $principal->tenantId, $principal->userId, $asker, $toolName, $hash, $version);
+            if ($answer === ChatQuestions::OK) {
+                $chat->outcome = ChatTurn::APPROVED;
+                $record        = ProposalSubjects::idOf($arguments);
+                $this->auditLogger?->record('mcp.change.approved_in_chat', [
+                    'tenant_id'     => $principal->tenantId,
+                    'actor_user_id' => $principal->userId,
+                    'target_type'   => 'mcp_app',
+                    'target_id'     => $this->connectedApps?->callingApp($principal)?->id,
+                    'metadata'      => ['name' => $this->appName($principal), 'tool' => $toolName, 'way' => 'question'] + ($record !== null ? ['record' => $record] : []),
+                ]);
+
+                return true;
+            }
+            if ($answer !== ChatQuestions::OUTDATED) {
+                return self::nothingDone($chat, match ($answer) {
+                    ChatQuestions::USED => 'Nothing was done now: this answer was already used, and it counts once. See what the change did before you ask for it again.',
+                    ChatQuestions::LATE => 'Nothing was done: the answer came too late. Call it again to ask once more.',
+                    default             => 'Nothing was done: this answer is not for this change. Call it again without requestState to ask for it.',
+                }, true);
+            }
+            $changed = true;
+        }
+
+        if (!$this->chatQuestions->mayAsk($principal->tenantId, $principal->userId, $asker)) {
+            return 'This app asked many questions in the chat within an hour, so the rest is approved in Whity. ';
+        }
+        $text  = null;
+        $shown = $preview();
+        if (!$shown['failed']) {
+            $language = RequestContext::languageOf($this->languages, $principal->userId);
+            $titles   = $this->authoredTools?->get($toolName)['titles'] ?? [];
+            $declared = $this->toolDeriver->findDeclarationByName($toolName);
+            $name     = ToolCatalogue::forPeople(['name' => $toolName] + $tool, null, $declared === null ? $titles : [], $declared === null || ($declared['namespacePrefix'] ?? null) !== null);
+            $rows     = $shown['diff'];
+            $text     = $name['named'] !== true || ($rows !== null && !array_is_list($rows)) ? null : ChatQuestionText::of(
+                $language,
+                $this->appName($principal),
+                $this->proposals?->workspace($principal->tenantId)['name'] ?? null,
+                ['en' => (string) $name['plainName'], 'ar' => $name['plainNameAr']],
+                $this->recordName($declared, $arguments, $principal),
+                $rows === [] ? null : $rows,
+                $arguments,
+            );
+        }
+        if ($text === null) {
+            return 'It can not be shown in full in the chat, so it is approved in Whity. ';
+        }
+        if ($changed) {
+            $text = ($language === 'ar' ? 'تغيّر السجل بعد سؤالك، ولم يُنفَّذ شيء. ' : 'It changed after you were asked, so nothing was done yet. ') . $text;
+        }
+        $chat->outcome = ChatTurn::ASKED;
+
+        return [
+            'resultType'    => 'input_required',
+            'inputRequests' => [ChatTurn::QUESTION => [
+                'method' => 'elicitation/create',
+                // No fields: the answer is the yes or the no itself.
+                'params' => ['mode' => 'form', 'message' => $text, 'requestedSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
+            ]],
+            'requestState'  => $this->chatQuestions->ask($principal->tenantId, $principal->userId, $asker, $toolName, $hash, $version),
+        ];
+    }
+
+    /**
+     * Whether an operation is everyday work that may be settled in the chat.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function isForTheChat(string $toolName, array $tool): bool
+    {
+        $declared   = $this->toolDeriver->findDeclarationByName($toolName);
+        $undo       = $tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null;
+        // The operation's own gate, not one its arguments decided.
+        $permission = ($declared !== null ? $this->toolDeriver->buildAccessMap()[$toolName] ?? [] : $this->authoredTools?->get($toolName) ?? [])['requiredPermission'] ?? null;
+
+        return ChatChanges::allows(
+            (string) ($declared['method'] ?? ''),
+            ($declared['path'] ?? '') . ' ' . $toolName,
+            is_string($permission) ? $permission : null,
+            is_int($undo) ? $undo : null,
+            is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
+            $this->answersPrivately($toolName),
+        );
+    }
+
+    private function appName(McpPrincipal $principal): string
+    {
+        return $this->connectedApps?->callingApp($principal)?->name ?? 'AI app';
+    }
+
+    /**
+     * The name of the record a call is about, read as the caller, so the person is
+     * not asked about a number. Null when it names none.
+     *
+     * @param array<string, mixed>|null $declaration
+     * @param array<string, mixed>      $arguments
+     */
+    private function recordName(?array $declaration, array $arguments, McpPrincipal $principal): ?string
+    {
+        if ($declaration === null || ProposalSubjects::idOf($arguments) === null
+            || preg_match('#^(.*\{id(?::[^}]*)?\})(?:/|$)#', (string) ($declaration['path'] ?? ''), $at) !== 1) {
+            return null;
+        }
+        $plugin = $declaration['namespacePrefix'] ?? null;
+        try {
+            $record = $this->recordAt($at[1], is_string($plugin) ? $plugin : null, $arguments, $principal, true);
+        } catch (\RuntimeException) {
+            return null;
+        }
+        foreach (['title', 'name', 'display_name', 'label', 'number'] as $field) {
+            $name = $record[$field] ?? null;
+            if (is_string($name) && trim($name) !== '') {
+                return \Whity\Core\i18n\LocalizedText::decode($name)[RequestContext::languageOf($this->languages, $principal->userId)] ?? (str_starts_with($name, '{') ? null : $name);
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed> */
+    private static function nothingDone(ChatTurn $chat, string $why, bool $isError = false): array
+    {
+        $chat->outcome = ChatTurn::NOTHING_DONE;
+
+        return ['content' => [['type' => 'text', 'text' => $why]]] + ($isError ? ['isError' => true] : []);
     }
 
     /** For a connection that covers several workspaces: the person may be looking at another one. */
@@ -1694,9 +1921,10 @@ final class ToolsCallHandler implements MethodHandler
      * its person, marked `alreadyWaiting` when it had asked the same before.
      *
      * @param list<string> $permissions
+     * @param string       $why         why it waits in Whity and not in the chat (WHIT-2352), ending in a space
      * @return array<string, mixed>
      */
-    private function proposalResult(McpPrincipal $principal, int $id, string $summary, array $permissions, bool $alreadyWaiting): array
+    private function proposalResult(McpPrincipal $principal, int $id, string $summary, array $permissions, bool $alreadyWaiting, string $why = ''): array
     {
         $proposal = [
             'id'            => $id,
@@ -1720,6 +1948,7 @@ final class ToolsCallHandler implements MethodHandler
                     'message'  => ($alreadyWaiting
                         ? 'Not done yet: you asked for this already and it is still waiting. Nothing new was added. '
                         : 'Not done yet: nothing has changed. ')
+                        . $why
                         . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
                         . self::whereItWaits($principal, $proposal['workspace']['name'] ?? '')
                         . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '

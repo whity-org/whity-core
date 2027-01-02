@@ -7,7 +7,6 @@ namespace Whity\Mcp\Auth;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
-use Whity\Core\Db\DbBool;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -55,9 +54,10 @@ final class McpTokenHandler
     /**
      * POST /api/mcp/tokens
      *
-     * Body: {"name": string, "scope": string[], "asksFirst"?: bool}. A person's
-     * own app asks before it changes anything unless `asksFirst` is false
-     * (WHIT-1892), and always when the workspace requires asking.
+     * Body: {"name": string, "scope": string[], "asks"?: "chat"|"whity"|"never"}.
+     * A person's own app asks before it changes anything unless `asks` is `never`
+     * (WHIT-1892), and always when the workspace requires asking. Where it asks is
+     * their choice too (WHIT-2352). `asksFirst` (bool) is the older form.
      * Returns 201 with {jti, token, name, scope, expires_at} on success.
      */
     /** @param array<string, mixed> $params */
@@ -129,9 +129,17 @@ final class McpTokenHandler
             }
         }
 
-        $asksFirst = ($body['asksFirst'] ?? true) !== false || $this->askFirst?->required($tenantId) === true;
+        // What the person chose, or null when they were not asked; where the
+        // workspace requires asking, nobody makes a key that doesn't.
+        $asks = AskFirst::chosenIn($body);
+        if ($asks === false) {
+            return Response::error("asks must be 'chat', 'whity' or 'never'", 422);
+        }
+        if ($asks === AskFirst::NEVER && $this->askFirst?->required($tenantId) === true) {
+            $asks = null;
+        }
 
-        $token = $this->mcpTokenService->issue($profileId, $tenantId, $name, $scope, principalKind: $agent ? AgentScopeGrant::AGENT_KIND : 'user', asksFirst: $asksFirst);
+        $token = $this->mcpTokenService->issue($profileId, $tenantId, $name, $scope, principalKind: $agent ? AgentScopeGrant::AGENT_KIND : 'user', asks: $agent ? null : $asks);
         ['jti' => $jti, 'exp' => $exp] = $this->extractClaims($token);
 
         return new Response(201, (string) json_encode([
@@ -140,7 +148,8 @@ final class McpTokenHandler
             'name'       => $name,
             'scope'      => $scope,
             'agent'      => $agent,
-            'asks_first' => $agent ? null : $asksFirst,
+            'asks_first' => $agent ? null : $asks !== AskFirst::NEVER,
+            'asks'       => $agent ? null : $asks ?? AskFirst::CHAT,
             'expires_at' => date('c', (int) $exp),
         ], JSON_THROW_ON_ERROR), [
             'Content-Type' => 'application/json',
@@ -333,8 +342,9 @@ final class McpTokenHandler
     /**
      * PATCH /api/mcp/tokens/{jti}/ask-first (WHIT-1892)
      *
-     * Body: {"asksFirst": bool}. Whether one of the caller's own apps asks
-     * before it changes anything. Applies from its next call. Only a signed-in
+     * Body: {"asks": "chat"|"whity"|"never"}, or the older {"asksFirst": bool}.
+     * Whether, and where, one of the caller's own apps asks before it changes
+     * anything (WHIT-2352). Applies from its next call. Only a signed-in
      * person's access token passes, so no app changes this for itself.
      *
      * @param array<string, mixed> $params
@@ -354,22 +364,22 @@ final class McpTokenHandler
             return Response::error('Connection not found', 404);
         }
         $body = json_decode($request->getBody(), true);
-        $asks = is_array($body) ? ($body['asksFirst'] ?? null) : null;
-        if (!is_bool($asks)) {
-            return Response::error('asksFirst must be true or false', 422);
+        $asks = is_array($body) ? AskFirst::chosenIn($body) : null;
+        if (!is_string($asks)) {
+            return Response::error("asks must be 'chat', 'whity' or 'never'", 422);
         }
-        if (!$asks && $this->askFirst?->required($tenantId) === true) {
+        if ($asks === AskFirst::NEVER && $this->askFirst?->required($tenantId) === true) {
             return Response::error('This workspace makes every AI app ask first', 409, ['code' => 'ask_first_required']);
         }
-        $this->mcpTokenService->setAsksFirst($jti, $profileId, $tenantId, $asks);
+        $this->mcpTokenService->setAsks($jti, $profileId, $tenantId, $asks);
         $this->audit?->record('mcp.token.ask_first_changed', [
             'tenant_id'     => $tenantId,
             'actor_user_id' => $profileId,
             'target_type'   => 'mcp_token',
-            'metadata'      => ['jti' => $jti, 'name' => $token['name'], 'before' => DbBool::of($token['asks_first']), 'after' => $asks],
+            'metadata'      => ['jti' => $jti, 'name' => $token['name'], 'before' => AskFirst::modeOf($token['asks_first'], $token['asks_how']), 'after' => $asks],
         ]);
 
-        return Response::json(['asksFirst' => $asks]);
+        return Response::json(['asksFirst' => $asks !== AskFirst::NEVER, 'asks' => $asks]);
     }
 
     /**

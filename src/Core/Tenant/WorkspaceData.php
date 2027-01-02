@@ -26,7 +26,7 @@ final class WorkspaceData
     private const NOT_EXPORTED = [
         'A way in, not a record: keys, tokens, codes and sessions.' => [
             'api_keys', 'calendar_intake_links', 'chat_webhooks', 'device_activation_codes', 'device_activation_redemptions', 'devices',
-            'feed_keys', 'mcp_call_keys', 'mcp_connected_apps', 'mcp_tokens', 'mcp_workspace_choices', 'plugin_actors', 'plugin_secrets', 'print_computers', 'print_pair_codes',
+            'feed_keys', 'mcp_call_keys', 'mcp_chat_questions', 'mcp_connected_apps', 'mcp_tokens', 'mcp_workspace_choices', 'plugin_actors', 'plugin_secrets', 'print_computers', 'print_pair_codes',
             'public_form_keys', 'push_subscriptions', 'remote_frames', 'remote_pair_codes', 'remote_pairings', 'sessions',
             'signing_challenges', 'tenant_storage_config',
         ],

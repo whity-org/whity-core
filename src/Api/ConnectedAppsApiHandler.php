@@ -93,14 +93,15 @@ final class ConnectedAppsApiHandler
         if ($tenantId === null || $profileId === null || !SignedInPerson::is($request)) {
             return Response::error('Sign in to a workspace first', 403);
         }
-        $asks = self::flag($request, 'asksFirst');
-        if ($asks === null) {
-            return Response::error('asksFirst must be true or false', 422);
+        $body = json_decode($request->getBody(), true);
+        $asks = is_array($body) ? AskFirst::chosenIn($body) : null;
+        if (!is_string($asks)) {
+            return Response::error("asks must be 'chat', 'whity' or 'never'", 422);
         }
-        if (!$asks && $this->askFirst?->required($tenantId) === true) {
+        if ($asks === AskFirst::NEVER && $this->askFirst?->required($tenantId) === true) {
             return Response::error('This workspace makes every AI app ask first', 409, ['code' => 'ask_first_required']);
         }
-        $changed = $this->apps->setAsksFirst(self::id($params), $tenantId, $profileId, $asks);
+        $changed = $this->apps->setAsks(self::id($params), $tenantId, $profileId, $asks);
         if ($changed === null) {
             return Response::error('No such app, or its access was removed', 404);
         }
@@ -112,7 +113,7 @@ final class ConnectedAppsApiHandler
             'metadata'      => $changed + ['after' => $asks],
         ]);
 
-        return Response::json(['asksFirst' => $asks]);
+        return Response::json(['asksFirst' => $asks !== AskFirst::NEVER, 'asks' => $asks]);
     }
 
     /** @param array<string, string> $params */

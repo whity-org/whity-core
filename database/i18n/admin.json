@@ -1115,6 +1115,7 @@
         "audit.sentence.mcp_app_refused": "{actor}: AI app {target} tried again after its access was removed",
         "audit.sentence.mcp_app_revoked": "{actor} removed the access of AI app {target}",
         "audit.sentence.mcp_ask_first_required_changed": "{actor} changed whether every AI app has to ask before it changes anything",
+        "audit.sentence.mcp_change_approved_in_chat": "{actor} approved a change in the chat with AI app {target}",
         "audit.sentence.mcp_connection_created": "{actor} connected an AI app",
         "audit.sentence.mcp_connection_revoked": "{actor} disconnected an AI app",
         "audit.sentence.mcp_resources_read": "{actor} read data through a connected AI app",
