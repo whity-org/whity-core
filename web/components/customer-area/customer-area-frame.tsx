@@ -6,10 +6,11 @@
  * else; plain words while it loads or when the address names nothing.
  */
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { PublicShell } from '@/components/auth/public-shell';
 import { WorkspaceBrandProvider } from '@/lib/branding-context';
 import { CustomerAreaProvider, isCustomer, useCustomerArea } from '@/lib/customer-area';
+import { takeCustomerAreaReturn } from '@/lib/customer-area-return';
 import { DateDisplayProvider } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { AreaDoor } from './area-door';
@@ -18,6 +19,9 @@ import { LoadState } from './area-parts';
 import { CustomerShell } from './customer-shell';
 
 export function CustomerAreaFrame({ handle, children }: { handle: string; children: ReactNode }) {
+  // WHIT-2342: a sign-in comes straight back here, so a page kept for the way
+  // home is spent. Left behind, it would move them off the staff home later.
+  useEffect(() => void takeCustomerAreaReturn(), []);
   return (
     <CustomerAreaProvider handle={handle.toLowerCase()}>
       <DateDisplayProvider hidden={false}>

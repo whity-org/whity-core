@@ -59,14 +59,18 @@ test.describe('Authentication flow', () => {
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   });
 
-  test('direct access to a protected route while logged out redirects to /login', async ({
-    page,
-  }) => {
-    await page.goto('/admin/roles');
-    await page.waitForURL('**/login');
-    await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  });
+  // WHIT-2342: a link opened signed out, on a computer and on a phone.
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    test(`a page opened while signed out asks for the sign-in and then opens (${viewport.width}px)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto('/admin/roles?q=member');
+      await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Froles%3Fq%3Dmember$/);
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+
+      await new LoginPage(page).submit(ADMIN);
+      await page.waitForURL(/\/admin\/roles\?q=member/);
+    });
+  }
 
   test('session survives a full page reload', async ({ page }) => {
     const login = new LoginPage(page);

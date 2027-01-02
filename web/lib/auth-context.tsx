@@ -10,6 +10,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, ty
 import { WorkspaceSwitchRefused } from '@/lib/workspace-switch';
 import { api, SESSION_EXPIRED_EVENT } from './api/client';
 import { forgetPushOnSignOut } from '@/lib/pwa/push';
+import { rememberSignedOut } from '@/lib/return-path';
 import { oneEntryPerWorkspace } from '@/lib/workspace-memberships';
 import {
   announceSessionChange,
@@ -219,6 +220,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const commit = useCallback(
     (nextUser: User | null, nextMemberships: Membership[] | null, opts: CommitOptions = {}): void => {
       setUser(nextUser);
+      if (nextUser !== null) rememberSignedOut(false);
       if (nextUser === null) {
         setTwoFactorEnrollmentDeadline(null);
         setNameQuestion(null);
@@ -356,6 +358,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (identityRef.current === undefined) return; // Our own first read is still out.
       if (change.kind !== 'changed' && change.identity === identityRef.current) return;
       if (change.identity === null) {
+        rememberSignedOut(true);
         commit(null, [], {});
         return;
       }
@@ -422,6 +425,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     forgetListChoices();
     forgetOutbox();
     forgetPageSearch();
+    rememberSignedOut(true);
     // Every tab of the app signs out with this one.
     commit(null, [], { announce: 'signed-out', announceAlways: true });
     setError(null);

@@ -39,9 +39,12 @@ export function providerName(provider: SsoProvider, language: string | null): st
 }
 
 /** Begin the hosted OIDC flow. A full-page navigation (NOT a client route):
- * the backend 302s to the provider and, on return, back to /dashboard or
- * /login?sso_error=… — so this must be a real document navigation. */
-function startUrl(providerKey: string, invite?: string, form?: string, choose?: boolean, language?: string | null): string {
+ * the backend 302s to the provider and, on return, back to the page asked for,
+ * home or /login?sso_error=… — so this must be a real document navigation. */
+function startUrl(
+  providerKey: string,
+  { invite, form, choose, next, language }: { invite?: string; form?: string; choose?: boolean; next?: string; language: string | null },
+): string {
   const base = `/api/v1/auth/sso/${encodeURIComponent(providerKey)}/start`;
   // WHIT-1168: an invitation accepted by signing in rides along to the callback,
   // with the language it was read in, which a new account starts with.
@@ -49,7 +52,9 @@ function startUrl(providerKey: string, invite?: string, form?: string, choose?: 
   // #2355: signing in from a form's public link joins the form's workspace
   // under its sign-up rules and comes back to the form.
   // WHIT-1546: `choose` has the provider ask which account, after the form refused one.
-  return form ? `${base}?form=${encodeURIComponent(form)}${choose ? '&choose=1' : ''}` : base;
+  if (form) return `${base}?form=${encodeURIComponent(form)}${choose ? '&choose=1' : ''}`;
+  // WHIT-2342: the page they asked for. The server checks it again and keeps it in its signed cookie.
+  return next ? `${base}?next=${encodeURIComponent(next)}` : base;
 }
 
 /** WHIT-1549: sends the browser on to the operator's Whity ID, where a person keeps their own addresses. */
@@ -132,6 +137,7 @@ export function SsoLoginButtons({
   invite,
   form,
   choose,
+  next,
 }: {
   /** Told once the list is in, so the page can drop the password form when it is off. */
   onLoaded?: (info: SsoSignInInfo) => void;
@@ -143,6 +149,8 @@ export function SsoLoginButtons({
   form?: string;
   /** With `form`: ask the provider which account to use (WHIT-1546). */
   choose?: boolean;
+  /** The page to open afterwards (WHIT-2342). A form or an invitation has its own way back. */
+  next?: string;
 } = {}) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
@@ -202,7 +210,7 @@ export function SsoLoginButtons({
           className="w-full gap-2"
           data-testid={`sso-start-${provider.provider_key}`}
         >
-          <a href={startUrl(provider.provider_key, invite, form, choose, language)}>
+          <a href={startUrl(provider.provider_key, { invite, form, choose, next, language })}>
             <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
             {t('sso.signInWith', 'Continue with {provider}', {
               provider: providerName(provider, language),

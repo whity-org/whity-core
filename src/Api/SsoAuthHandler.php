@@ -432,11 +432,15 @@ final class SsoAuthHandler
         return $this->fail('provider_unavailable');
     }
 
+    private function frontendUrls(): \Whity\Core\Http\FrontendUrls
+    {
+        return $this->frontendUrls ?? new \Whity\Core\Http\FrontendUrls(['APP_URL' => $this->appUrl]);
+    }
+
     private function frontendLink(string $link): string
     {
-        $urls = $this->frontendUrls ?? new \Whity\Core\Http\FrontendUrls(['APP_URL' => $this->appUrl]);
         // #2386: a sign-in lands on the instance's home page, not always /dashboard.
-        $urls = $urls->withHomePath(\Whity\Core\Navigation\HomeLinks::homePath($this->settings));
+        $urls = $this->frontendUrls()->withHomePath(\Whity\Core\Navigation\HomeLinks::homePath($this->settings));
 
         return $urls->linkOrPath($link);
     }
@@ -467,6 +471,35 @@ final class SsoAuthHandler
      * @param array<string, string> $params
      */
     public function start(Request $request, array $params): Response
+    {
+        $this->returnTo = $this->askedPage();
+        try {
+            return $this->startFlow($request, $params);
+        } finally {
+            $this->returnTo = null;
+        }
+    }
+
+    /**
+     * The page to open after an ordinary sign-in (WHIT-2342), from the sign-in
+     * page's `?next=`. An invitation, a join, a form, a link, signing in again
+     * and a native app each have their own way back, so it is not read there.
+     */
+    private function askedPage(): ?string
+    {
+        foreach (['reauth', 'link', 'join', 'form', 'invite', 'mode'] as $other) {
+            if (($this->query($other) ?? '') !== '') {
+                return null;
+            }
+        }
+
+        return \Whity\Core\Http\ReturnPath::clean($this->query('next'));
+    }
+
+    /**
+     * @param array<string, string> $params
+     */
+    private function startFlow(Request $request, array $params): Response
     {
         // A reauth wins over `link` below, so it is no link request here.
         $asksToLink = $this->query('link') === '1' && !in_array($this->query('reauth'), ['sign', 'gate'], true);
@@ -631,6 +664,8 @@ final class SsoAuthHandler
             'native_port'       => $native['port'] ?? null,
             'native_challenge'  => $native['challenge'] ?? null,
             'native_state'      => $native['state'] ?? null,
+            // WHIT-2342: kept only here, never in the provider's address.
+            'return_to'         => $this->returnTo,
         ], self::FLOW_TTL, 'oidc_flow');
         CookieManager::setSsoFlowToken($flowToken, self::FLOW_TTL);
 
@@ -668,9 +703,11 @@ final class SsoAuthHandler
         $this->reauthCallback = null;
         $this->nativeCallback = null;
         $this->linkCallback = false;
+        $this->returnTo = null;
         try {
             return $this->handleCallback($request, $params);
         } finally {
+            $this->returnTo = null;
             $this->reauthCallback = null;
             $this->nativeCallback = null;
             $this->linkCallback = false;
@@ -701,6 +738,8 @@ final class SsoAuthHandler
         if ($flow === null || ($flow['type'] ?? null) !== 'oidc_flow') {
             return $this->fail('expired');
         }
+        // WHIT-2342: from the signed cookie, never from this request, and by the same rule again.
+        $this->returnTo = \Whity\Core\Http\ReturnPath::clean(is_string($flow['return_to'] ?? null) ? $flow['return_to'] : null);
         // What the flow is for comes only from the signed cookie. With single
         // sign-on off, a link is the one thing that may finish (WHIT-2339).
         $links = is_int($flow['link_profile_id'] ?? null)
@@ -1473,11 +1512,13 @@ final class SsoAuthHandler
         $data = is_array($body) ? $body : [];
 
         if ($result->getStatusCode() === 200 && isset($data['user'])) {
-            return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_SUCCESS)]);
+            return new Response(302, '', ['Location' => $this->returnTo !== null
+                ? $this->frontendUrls()->base() . $this->returnTo
+                : $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_SUCCESS)]);
         }
         if ($result->getStatusCode() === 200 && ($data['requires_tenant_selection'] ?? false) === true) {
             // The tenant-selection cookie is set; the login UI completes the choice.
-            return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_LOGIN) . '?sso=select']);
+            return $this->toSignInPage('sso=select');
         }
         $setUp = $this->codeAppFirst($result, !$ctx->isGlobalTrust());
         if ($setUp !== null) {
@@ -1510,7 +1551,15 @@ final class SsoAuthHandler
         }
         CookieManager::setTwoFactorEnrollmentToken($token);
 
-        return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_LOGIN) . '?sso=enroll']);
+        return $this->toSignInPage('sso=enroll');
+    }
+
+    /** The sign-in page, still knowing the page the person asked for (WHIT-2342). */
+    private function toSignInPage(string $marker): Response
+    {
+        $next = $this->returnTo === null ? '' : '&next=' . rawurlencode($this->returnTo);
+
+        return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_LOGIN) . '?' . $marker . $next]);
     }
 
     /**
@@ -1573,7 +1622,7 @@ final class SsoAuthHandler
             return $this->linkOutcome($reason === 'provider_unavailable' ? $reason : 'failed');
         }
 
-        return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_LOGIN) . '?sso_error=' . $reason]);
+        return $this->toSignInPage('sso_error=' . $reason);
     }
 
     /**
@@ -1591,6 +1640,9 @@ final class SsoAuthHandler
      * @var array<string, mixed>|null
      */
     private ?array $nativeCallback = null;
+
+    /** The page to open after the sign-in in progress, already checked. Reset per request like the two above. */
+    private ?string $returnTo = null;
 
     /** The callback in progress finishes a link from settings. Reset per request like the two above. */
     private bool $linkCallback = false;

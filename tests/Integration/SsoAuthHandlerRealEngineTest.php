@@ -44,6 +44,8 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
 
     private PDO $pdo;
     private JwtParser $jwtParser;
+    /** @var \ArrayObject<string, mixed> what the last signed flow cookie carries */
+    private \ArrayObject $signedFlow;
     private SsoAuthHandler $handler;
 
     /** @var \Closure(?\Whity\Core\Http\FrontendUrls): SsoAuthHandler */
@@ -65,7 +67,22 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
-        $this->jwtParser = new JwtParser('internal_hs256_secret_min_32_chars_xxxx');
+        $this->jwtParser = new class('internal_hs256_secret_min_32_chars_xxxx', $this->signedFlow = new \ArrayObject()) extends JwtParser {
+            /** @param \ArrayObject<string, mixed> $flow */
+            public function __construct(string $secret, private readonly \ArrayObject $flow)
+            {
+                parent::__construct($secret);
+            }
+
+            public function create(array $payload, int $expiresIn = 3600, string $type = 'access'): string
+            {
+                if ($type === 'oidc_flow') {
+                    $this->flow->exchangeArray($payload);
+                }
+
+                return parent::create($payload, $expiresIn, $type);
+            }
+        };
 
         // RSA keypair + JWKS.
         $res = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -264,6 +281,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         ?string $invite = null,
         array $extraClaims = [],
         ?string $inviteLanguage = null,
+        mixed $returnTo = null,
     ): void {
         // Default flow is GLOBAL-TRUST (operator provider @ system tenant 0).
         $flow = $this->jwtParser->create([
@@ -275,6 +293,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             'provider_key' => 'google',
             'invite_token' => $invite,
             'invite_language' => $inviteLanguage,
+            'return_to' => $returnTo,
         ], 600, 'oidc_flow');
         $_COOKIE['sso_flow_token'] = $flow;
 
@@ -1073,6 +1092,134 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
             $this->col("SELECT last_login_at FROM external_identities WHERE subject = '" . self::SUBJECT . "'"),
             'a successful federated login stamps last_login_at'
         );
+    }
+
+    // ── the page they asked for (WHIT-2342) ─────────────────────────────────────
+
+    private const ASKED = '/money/invoices/12?tab=lines#notes';
+
+    /** @param array<string, string> $query */
+    private function callbackFor(mixed $returnTo, array $query = []): string
+    {
+        $this->primeFlow(returnTo: $returnTo);
+        $_GET = $query + ['code' => 'authcode', 'state' => 'state-1'];
+
+        return $this->location($this->runCallback());
+    }
+
+    public function testASignInOpensThePageThatWasAskedFor(): void
+    {
+        $this->linkIdentity();
+        self::assertSame(self::APP_URL . self::ASKED, $this->callbackFor(self::ASKED));
+        // A worker keeps the handler: the next person's sign-in knows nothing of it.
+        self::assertSame(self::APP_URL . '/dashboard', $this->callbackFor(null));
+    }
+
+    public function testThePageComesOnlyFromTheSignedCookie(): void
+    {
+        $this->linkIdentity();
+        $raw = ['next' => '/admin/roles', 'return_to' => '/admin/roles'];
+
+        self::assertSame(self::APP_URL . '/dashboard', $this->callbackFor(null, $raw));
+        self::assertSame(self::APP_URL . self::ASKED, $this->callbackFor(self::ASKED, $raw));
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function pagesNobodyIsSentTo(): iterable
+    {
+        yield 'another site' => ['https://evil.example/'];
+        yield 'two slashes' => ['//evil.example'];
+        yield 'a backslash' => ['/\\evil.example'];
+        yield 'a new line' => ["/admin\r\nSet-Cookie: a=b"];
+        yield 'the API' => ['/api/v1/auth/logout'];
+        yield 'the sign-in page' => ['/login'];
+        yield 'not text' => [['/admin']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('pagesNobodyIsSentTo')]
+    public function testAPageThatMayNotBeKeptOpensHomeInstead(mixed $page): void
+    {
+        $this->linkIdentity();
+        self::assertSame(self::APP_URL . '/dashboard', $this->callbackFor($page));
+    }
+
+    public function testThePageStaysWithTheSignInPageWhileThereIsMoreToDo(): void
+    {
+        $kept = '&next=' . rawurlencode(self::ASKED);
+        $this->linkIdentity();
+
+        // Cancelled at the provider: they can try again.
+        $this->primeFlow(returnTo: self::ASKED);
+        $_GET = ['error' => 'access_denied', 'state' => 'state-1'];
+        self::assertSame(self::APP_URL . '/login?sso_error=denied' . $kept, $this->location($this->runCallback()));
+
+        // A workspace that requires a code app they don't have yet.
+        $this->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days, created_at) VALUES ({$this->tenantId}, 'tenant', NULL, 0, '2026-01-01 00:00:00')");
+        self::assertSame(self::APP_URL . '/login?sso=enroll' . $kept, $this->callbackFor(self::ASKED));
+        $this->exec('DELETE FROM two_factor_policies');
+
+        // Two workspaces to choose from.
+        $this->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('Sunrise', 'sunrise', NOW())");
+        $this->exec('INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, created_at)
+            SELECT profile_id, ' . (int) $this->pdo->lastInsertId() . ", role_id, NULL, 'active', NOW() FROM memberships WHERE profile_id = {$this->profileId}");
+        self::assertSame(self::APP_URL . '/login?sso=select' . $kept, $this->callbackFor(self::ASKED));
+        self::assertSame(self::APP_URL . '/login?sso=select', $this->callbackFor(null));
+    }
+
+    public function testThePageGoesIntoTheSignedCookieAndIsNeverToldToTheProvider(): void
+    {
+        $start = function (array $query): string {
+            $_GET = $query;
+
+            return $this->location($this->handler->start(new Request('GET', '/api/v1/auth/sso/google/start', [], ''), ['provider' => 'google']));
+        };
+
+        $location = $start(['next' => self::ASKED]);
+        self::assertStringStartsWith('https://accounts.google.com/', $location);
+        self::assertStringNotContainsString('invoices', $location);
+        self::assertSame(self::ASKED, $this->signedFlow['return_to']);
+
+        $start(['next' => '//evil.example']);
+        self::assertNull($this->signedFlow['return_to']);
+        $start(['next' => '/admin/roles', 'invite' => 'abc']);
+        self::assertNull($this->signedFlow['return_to']);
+    }
+
+    /** The longest page that may be kept still leaves a cookie a browser takes. */
+    public function testTheSignedCookieStaysSmallEnough(): void
+    {
+        $long = '/' . str_repeat('a/', 249) . 'a';
+        $_GET = ['next' => $long];
+        $this->handler->start(new Request('GET', '/api/v1/auth/sso/google/start', [], ''), ['provider' => 'google']);
+
+        self::assertSame($long, $this->signedFlow['return_to']);
+        self::assertLessThan(3500, strlen($this->jwtParser->create($this->signedFlow->getArrayCopy(), 600, 'oidc_flow')));
+    }
+
+    public function testAStartThatFailsKeepsOnlyAPageThatMayBeKept(): void
+    {
+        $start = function (array $query): string {
+            $_GET = $query;
+
+            return $this->location($this->handler->start(new Request('GET', '/x', [], ''), ['provider' => 'nope']));
+        };
+        $failed = self::APP_URL . '/login?sso_error=provider_unavailable';
+
+        self::assertSame($failed . '&next=%2Fadmin%2Froles', $start(['next' => '/admin/roles']));
+        self::assertSame($failed, $start(['next' => '//evil.example']));
+        // An invitation has its own way back, and the next request starts clean.
+        self::assertSame($failed, $start(['next' => '/admin/roles', 'invite' => 'abc']));
+        self::assertSame($failed, $start([]));
+    }
+
+    public function testAnInvitationLandsWhereItAlwaysDid(): void
+    {
+        $token = $this->inviteTo('alice@acme.test')['token'];
+        $this->linkIdentity();
+        $this->primeFlow(invite: $token);
+        $_GET = ['code' => 'authcode', 'state' => 'state-1', 'next' => '/admin/roles'];
+
+        self::assertSame(self::APP_URL . '/dashboard', $this->location($this->runCallback()));
     }
 
     /** WHIT-2136: past the workspace's deadline without a code app, they are led to set one up, not told they have no workspace. */

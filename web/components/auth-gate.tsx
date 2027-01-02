@@ -6,8 +6,9 @@ import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { api } from '@/lib/api/client';
 import { AfterSignInProvider } from '@/lib/after-sign-in';
+import { useHomePath } from '@/lib/branding-context';
 import { signInForFormPage } from '@/lib/form-return';
-import { isResponsePath } from '@/lib/response-path';
+import { hasSignedOut, signInHref } from '@/lib/return-path';
 import { useTranslation } from '@whity/features/i18n';
 import { SETTINGS_MANAGE, SYSTEM_TENANT_ID } from '@/app/(protected)/admin/settings/settings-shared';
 
@@ -28,19 +29,23 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const { isLoading, user } = useAuth();
   const { hasPermission, loading: capsLoading } = useCapabilities();
   const router = useRouter();
+  const homePath = useHomePath();
   const t = useTranslation('common');
 
   const isAuthenticated = !!user;
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      // A response opened from a printout's QR code comes back after the sign-in.
-      const here = window.location.pathname;
-      // So does a form opened from an email (WHIT-1762).
-      const form = signInForFormPage(here, window.location.search);
-      router.push(form ?? (isResponsePath(here) ? `/login?next=${encodeURIComponent(here)}` : '/login'));
+      const { pathname, search, hash } = window.location;
+      if (pathname === '/login') return; // On its way there already.
+      // WHIT-2342: whatever page a link, a bookmark or a session that ran out
+      // left them on comes back after the sign-in; not after signing out. A
+      // form also names its public link, for a code by email (WHIT-1762).
+      router.push(
+        hasSignedOut() ? '/login' : signInForFormPage(pathname, search) ?? signInHref(`${pathname}${search}${hash}`, homePath)
+      );
     }
-  }, [isLoading, isAuthenticated, router]);
+  }, [isLoading, isAuthenticated, router, homePath]);
 
   // First-run funnel (WC-instance-first-run): route the OPERATOR — the system
   // tenant (id 0) account holding settings:manage — into the guided onboarding

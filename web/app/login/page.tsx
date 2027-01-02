@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { isCustomerAreaPath } from '@/lib/customer-area-return';
-import { isResponsePath } from '@/lib/response-path';
-import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
+import { isCustomerAreaPath, takeCustomerAreaReturn } from '@/lib/customer-area-return';
+import { joinHref, readFormSlug, readJoinSlug } from '@/lib/form-return';
+import { safeReturnPath } from '@/lib/return-path';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
 import { forgetSignupPlan, signupPlanEntry } from '@/lib/signup-plan';
@@ -124,10 +124,9 @@ function formatBackupCode(raw: string): string {
 }
 
 /**
- * Where a sign-in started from a form's public link goes back to (#2355):
- * `?form=<public slug>&next=/forms/<id>`. Only those exact shapes are taken,
- * so the page can't be made to send anyone elsewhere. A customer area page,
- * `?next=/@handle/...`, is the other shape (WHIT-1416).
+ * Where the sign-in goes back to. `?next=` is the page the person asked for
+ * (WHIT-2342), taken only when it is a plain page on this site. A form's public
+ * link names itself as well: `?form=<public slug>&next=/forms/<id>` (#2355).
  */
 interface ReturnTo {
   form: string | null;
@@ -141,15 +140,10 @@ interface ReturnTo {
 function readReturnTo(search: string): ReturnTo {
   const params = new URLSearchParams(search);
   const form = params.get('form');
-  const next = params.get('next');
   return {
     form: readFormSlug(form),
     join: readJoinSlug(params.get('join')),
-    // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
-    next:
-      next !== null && (formIdFromPath(next) !== null || next === MY_SUBMISSIONS_PATH || isCustomerAreaPath(next) || isResponsePath(next))
-        ? next
-        : null,
+    next: safeReturnPath(params.get('next')),
     choose: params.get('choose') === '1',
   };
 }
@@ -282,7 +276,10 @@ export default function LoginPage() {
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
     const flip = Promise.resolve().then(() => {
-      setReturnTo(readReturnTo(window.location.search));
+      const asked = readReturnTo(window.location.search);
+      setReturnTo(asked);
+      // A customer area page kept by an earlier, unfinished sign-in doesn't win over this one.
+      if (asked.next !== null && !isCustomerAreaPath(asked.next)) takeCustomerAreaReturn();
       // WHIT-1617: the code was entered on a form's page; the two-step code is next.
       if (new URLSearchParams(window.location.search).get('step') === '2fa') setRequires2fa(true);
       setLeft(leftWorkspace());
@@ -760,6 +757,7 @@ export default function LoginPage() {
           )}
           <SsoLoginButtons
             form={returnTo.form ?? undefined}
+            next={returnTo.next ?? undefined}
             choose={returnTo.choose}
             onLoaded={onSsoLoaded}
             onFailed={onSsoFailed}

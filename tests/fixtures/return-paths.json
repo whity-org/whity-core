@@ -1,0 +1,307 @@
+{
+  "kept": [
+    "/admin/roles",
+    "/money/invoices/12",
+    "/admin/document-library/7?tab=routing",
+    "/chat?c=4&k=customer",
+    "/goals/3#updates",
+    "/boards/2?view=list&sort=-due#card-9",
+    "/@example-bakery/bills",
+    "/@example-market/sell",
+    "/forms/7",
+    "/forms/7?edit=12",
+    "/forms/responses/7",
+    "/admin/x/my-form-submissions",
+    "/contacts?q=%D8%B9%D9%85%D8%A7%D9%86",
+    "/contacts?q=a%20b%2Fc",
+    "/calendar?back=https%3A%2F%2Fexample.com",
+    "/logins",
+    "/api-keys",
+    "/admin/login",
+    "/tasks/12?step=2fa",
+    "/x",
+    "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refused": [
+    {
+      "why": "nothing",
+      "path": ""
+    },
+    {
+      "why": "home itself",
+      "path": "/"
+    },
+    {
+      "why": "home with a query",
+      "path": "/?x=1"
+    },
+    {
+      "why": "no leading slash",
+      "path": "admin/roles"
+    },
+    {
+      "why": "another site",
+      "path": "https://evil.example/x"
+    },
+    {
+      "why": "a scheme",
+      "path": "javascript:alert(1)"
+    },
+    {
+      "why": "two slashes",
+      "path": "//evil.example"
+    },
+    {
+      "why": "three slashes",
+      "path": "///evil.example"
+    },
+    {
+      "why": "slash and backslash",
+      "path": "/\\evil.example"
+    },
+    {
+      "why": "a backslash later",
+      "path": "/admin\\..\\x"
+    },
+    {
+      "why": "a backslash in the query",
+      "path": "/admin?x=\\"
+    },
+    {
+      "why": "a user name before a host",
+      "path": "//user@evil.example/x"
+    },
+    {
+      "why": "a user name and password",
+      "path": "https://user:pass@evil.example/"
+    },
+    {
+      "why": "a tab",
+      "path": "/\t/evil.example"
+    },
+    {
+      "why": "a newline",
+      "path": "/\n/evil.example"
+    },
+    {
+      "why": "a newline at the end",
+      "path": "/admin/roles\n"
+    },
+    {
+      "why": "a carriage return",
+      "path": "/admin\r\nSet-Cookie: a=b"
+    },
+    {
+      "why": "a null",
+      "path": "/admin\u0000"
+    },
+    {
+      "why": "a space",
+      "path": "/admin roles"
+    },
+    {
+      "why": "a leading space",
+      "path": " /admin"
+    },
+    {
+      "why": "a delete character",
+      "path": "/admin\u007f"
+    },
+    {
+      "why": "a letter outside ASCII",
+      "path": "/\u0639\u0645\u0627\u0646"
+    },
+    {
+      "why": "a wide slash",
+      "path": "/\uff0fevil.example"
+    },
+    {
+      "why": "an encoded slash",
+      "path": "/%2Fevil.example"
+    },
+    {
+      "why": "an encoded slash, small letters",
+      "path": "/admin/%2f%2fevil.example"
+    },
+    {
+      "why": "an encoded backslash",
+      "path": "/%5Cevil.example"
+    },
+    {
+      "why": "encoded twice",
+      "path": "/admin/%252Fevil.example"
+    },
+    {
+      "why": "an encoded tab",
+      "path": "/admin/%09x"
+    },
+    {
+      "why": "an encoded newline",
+      "path": "/admin?x=%0d%0aSet-Cookie"
+    },
+    {
+      "why": "an encoded null",
+      "path": "/admin/%00"
+    },
+    {
+      "why": "an encoded delete character",
+      "path": "/admin/%7F"
+    },
+    {
+      "why": "a broken escape",
+      "path": "/admin/%zz"
+    },
+    {
+      "why": "half an escape",
+      "path": "/admin?x=%2"
+    },
+    {
+      "why": "two slashes later",
+      "path": "/admin//evil.example"
+    },
+    {
+      "why": "a dot before two slashes",
+      "path": "/.//evil.example"
+    },
+    {
+      "why": "a dot part",
+      "path": "/./admin"
+    },
+    {
+      "why": "dots",
+      "path": "/admin/../login"
+    },
+    {
+      "why": "dots at the end",
+      "path": "/admin/.."
+    },
+    {
+      "why": "encoded dots",
+      "path": "/admin/%2e%2e/login"
+    },
+    {
+      "why": "the API",
+      "path": "/api/v1/me"
+    },
+    {
+      "why": "the API itself",
+      "path": "/api"
+    },
+    {
+      "why": "the API in capitals",
+      "path": "/API/v1/me"
+    },
+    {
+      "why": "the API, encoded",
+      "path": "/%61pi/v1/me"
+    },
+    {
+      "why": "AI apps",
+      "path": "/mcp"
+    },
+    {
+      "why": "a feed",
+      "path": "/odata/x"
+    },
+    {
+      "why": "sign-in",
+      "path": "/login"
+    },
+    {
+      "why": "sign-in with a page",
+      "path": "/login?next=%2Fadmin"
+    },
+    {
+      "why": "sign-in with a slash",
+      "path": "/login/"
+    },
+    {
+      "why": "sign-in with a fragment",
+      "path": "/login#x"
+    },
+    {
+      "why": "the operator's sign-in",
+      "path": "/operator-sign-in"
+    },
+    {
+      "why": "sign-out",
+      "path": "/logout"
+    },
+    {
+      "why": "sign-out, other spelling",
+      "path": "/sign-out"
+    },
+    {
+      "why": "sign-up",
+      "path": "/register"
+    },
+    {
+      "why": "forgotten password",
+      "path": "/forgot-password"
+    },
+    {
+      "why": "new password",
+      "path": "/reset-password"
+    },
+    {
+      "why": "lost phone",
+      "path": "/account-recovery"
+    },
+    {
+      "why": "confirming an address",
+      "path": "/verify-email"
+    },
+    {
+      "why": "an invitation",
+      "path": "/accept-invitation"
+    },
+    {
+      "why": "joining",
+      "path": "/join/example-bakery"
+    },
+    {
+      "why": "no workspace yet",
+      "path": "/welcome"
+    },
+    {
+      "why": "first set-up",
+      "path": "/onboarding"
+    },
+    {
+      "why": "single sign-on start",
+      "path": "/api/v1/auth/sso/google/start"
+    },
+    {
+      "why": "single sign-on callback",
+      "path": "/api/v1/auth/sso/google/callback?code=1&state=2"
+    },
+    {
+      "why": "turning reminders off",
+      "path": "/stop-reminders"
+    },
+    {
+      "why": "a token",
+      "path": "/tasks?token=abc"
+    },
+    {
+      "why": "a token by another name",
+      "path": "/tasks?a=1&access_token=abc"
+    },
+    {
+      "why": "a code",
+      "path": "/tasks/connect?code=abc&state=x"
+    },
+    {
+      "why": "a token in the fragment",
+      "path": "/tasks#token=abc"
+    },
+    {
+      "why": "a password",
+      "path": "/tasks?password=abc"
+    },
+    {
+      "why": "too long",
+      "path": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

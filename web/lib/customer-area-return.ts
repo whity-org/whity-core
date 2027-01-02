@@ -1,10 +1,10 @@
 /**
  * Coming back to the customer area after signing in (WHIT-1416, CA.5).
  *
- * A password sign-in reads `?next=` on /login. A Whity ID or other provider
- * round trip always lands on the app's home, so the area also keeps the page
- * the person asked for in this tab's session storage, and the signed-in shell
- * takes it once. Only `/@handle` paths are ever kept or followed, so neither
+ * A sign-in comes back by `?next=` on /login (`lib/return-path.ts`). Making an
+ * account or accepting an invitation ends on the app's home instead, so the
+ * area also keeps the page the person asked for in this tab's session storage,
+ * and the signed-in shell takes it once. Only `/@handle` paths are ever kept or followed, so neither
  * can send anyone off the site.
  */
 
