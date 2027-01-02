@@ -8,7 +8,7 @@ use Whity\Sdk\Mcp\McpToolContext;
 
 /**
  * Tell an AI app how to do your product's jobs: which tools, in which order,
- * and what to leave alone (SDK 1.302, WHIT-2353).
+ * and what to leave alone (SDK 1.301, WHIT-2353).
  *
  * Without it an app searches, reads an operation in full, calls it, and
  * searches again. With it, it starts with the right tool.

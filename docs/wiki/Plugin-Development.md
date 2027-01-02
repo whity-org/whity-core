@@ -1461,7 +1461,7 @@ public function getMcpToolsets(): array
 
 `everydayWords` (SDK 1.281) holds what a person says when they need the toolset, in both languages. "I want to close the month" has all the words of `close the month`, so the search answers this area and its operations even though no operation is called that. Write what people really say, two to four words each. A single common word (`customers`) would bring your area up in searches that are about something else.
 
-### Telling an AI app how your jobs are done (SDK 1.302)
+### Telling an AI app how your jobs are done (SDK 1.301)
 
 Implement `Contribute\PluginMcpGuidanceInterface`. `getMcpGuidance()` holds every text, in English and Arabic; `chooseMcpGuidance($toolset, $caller)` picks which of them fit this caller and answers with their ids and whole numbers only. Names, titles and notes can't travel in it, so nobody can write an order to the assistant into a record.
 

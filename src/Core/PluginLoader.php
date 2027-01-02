@@ -4040,7 +4040,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     $this->handlePluginThrowable($pluginKey, $e, 'getMcpToolsets');
                 }
             }
-            // SDK 1.302 (WHIT-2353): what it tells AI apps about doing its jobs.
+            // SDK 1.301 (WHIT-2353): what it tells AI apps about doing its jobs.
             if ($plugin instanceof PluginMcpGuidanceInterface) {
                 try {
                     foreach ($registry->registerGuidance($plugin->getMcpGuidance(), $pluginKey, $plugin->chooseMcpGuidance(...)) as $reason) {

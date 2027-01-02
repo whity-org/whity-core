@@ -358,7 +358,7 @@ final class AuthoredToolRegistry implements HostWiredService
     }
 
     /**
-     * What a plugin tells AI apps about doing its jobs (SDK 1.302, WHIT-2353).
+     * What a plugin tells AI apps about doing its jobs (SDK 1.301, WHIT-2353).
      * The host prefixes the ids, so a plugin speaks only about its own toolsets.
      * Returns the reasons any part was refused, for the caller to log.
      *

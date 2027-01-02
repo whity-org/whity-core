@@ -11,7 +11,7 @@ use Whity\Sdk\Contribute\PluginMcpGuidanceInterface as Guidance;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
- * What products tell an AI app about doing their jobs (WHIT-2353, SDK 1.302).
+ * What products tell an AI app about doing their jobs (WHIT-2353, SDK 1.301).
  *
  * The texts are checked once, when the plugin loads ({@see self::parse()}). For
  * a caller the plugin only picks ids and gives whole numbers, so nothing a
