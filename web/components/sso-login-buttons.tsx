@@ -112,22 +112,25 @@ export function SignInServices({
 
   return (
     <>
-      {providers.map((provider, index) => (
-        <Button
-          key={provider.provider_key}
-          asChild
-          variant={onlyWay && providers.length > 1 && index === 0 ? 'default' : 'outline'}
-          className="w-full gap-2"
-          data-testid={`${testId}-${provider.provider_key}`}
-        >
-          <a href={href(provider.provider_key)}>
-            <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
-            {t('sso.signInWith', 'Continue with {provider}', {
-              provider: providerName(provider, language),
-            })}
-          </a>
-        </Button>
-      ))}
+      {providers.map((provider, index) => {
+        const filled = onlyWay && providers.length > 1 && index === 0;
+        return (
+          <Button
+            key={provider.provider_key}
+            asChild
+            variant={filled ? 'default' : 'outline'}
+            className="w-full gap-2"
+            data-testid={`${testId}-${provider.provider_key}`}
+          >
+            <a href={href(provider.provider_key)}>
+              <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} filled={filled} />
+              {t('sso.signInWith', 'Continue with {provider}', {
+                provider: providerName(provider, language),
+              })}
+            </a>
+          </Button>
+        );
+      })}
       {(note !== null || (beside.link && linkText !== null)) && (
         <p className="text-center text-sm text-muted-foreground" dir="auto" data-testid="sign-in-note">
           {note}
@@ -199,7 +202,16 @@ function readEmailCode(body: unknown): Pick<SsoSignInInfo, 'emailCode' | 'botChe
   };
 }
 
-export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; iconUrl?: string | null }) {
+export function ProviderIcon({
+  providerKey,
+  iconUrl,
+  filled = false,
+}: {
+  providerKey: string;
+  iconUrl?: string | null;
+  /** On the main button, where a mark in the brand colour would not show. */
+  filled?: boolean;
+}) {
   // WHIT-1595: a provider's own icon wins, so a white-labelled Whity ID shows its brand.
   if (typeof iconUrl === 'string' && iconUrl !== '') {
     // eslint-disable-next-line @next/next/no-img-element -- a provider's icon from its own address
@@ -207,7 +219,7 @@ export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; ic
   }
   if (providerKey === 'google') return <IconBrandGoogle className="h-4 w-4" aria-hidden="true" />;
   // Whity ID, the Whity identity service, keyed whity_id (SSO provider keys are [a-z0-9_]+).
-  if (providerKey === 'whity_id') return <Mark size={16} label="" />;
+  if (providerKey === 'whity_id') return <Mark size={16} label="" tone={filled ? 'onbrand' : 'auto'} />;
   if (providerKey === 'microsoft') return <IconBrandWindows className="h-4 w-4" aria-hidden="true" />;
   return <IconLock className="h-4 w-4" aria-hidden="true" />;
 }
@@ -301,7 +313,7 @@ export function SsoLoginButtons({
   }
 
   return (
-    <div className="space-y-3" data-testid="sso-login-buttons">
+    <div className="flex flex-col gap-3" data-testid="sso-login-buttons">
       <SignInServices
         providers={providers}
         href={(key) => startUrl(key, { invite, form, choose, next, language })}

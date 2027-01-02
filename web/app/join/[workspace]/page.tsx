@@ -393,7 +393,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           )}
 
           {info.providers.length > 0 && (
-            <div className="space-y-3" data-testid="join-providers">
+            <div className="flex flex-col gap-3" data-testid="join-providers">
               <SignInServices
                 providers={info.providers}
                 href={(key) => joinStartUrl(key, workspace, from.form, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}

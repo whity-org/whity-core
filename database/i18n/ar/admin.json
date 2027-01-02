@@ -9156,7 +9156,7 @@
         "settings.meta.auth.self_registration_enabled.label": "التسجيل العام",
         "settings.meta.auth.sign_in_link_ar.label": "نص الرابط، بالعربية",
         "settings.meta.auth.sign_in_link_en.label": "نص الرابط، بالإنجليزية",
-        "settings.meta.auth.sign_in_link_url.help": "اختياري. صفحة في هذا الموقع تبدأ بـ / أو عنوان يبدأ بـ https://. لا يظهر الرابط إلا إذا كان له نص.",
+        "settings.meta.auth.sign_in_link_url.help": "اختياري. صفحة في هذا الموقع تبدأ بـ / أو عنوان يبدأ بـ ⁦https://⁩. لا يظهر الرابط إلا إذا كان له نص.",
         "settings.meta.auth.sign_in_link_url.label": "رابط بجانب السطر",
         "settings.meta.auth.sign_in_note_ar.help": "إذا كُتب بلغة واحدة فقط، رآه الجميع بها.",
         "settings.meta.auth.sign_in_note_ar.label": "السطر تحت الأزرار، بالعربية",

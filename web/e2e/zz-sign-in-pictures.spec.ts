@@ -57,6 +57,28 @@ test.describe('Sign-in services, pictures @pictures', () => {
   }
 });
 
+test.describe('Linking two services, pictures @pictures', () => {
+  test.skip(!PICTURES, 'Pictures are taken on request.');
+  test.use({ deviceScaleFactor: 2 });
+  for (const device of ['computer', 'phone'] as const) {
+    for (const linked of [false, true]) {
+      test(`link-${device}-${linked ? 'one-linked' : 'none'}`, async ({ page }, testInfo) => {
+        await page.setViewportSize(SIZES[device]);
+        await serve(page, {});
+        await page.route(/\/api\/v1\/me\/identities$/, (route) =>
+          route.fulfill({ json: { data: linked ? [{ id: 1, provider_key: 'google', email: 'sara@example.test', created_at: '2027-01-02T09:00:00Z', from_workspace: false, stopped: false }] : [] } })
+        );
+        await page.goto(`/settings/security${linked ? '?identity_link=linked&provider=google' : ''}`);
+        const button = page.getByRole('link', { name: 'Link Orbit' });
+        await expect(button).toBeVisible();
+        await button.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(600);
+        await picture(page, testInfo, `link-${device}-${linked ? 'one-linked' : 'none'}`);
+      });
+    }
+  }
+});
+
 test.describe('Sign-in services settings, pictures @pictures', () => {
   test.skip(!PICTURES, 'Pictures are taken on request.');
   test.use({ storageState: systemStatePath, deviceScaleFactor: 2 });

@@ -241,19 +241,23 @@ export function IdentityLinkCard() {
           </Alert>
         )}
 
-        {unlinkedProviders.map((p) => (
-          <Button
-            key={p.provider_key}
-            asChild
-            variant={p.provider_key === mainKey ? 'default' : 'outline'}
-            className="w-full sm:w-auto"
-          >
-            <a href={`/api/v1/auth/sso/${encodeURIComponent(p.provider_key)}/start?link=1`}>
-              <ProviderIcon providerKey={p.provider_key} iconUrl={p.icon_url} />
-              {t('identityLink.link', 'Link {provider}', { provider: providerName(p, language) })}
-            </a>
-          </Button>
-        ))}
+        {unlinkedProviders.length > 0 && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            {unlinkedProviders.map((p) => (
+              <Button
+                key={p.provider_key}
+                asChild
+                variant={p.provider_key === mainKey ? 'default' : 'outline'}
+                className="w-full sm:w-auto"
+              >
+                <a href={`/api/v1/auth/sso/${encodeURIComponent(p.provider_key)}/start?link=1`}>
+                  <ProviderIcon providerKey={p.provider_key} iconUrl={p.icon_url} filled={p.provider_key === mainKey} />
+                  {t('identityLink.link', 'Link {provider}', { provider: providerName(p, language) })}
+                </a>
+              </Button>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
