@@ -6,6 +6,7 @@ namespace Database\Migrations;
 
 use PDO;
 use Whity\Database\Database;
+use Whity\Database\Migration\Backfill;
 
 /**
  * Where an AI app asks before it changes something (WHIT-2352).
@@ -31,26 +32,23 @@ final class CreateMcpChatQuestions
 
     public static function up(Database $db): void
     {
-        $new = !self::hasColumn($db, 'mcp_connected_apps') || !self::hasColumn($db, 'mcp_tokens');
         foreach (self::TABLES as $table) {
             $db->exec("ALTER TABLE {$table} ADD COLUMN IF NOT EXISTS asks_how VARCHAR(8)");
         }
-        // Once: after this a null says that the person never chose.
-        if ($new) {
-            $db->exec("UPDATE mcp_tokens SET asks_how = 'whity' WHERE asks_first = TRUE AND principal_kind = 'user' AND asks_how IS NULL");
-            $db->exec("
-                UPDATE mcp_connected_apps SET asks_how = 'whity'
-                 WHERE asks_first = TRUE AND kind = 'oauth' AND asks_how IS NULL
-                   AND (EXISTS (
-                            SELECT 1 FROM audit_log a
-                             WHERE a.tenant_id = mcp_connected_apps.tenant_id AND a.action = 'mcp.app.ask_first_changed'
-                               AND a.target_id = mcp_connected_apps.id
-                        )
-                        OR NOT EXISTS (
-                            SELECT 1 FROM audit_log a
-                             WHERE a.tenant_id = mcp_connected_apps.tenant_id AND a.created_at <= mcp_connected_apps.first_used_at
-                        ))
-            ");
+        // Once: after this a null says that the person never chose. The table below
+        // comes last, so a run that stopped half way does the rest next time.
+        if (!self::hasTable($db, 'mcp_chat_questions')) {
+            Backfill::inBatches($db, table: 'mcp_tokens', set: "asks_how = 'whity'", where: "asks_first = TRUE AND principal_kind = 'user' AND asks_how IS NULL");
+            Backfill::inBatches($db, table: 'mcp_connected_apps', set: "asks_how = 'whity'", where: "asks_first = TRUE AND kind = 'oauth' AND asks_how IS NULL
+                AND (EXISTS (
+                        SELECT 1 FROM audit_log a
+                         WHERE a.tenant_id = mcp_connected_apps.tenant_id AND a.action = 'mcp.app.ask_first_changed'
+                           AND a.target_id = mcp_connected_apps.id
+                    )
+                    OR NOT EXISTS (
+                        SELECT 1 FROM audit_log a
+                         WHERE a.tenant_id = mcp_connected_apps.tenant_id AND a.created_at <= mcp_connected_apps.first_used_at
+                    ))");
         }
 
         $db->exec(
@@ -83,18 +81,13 @@ final class CreateMcpChatQuestions
         }
     }
 
-    private static function hasColumn(Database $db, string $table): bool
+    private static function hasTable(Database $db, string $table): bool
     {
-        $pdo     = $db->getPdo();
-        $sqlite  = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
-        $columns = $pdo->query($sqlite
-            ? "PRAGMA table_info({$table})"
-            : "SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '{$table}'");
-        $names = $columns === false ? [] : array_column($columns->fetchAll(PDO::FETCH_ASSOC), 'name');
-        if ($columns !== false) {
-            $columns->closeCursor();
-        }
+        $pdo   = $db->getPdo();
+        $found = $pdo->query($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '{$table}'"
+            : "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = '{$table}'");
 
-        return in_array('asks_how', $names, true);
+        return $found !== false && $found->fetchAll() !== [];
     }
 }

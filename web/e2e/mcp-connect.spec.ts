@@ -86,7 +86,7 @@ test.describe('Connect an AI app', () => {
     await expect(dialog.getByText('Connected', { exact: true })).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Done' }).click();
 
-    await expect(page.getByRole('cell', { name: CONNECTION_NAME })).toBeVisible();
+    await expect(page.getByRole('cell', { name: CONNECTION_NAME }).first()).toBeVisible();
   });
 
   /**
