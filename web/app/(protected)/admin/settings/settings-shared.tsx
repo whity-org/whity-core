@@ -483,7 +483,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.auth.ai_app_email_match.label', 'Match people by email for AI apps'),
       help: t(
         'settings.meta.auth.ai_app_email_match.help',
-        'Works while single sign-on, or the choice above, is on. On: the sign-in provider can read the name, email address and language of everybody who belongs to a workspace here and has confirmed their address, customers included. When somebody allows an AI app there, and has confirmed the same email address there and here, their account here is linked without another step and the app can work for them. It makes no new account and signs nobody in to this site. Administrators, people with two-step and members of the System workspace always link their account themselves. Off: nothing is shared and everybody links their own account. Accounts already linked stay linked until they are removed.'
+        'Works while single sign-on, or the choice above, is on. On: the sign-in provider can read the name, email address and language of everybody who belongs to a workspace here and has confirmed their address, customers included. When somebody allows an AI app there, and has confirmed the same email address there and here, their account here is linked without another step and the app can work for them. It makes no new account and signs nobody in to this site. Administrators, people who have or must turn on two-step, and members of the System workspace always link their account themselves. Off: nothing is shared and everybody links their own account. Accounts already linked stay linked until they are removed.'
       ),
     },
     'auth.self_2fa_recovery_enabled': {

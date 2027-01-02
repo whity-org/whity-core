@@ -86,7 +86,7 @@ test('the counts say how many are matched, and how many link by hand and why', a
   expect(box).toHaveTextContent(/Already linked3/);
   expect(box).toHaveTextContent(/Link their account themselves7/);
   expect(box).toHaveTextContent(/Administrators: .*5/);
-  expect(box).toHaveTextContent(/People with two-step on2/);
+  expect(box).toHaveTextContent(/People who have two-step on, or must turn it on2/);
   // A reason nobody has is left out.
   expect(box).not.toHaveTextContent(/another sign-in account/);
 });

@@ -557,7 +557,7 @@ function EmailMatchCounts() {
       ),
       count: data.by_hand.administrator,
     },
-    { key: 'two_step', label: t('settings.sso.emailMatch.twoStep', 'People with two-step on'), count: data.by_hand.two_step },
+    { key: 'two_step', label: t('settings.sso.emailMatch.twoStep', 'People who have two-step on, or must turn it on'), count: data.by_hand.two_step },
     {
       key: 'other_account',
       label: t('settings.sso.emailMatch.otherAccount', 'People with another sign-in account linked'),
