@@ -276,7 +276,7 @@ function ActionProposal({
                     <Icon name="arrow-right" size={12} className="text-muted-foreground rtl:-scale-x-100" />
                   </>
                 )}
-                <span className="min-w-0 font-semibold">
+                <span className="min-w-0 font-semibold whitespace-pre-line">
                   {change.before != null && <span className="sr-only">{L.after}: </span>}
                   {own(change.after)}
                 </span>

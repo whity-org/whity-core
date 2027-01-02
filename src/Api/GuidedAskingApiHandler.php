@@ -17,6 +17,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * Asking reviewers on the easy review pages (WHIT-1863).
@@ -57,7 +58,8 @@ final class GuidedAskingApiHandler
                     $callerId,
                     (int) ($params['routeId'] ?? 0),
                     $days === null ? null : (int) $days,
-                    $this->roles->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId),
+                    McpCallerScope::permits(McpCallerScope::active(), CorePermissions::USERS_READ, true)
+                        && $this->roles->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId),
                 );
             } catch (InvalidArgumentException) {
                 return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422, ['code' => 'answer_days', 'limit' => RouteStepOpinions::MAX_DAYS]);

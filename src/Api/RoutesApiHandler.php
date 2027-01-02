@@ -481,6 +481,29 @@ final class RoutesApiHandler
         ], 201);
     }
 
+    /**
+     * Why {@see self::act()} would refuse this before looking at the route's rules,
+     * or null (WHIT-2357): a stranger, or a send-back with nothing to say. Nothing
+     * is written, and acting checks everything.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function actRefusal(Request $request, array $params): ?Response
+    {
+        $resolved = $this->visibleRoute($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        $parsed = DocumentRoutingApiHandler::parseAct($request);
+        if ($parsed instanceof Response) {
+            return $parsed;
+        }
+
+        return $parsed['action'] === RouteAction::SENT_BACK && trim((string) $parsed['note']) === ''
+            ? Response::error('Say what needs to change. The note goes to the author with the item.', 422, ['code' => 'what_to_change'])
+            : null;
+    }
+
     /** People named before the reader is told how many more there are. */
     private const NEXT_NAMES = 20;
 

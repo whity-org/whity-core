@@ -36,6 +36,8 @@ final class ProposalKind
         '/api/messages/conversations/{id}/replies'     => self::MESSAGE,
         '/api/messages/{id}/send-again'                => self::MESSAGE,
         '/api/chat/inbox/{id}/send-block'              => self::MESSAGE,
+        // WHIT-2357: each person asked is told, by email too.
+        '/api/routes/{routeId}/opinions'               => self::MESSAGE,
         '/api/payments/intents/{id}/refunds'           => self::MONEY,
         '/api/payments/intents/{id}/capture'           => self::MONEY,
         '/api/accounting/payments'                     => self::MONEY,

@@ -16138,6 +16138,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications you review, in few words: the stage, who has each, who was asked, by when and for how long
+         * @description The longest waiting first, 50 at a time. Finished ones only with `with=finished` or `submission_id`. Use `submission_id` to find the `route_id` of a form submission. `with=you` is what waits for the caller.
+         */
+        get: operations["get_api_v1_me_reviews_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/setup-steps": {
         parameters: {
             query?: never;
@@ -22711,6 +22731,26 @@ export interface paths {
         /** Write, change or take away the caller's own note on one question */
         put: operations["put_api_v1_routes_routeid_notes"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/opinion-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep, reword or leave out the reviewers' notes of an application, in one go
+         * @description All of them or none. Nothing is sent: the answer's `note` is what was kept, to send back with `POST /api/v1/routes/{routeId}/actions` (`sent_back`). The applicant never reads who wrote a note.
+         */
+        post: operations["post_api_v1_routes_routeid_opinion_notes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -47471,6 +47511,52 @@ export interface components {
                 }[];
             };
         };
+        ReviewQueueItem: {
+            route_id: number;
+            submission_id: number;
+            form_id: number;
+            /** @description What it is about, when the form asks for a title. */
+            headline: string | null;
+            /** @description The form's name, by language. */
+            form: {
+                [key: string]: string;
+            };
+            reference: string | null;
+            applicant: string | null;
+            sent_at: string;
+            /**
+             * @description Who has it now.
+             * @enum {string}
+             */
+            with: "you" | "reviewers" | "decision" | "applicant" | "others" | "certificate" | "nobody" | "finished";
+            /** @description Since when (UTC). */
+            since: string;
+            /** @description Whole days since then. */
+            waiting_days: number;
+            /** @description Who was asked for an opinion and has not answered. */
+            reviewers: string[];
+            /** @description How many have answered this time, while it waits for others. */
+            answered: number;
+            /** @description When the first opinion is due (UTC). */
+            due_at: string | null;
+            late: boolean;
+            /** @description Opinions with a note the caller has to choose about. */
+            undecided: number;
+            /** @enum {string|null} */
+            outcome: "approved" | "rejected" | null;
+            /** @description The stage it is at, when it has a name. */
+            stage: string | null;
+            /** @description The people it is with. */
+            holders: string[];
+            /** @description Send it back as `seen` when asking reviewers or acting on it. */
+            state: number;
+        };
+        ReviewQueueResponse: {
+            data: components["schemas"]["ReviewQueueItem"][];
+            total: number;
+            page: number;
+            per_page: number;
+        };
         ReviewSettledResponse: {
             data: {
                 notes: number;
@@ -47857,6 +47943,22 @@ export interface components {
             part?: string | null;
             /** @description The opinion's `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`. */
             seen?: number | null;
+        };
+        RouteOpinionNotesRequest: {
+            choices: {
+                opinion_id: number;
+                /** @description One of the opinion's `parts`; without it the choice is about all of it. */
+                part?: string | null;
+                /**
+                 * @description `kept` as the reviewer wrote it, `edited` with a new wording in `text`, or `removed` to leave it out.
+                 * @enum {string}
+                 */
+                decision: "kept" | "edited" | "removed";
+                /** @description The new wording, with `edited`. */
+                text?: string | null;
+                /** @description The opinion's `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`. */
+                seen?: number | null;
+            }[];
         };
         RouteOpinionPerson: {
             profile_id: number;
@@ -138500,6 +138602,95 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_reviews_queue: {
+        parameters: {
+            query?: {
+                /** @description Who has it now. */
+                with?: "you" | "reviewers" | "decision" | "applicant" | "others" | "certificate" | "nobody" | "finished";
+                /** @description Whether a reviewer is late. */
+                late?: boolean;
+                /** @description Part of the name of a reviewer who has not answered. */
+                reviewer?: string;
+                /** @description Only this form's. */
+                form_id?: number;
+                /** @description Only this form submission. */
+                submission_id?: number;
+                /** @description Only what has been where it is for this many days or longer. */
+                min_days?: number;
+                /** @description 1-indexed page (default 1) */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueueResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A filter that can't be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_setup_steps: {
         parameters: {
             query?: never;
@@ -173025,6 +173216,104 @@ export interface operations {
                 };
             };
             /** @description The question or the text is missing, or the text is too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_opinion_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionNotesRequest"];
+            };
+        };
+        responses: {
+            /** @description What was asked and answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody chose something else since */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
+            /** @description Nothing answered yet, used already, or the step is no longer theirs */
             422: {
                 headers: {
                     [name: string]: unknown;

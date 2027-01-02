@@ -253,6 +253,19 @@ final class CoreApiSchemas
         // WHIT-920: the same act on a route whatever it travels on. The engine
         // refuses anybody without an open item on the route.
         'POST /api/routes/{routeId:\d+}/actions',
+        // WHIT-2357: reviewing what people sent. Each answers by the caller's own part in
+        // it: the applicant, a reviewer and another workspace get a 404 or an empty list,
+        // so no applicant's app learns who the reviewers are. Left out: reminding and moving
+        // (an administrator signed in), a reviewer's own answer, and private notes.
+        'GET /api/me/reviews',
+        'GET /api/me/reviews/queue',
+        'GET /api/routes/{routeId:\d+}/opinions',
+        'POST /api/routes/{routeId:\d+}/opinions',
+        'POST /api/routes/{routeId:\d+}/opinion-notes',
+        'GET /api/routes/{routeId:\d+}/questions',
+        'GET /api/routes/{routeId:\d+}/ask',
+        'GET /api/routes/{routeId:\d+}/send-back',
+        'GET /api/routes/{routeId:\d+}/pass-on',
         // Team chat (CH.2): an agent sees only the chats it was added to, from
         // when it joined, and posts only as its member's "post" mode allows.
         'GET /api/chat/chats',
@@ -13130,6 +13143,35 @@ final class CoreApiSchemas
                     'answered_at' => self::str(),
                 ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'to', 'answered_at'])],
             ], ['applications', 'answered'])),
+            // WHIT-2357: the same applications, short, for an AI app.
+            'ReviewQueueResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('ReviewQueueItem')],
+                'total' => self::int(),
+                'page' => self::int(),
+                'per_page' => self::int(),
+            ], ['data', 'total', 'page', 'per_page']),
+            'ReviewQueueItem' => self::object([
+                'route_id' => self::int(),
+                'submission_id' => self::int(),
+                'form_id' => self::int(),
+                'headline' => self::str(true) + ['description' => 'What it is about, when the form asks for a title.'],
+                'form' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The form\'s name, by language.'],
+                'reference' => self::str(true),
+                'applicant' => self::str(true),
+                'sent_at' => self::str(),
+                'with' => ['type' => 'string', 'enum' => ['you', 'reviewers', 'decision', 'applicant', 'others', 'certificate', 'nobody', 'finished'], 'description' => 'Who has it now.'],
+                'since' => self::str() + ['description' => 'Since when (UTC).'],
+                'waiting_days' => self::int() + ['description' => 'Whole days since then.'],
+                'reviewers' => ['type' => 'array', 'items' => self::str(), 'description' => 'Who was asked for an opinion and has not answered.'],
+                'answered' => self::int() + ['description' => 'How many have answered this time, while it waits for others.'],
+                'due_at' => self::str(true) + ['description' => 'When the first opinion is due (UTC).'],
+                'late' => self::bool(),
+                'undecided' => self::int() + ['description' => 'Opinions with a note the caller has to choose about.'],
+                'outcome' => ['type' => 'string', 'enum' => ['approved', 'rejected'], 'nullable' => true],
+                'stage' => self::str(true) + ['description' => 'The stage it is at, when it has a name.'],
+                'holders' => ['type' => 'array', 'items' => self::str(), 'description' => 'The people it is with.'],
+                'state' => self::int() + ['description' => 'Send it back as `seen` when asking reviewers or acting on it.'],
+            ], ['route_id', 'submission_id', 'form_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'with', 'since', 'waiting_days', 'reviewers', 'answered', 'due_at', 'late', 'undecided', 'outcome', 'stage', 'holders', 'state']),
             'ReviewProgressItem' => self::object([
                 'route_id' => self::int(),
                 'subject_type' => self::str(),
@@ -13483,6 +13525,16 @@ final class CoreApiSchemas
                 'part' => self::str(true) + ['description' => 'One of the opinion\'s `parts`; without it the choice is about all of it.'],
                 'seen' => self::int(true) + ['description' => 'The opinion\'s `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`.'],
             ], ['decision']),
+            // WHIT-2357: several notes of one application at once.
+            'RouteOpinionNotesRequest' => self::object([
+                'choices' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 200, 'items' => self::object([
+                    'opinion_id' => self::int(),
+                    'part' => self::str(true) + ['description' => 'One of the opinion\'s `parts`; without it the choice is about all of it.'],
+                    'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed'], 'description' => '`kept` as the reviewer wrote it, `edited` with a new wording in `text`, or `removed` to leave it out.'],
+                    'text' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true, 'description' => 'The new wording, with `edited`.'],
+                    'seen' => self::int(true) + ['description' => 'The opinion\'s `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`.'],
+                ], ['opinion_id', 'decision'])],
+            ], ['choices']),
             'RouteOpinionDoneResponse' => self::dataEnvelope(self::object(['ok' => self::bool()], ['ok'])),
             // WHIT-921: what a route's finalise step did.
             'RouteFinalisation' => self::object([
@@ -22689,6 +22741,31 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/reviews/queue',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The applications you review, in few words: the stage, who has each, who was asked, by when and for how long',
+                    'description' => 'The longest waiting first, 50 at a time. Finished ones only with `with=finished` or `submission_id`. '
+                        . 'Use `submission_id` to find the `route_id` of a form submission. `with=you` is what waits for the caller.',
+                    'tags' => ['documents'],
+                    'parameters' => [
+                        ['name' => 'with', 'in' => 'query', 'required' => false, 'description' => 'Who has it now.', 'schema' => ['type' => 'string', 'enum' => ['you', 'reviewers', 'decision', 'applicant', 'others', 'certificate', 'nobody', 'finished']]],
+                        self::queryParam('late', 'boolean', 'Whether a reviewer is late.'),
+                        self::queryParam('reviewer', 'string', 'Part of the name of a reviewer who has not answered.'),
+                        self::queryParam('form_id', 'integer', 'Only this form\'s.'),
+                        self::queryParam('submission_id', 'integer', 'Only this form submission.'),
+                        self::queryParam('min_days', 'integer', 'Only what has been where it is for this many days or longer.'),
+                        self::queryParam('page', 'integer', '1-indexed page (default 1)'),
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('The applications', 'ReviewQueueResponse'),
+                        422 => self::errorResponse('A filter that can\'t be read'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/routes/{routeId:\d+}/questions',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -23215,6 +23292,25 @@ final class CoreApiSchemas
                         404 => self::errorResponse('Not found, or not for the caller'),
                         409 => self::jsonResponse('It changed after the caller read it (`seen`)', 'RouteChangedSinceResponse'),
                         422 => self::errorResponse('Somebody who cannot be asked, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/opinion-notes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Keep, reword or leave out the reviewers\' notes of an application, in one go',
+                    'description' => 'All of them or none. Nothing is sent: the answer\'s `note` is what was kept, to send back with '
+                        . '`POST /api/v1/routes/{routeId}/actions` (`sent_back`). The applicant never reads who wrote a note.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionNotesRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        409 => self::jsonResponse('Somebody chose something else since', 'RouteChangedSinceResponse'),
+                        422 => self::errorResponse('Nothing answered yet, used already, or the step is no longer theirs'),
                     ] + self::authErrors(),
                 ],
             ],

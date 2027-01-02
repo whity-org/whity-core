@@ -114636,6 +114636,163 @@
                 }
             }
         },
+        "/api/v1/me/reviews/queue": {
+            "get": {
+                "operationId": "get_api_v1_me_reviews_queue",
+                "summary": "The applications you review, in few words: the stage, who has each, who was asked, by when and for how long",
+                "tags": [
+                    "documents"
+                ],
+                "description": "The longest waiting first, 50 at a time. Finished ones only with `with=finished` or `submission_id`. Use `submission_id` to find the `route_id` of a form submission. `with=you` is what waits for the caller.",
+                "parameters": [
+                    {
+                        "name": "with",
+                        "in": "query",
+                        "required": false,
+                        "description": "Who has it now.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "you",
+                                "reviewers",
+                                "decision",
+                                "applicant",
+                                "others",
+                                "certificate",
+                                "nobody",
+                                "finished"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "late",
+                        "in": "query",
+                        "required": false,
+                        "description": "Whether a reviewer is late.",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "reviewer",
+                        "in": "query",
+                        "required": false,
+                        "description": "Part of the name of a reviewer who has not answered.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "form_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this form's.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "submission_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only this form submission.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "min_days",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only what has been where it is for this many days or longer.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "1-indexed page (default 1)",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The applications",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewQueueResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A filter that can't be read",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/setup-steps": {
             "get": {
                 "operationId": "get_api_v1_me_setup_steps",
@@ -160366,6 +160523,128 @@
                     },
                     "422": {
                         "description": "The question or the text is missing, or the text is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/opinion-notes": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_opinion_notes",
+                "summary": "Keep, reword or leave out the reviewers' notes of an application, in one go",
+                "tags": [
+                    "documents"
+                ],
+                "description": "All of them or none. Nothing is sent: the answer's `note` is what was kept, to send back with `POST /api/v1/routes/{routeId}/actions` (`sent_back`). The applicant never reads who wrote a note.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteOpinionNotesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What was asked and answered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Somebody chose something else since",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteChangedSinceResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing answered yet, used already, or the step is no longer theirs",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -258952,6 +259231,160 @@
                     "data"
                 ]
             },
+            "ReviewQueueItem": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "submission_id": {
+                        "type": "integer"
+                    },
+                    "form_id": {
+                        "type": "integer"
+                    },
+                    "headline": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it is about, when the form asks for a title."
+                    },
+                    "form": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The form's name, by language."
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "applicant": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string"
+                    },
+                    "with": {
+                        "type": "string",
+                        "enum": [
+                            "you",
+                            "reviewers",
+                            "decision",
+                            "applicant",
+                            "others",
+                            "certificate",
+                            "nobody",
+                            "finished"
+                        ],
+                        "description": "Who has it now."
+                    },
+                    "since": {
+                        "type": "string",
+                        "description": "Since when (UTC)."
+                    },
+                    "waiting_days": {
+                        "type": "integer",
+                        "description": "Whole days since then."
+                    },
+                    "reviewers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Who was asked for an opinion and has not answered."
+                    },
+                    "answered": {
+                        "type": "integer",
+                        "description": "How many have answered this time, while it waits for others."
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the first opinion is due (UTC)."
+                    },
+                    "late": {
+                        "type": "boolean"
+                    },
+                    "undecided": {
+                        "type": "integer",
+                        "description": "Opinions with a note the caller has to choose about."
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "approved",
+                            "rejected"
+                        ],
+                        "nullable": true
+                    },
+                    "stage": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The stage it is at, when it has a name."
+                    },
+                    "holders": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The people it is with."
+                    },
+                    "state": {
+                        "type": "integer",
+                        "description": "Send it back as `seen` when asking reviewers or acting on it."
+                    }
+                },
+                "required": [
+                    "route_id",
+                    "submission_id",
+                    "form_id",
+                    "headline",
+                    "form",
+                    "reference",
+                    "applicant",
+                    "sent_at",
+                    "with",
+                    "since",
+                    "waiting_days",
+                    "reviewers",
+                    "answered",
+                    "due_at",
+                    "late",
+                    "undecided",
+                    "outcome",
+                    "stage",
+                    "holders",
+                    "state"
+                ]
+            },
+            "ReviewQueueResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewQueueItem"
+                        }
+                    },
+                    "total": {
+                        "type": "integer"
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "per_page": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "data",
+                    "total",
+                    "page",
+                    "per_page"
+                ]
+            },
             "ReviewSettledResponse": {
                 "type": "object",
                 "properties": {
@@ -260331,6 +260764,56 @@
                 },
                 "required": [
                     "decision"
+                ]
+            },
+            "RouteOpinionNotesRequest": {
+                "type": "object",
+                "properties": {
+                    "choices": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 200,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "opinion_id": {
+                                    "type": "integer"
+                                },
+                                "part": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "One of the opinion's `parts`; without it the choice is about all of it."
+                                },
+                                "decision": {
+                                    "type": "string",
+                                    "enum": [
+                                        "kept",
+                                        "edited",
+                                        "removed"
+                                    ],
+                                    "description": "`kept` as the reviewer wrote it, `edited` with a new wording in `text`, or `removed` to leave it out."
+                                },
+                                "text": {
+                                    "type": "string",
+                                    "maxLength": 4000,
+                                    "nullable": true,
+                                    "description": "The new wording, with `edited`."
+                                },
+                                "seen": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "The opinion's `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`."
+                                }
+                            },
+                            "required": [
+                                "opinion_id",
+                                "decision"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "choices"
                 ]
             },
             "RouteOpinionPerson": {

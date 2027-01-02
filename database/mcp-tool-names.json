@@ -2666,6 +2666,42 @@
     "en": "Act on your item on a route",
     "ar": "اتخاذ إجراء على عنصرك في مسار"
   },
+  "get_api_me_reviews": {
+    "en": "See the applications waiting for you",
+    "ar": "عرض الطلبات التي تنتظرك"
+  },
+  "get_api_me_reviews_queue": {
+    "en": "See the applications you review and who has each",
+    "ar": "عرض الطلبات التي تراجعها ومن يتولى كلًّا منها"
+  },
+  "get_api_routes_routeid_opinions": {
+    "en": "Read the reviewers' opinions on an application",
+    "ar": "قراءة آراء المراجعين في طلب"
+  },
+  "post_api_routes_routeid_opinions": {
+    "en": "Ask reviewers for their opinion",
+    "ar": "طلب رأي المراجعين"
+  },
+  "post_api_routes_routeid_opinion_notes": {
+    "en": "Choose which notes go to the applicant",
+    "ar": "اختيار الملاحظات التي تصل إلى مقدّم الطلب"
+  },
+  "get_api_routes_routeid_questions": {
+    "en": "Read the questions to the applicant",
+    "ar": "قراءة الأسئلة الموجّهة إلى مقدّم الطلب"
+  },
+  "get_api_routes_routeid_ask": {
+    "en": "See whom you can ask for an opinion",
+    "ar": "عرض من يمكنك طلب رأيهم"
+  },
+  "get_api_routes_routeid_send_back": {
+    "en": "See the email an applicant gets when you send it back",
+    "ar": "عرض الرسالة التي تصل إلى مقدّم الطلب عند إعادته"
+  },
+  "get_api_routes_routeid_pass_on": {
+    "en": "See who gets an application next",
+    "ar": "عرض من يصله الطلب بعدك"
+  },
   "get_api_routes_waiting": {
     "en": "See everything that waits for an approval",
     "ar": "عرض كل ما ينتظر الموافقة"

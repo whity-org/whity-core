@@ -125,6 +125,12 @@ final class McpExposureTest extends TestCase
             'GET /api/me/notification-summary',
             'GET /api/me/inbox',
             'GET /api/me/inbox/sources',
+            // WHIT-2357: a reviewer's own answer, the decision, and the whole form of everybody's.
+            'POST /api/route-opinions/{id:\d+}/answer',
+            'GET /api/routes/{routeId:\d+}/decide',
+            'POST /api/routes/{routeId:\d+}/move-to',
+            'POST /api/routes/{routeId:\d+}/remind',
+            'GET /api/routes/{routeId:\d+}/notes',
         ] as $hidden) {
             self::assertArrayHasKey($hidden, $exposed, "route moved: {$hidden}");
             self::assertFalse($exposed[$hidden], "should not be offered to agents: {$hidden}");
@@ -137,6 +143,14 @@ final class McpExposureTest extends TestCase
             'GET /api/platform/membership',
             'POST /api/data-types/{type}/{id}/trash',
             'POST /api/documents/{id:\d+}/routes/{routeId:\d+}/actions',
+            // WHIT-2357: reviewing applications.
+            'GET /api/me/reviews/queue',
+            'GET /api/routes/{routeId:\d+}/opinions',
+            'POST /api/routes/{routeId:\d+}/opinions',
+            'POST /api/routes/{routeId:\d+}/opinion-notes',
+            'GET /api/routes/{routeId:\d+}/ask',
+            'GET /api/routes/{routeId:\d+}/send-back',
+            'GET /api/routes/{routeId:\d+}/pass-on',
             'GET /api/users',
             'GET /api/connections/webhooks',
             'GET /api/payments/intents',

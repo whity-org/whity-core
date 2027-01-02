@@ -705,44 +705,106 @@ final class RouteOpinions
         if ($opinion === null) {
             return false;
         }
-        if (!in_array($decision, [RouteOpinionRepository::NOTE_KEPT, RouteOpinionRepository::NOTE_EDITED, RouteOpinionRepository::NOTE_REMOVED], true)) {
-            throw RoutingRejectedException::because("'decision' must be one of: kept, edited, removed.");
-        }
-        $edited = $decision === RouteOpinionRepository::NOTE_EDITED ? self::text($text, 'The note', true) : null;
-
+        $edited = self::chosen($decision, $text);
         $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinionId, $decision, $edited, $part, $seen): void {
-            $current = $this->opinions->findById($opinionId, $tenantId);
-            $stepId = (int) ($current['step_id'] ?? 0);
-            if ($stepId === 0 || $this->isAuthor($tenantId, $callerId, $route) || $this->sentStep($tenantId, $callerId, (int) $route['id']) !== $stepId) {
-                $this->requireStep($tenantId, $callerId, $route, $stepId);
-            }
             $history = $this->opinions->notesForRoute((int) $route['id'], $tenantId)[$opinionId] ?? [];
-            $parts = OpinionParts::of($history);
-            if ($current === null || $current['answered_at'] === null || $parts === []) {
-                throw RoutingRejectedException::because('There is no opinion here yet.', ['code' => 'no_opinion_yet']);
-            }
-            if ($current['used_event_id'] !== null) {
-                throw RoutingRejectedException::because('This opinion was already used in an earlier round, so its note stays as it is.', ['code' => 'opinion_used']);
-            }
-            $about = $part === null ? $parts : array_values(array_filter($parts, static fn (array $one): bool => $one['part'] === $part));
-            if ($about === []) {
-                throw RoutingRejectedException::because('This opinion has no such part.');
-            }
-            $last = $history[count($history) - 1];
-            if ($seen !== null && $seen !== $last['id']) {
-                throw RoutingRejectedException::changedSince('Somebody chose something else for this note after you opened it. Look at it first.', $last['at']);
-            }
-            // Kept is kept word for word: the reviewer's own text, not an earlier edit.
-            $body = match ($decision) {
-                RouteOpinionRepository::NOTE_EDITED => $edited,
-                RouteOpinionRepository::NOTE_KEPT => $part === null ? OpinionParts::joined($parts, 'original') : $about[0]['original'],
-                default => null,
-            };
-            $this->opinions->addNote($tenantId, $opinionId, $decision, $body, $callerId, $this->stamp(), $part, $part === null ? null : $about[0]['title']);
+            $this->choose($tenantId, $callerId, $route, $opinionId, $history, $decision, $edited, $part, $seen);
         });
         $this->record($tenantId, $callerId, 'route.opinion_note_' . $decision, $opinionId);
 
         return true;
+    }
+
+    /**
+     * The same about any number of an application's notes, all of them or none
+     * (WHIT-2357): one choice each, so a person looks at them once.
+     *
+     * @param non-empty-list<array{opinion_id: int, part: ?string, decision: string, text: ?string, seen: ?int}> $choices
+     * @param bool $onlyCheck Refuse what would be refused, and write nothing.
+     * @return bool False when the application, or one of the opinions, is not the caller's business.
+     *
+     * @throws RoutingRejectedException
+     */
+    public function decideSeveral(int $tenantId, int $callerId, int $routeId, array $choices, bool $onlyCheck = false): bool
+    {
+        $edited = [];
+        foreach ($choices as $i => $choice) {
+            $opinion = $this->readable($tenantId, $callerId, $choice['opinion_id']);
+            if ($opinion === null || $opinion['route_id'] !== $routeId) {
+                return false;
+            }
+            foreach (array_slice($choices, 0, $i) as $before) {
+                if ($before['opinion_id'] === $choice['opinion_id'] && ($before['part'] === null || $choice['part'] === null || $before['part'] === $choice['part'])) {
+                    throw RoutingRejectedException::because('One of these notes is chosen about twice.');
+                }
+            }
+            $edited[$i] = self::chosen($choice['decision'], $choice['text']);
+        }
+        $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $choices, $edited, $onlyCheck): void {
+            // Read once: a choice about one part must not make the next part's `seen` old.
+            $histories = $this->opinions->notesForRoute((int) $route['id'], $tenantId);
+            foreach ($choices as $i => $choice) {
+                $this->choose($tenantId, $callerId, $route, $choice['opinion_id'], $histories[$choice['opinion_id']] ?? [], $choice['decision'], $edited[$i], $choice['part'], $choice['seen'], $onlyCheck);
+            }
+        });
+        if ($onlyCheck) {
+            return true;
+        }
+        foreach ($choices as $choice) {
+            $this->record($tenantId, $callerId, 'route.opinion_note_' . $choice['decision'], $choice['opinion_id']);
+        }
+
+        return true;
+    }
+
+    /** The new wording, when there is one. */
+    private static function chosen(string $decision, ?string $text): ?string
+    {
+        if (!in_array($decision, [RouteOpinionRepository::NOTE_KEPT, RouteOpinionRepository::NOTE_EDITED, RouteOpinionRepository::NOTE_REMOVED], true)) {
+            throw RoutingRejectedException::because("'decision' must be one of: kept, edited, removed.");
+        }
+
+        return $decision === RouteOpinionRepository::NOTE_EDITED ? self::text($text, 'The note', true) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $route locked
+     * @param list<array{id: int, kind: string, body: ?string, by: ?int, at: string, part: ?string, title: array<string, string>|null}> $history of this opinion, oldest first
+     *
+     * @throws RoutingRejectedException
+     */
+    private function choose(int $tenantId, int $callerId, array $route, int $opinionId, array $history, string $decision, ?string $edited, ?string $part, ?int $seen, bool $onlyCheck = false): void
+    {
+        $current = $this->opinions->findById($opinionId, $tenantId);
+        $stepId = (int) ($current['step_id'] ?? 0);
+        if ($stepId === 0 || $this->isAuthor($tenantId, $callerId, $route) || $this->sentStep($tenantId, $callerId, (int) $route['id']) !== $stepId) {
+            $this->requireStep($tenantId, $callerId, $route, $stepId);
+        }
+        $parts = OpinionParts::of($history);
+        if ($current === null || $current['answered_at'] === null || $parts === []) {
+            throw RoutingRejectedException::because('There is no opinion here yet.', ['code' => 'no_opinion_yet']);
+        }
+        if ($current['used_event_id'] !== null) {
+            throw RoutingRejectedException::because('This opinion was already used in an earlier round, so its note stays as it is.', ['code' => 'opinion_used']);
+        }
+        $about = $part === null ? $parts : array_values(array_filter($parts, static fn (array $one): bool => $one['part'] === $part));
+        if ($about === []) {
+            throw RoutingRejectedException::because('This opinion has no such part.');
+        }
+        $last = $history[count($history) - 1];
+        if ($seen !== null && $seen !== $last['id']) {
+            throw RoutingRejectedException::changedSince('Somebody chose something else for this note after you opened it. Look at it first.', $last['at']);
+        }
+        if ($onlyCheck) {
+            return;
+        }
+        // Kept is kept word for word: the reviewer's own text, not an earlier edit.
+        $body = match ($decision) {
+            RouteOpinionRepository::NOTE_EDITED => $edited,
+            RouteOpinionRepository::NOTE_KEPT => $part === null ? OpinionParts::joined($parts, 'original') : $about[0]['original'],
+            default => null,
+        };
+        $this->opinions->addNote($tenantId, $opinionId, $decision, $body, $callerId, $this->stamp(), $part, $part === null ? null : $about[0]['title']);
     }
 
     /**
