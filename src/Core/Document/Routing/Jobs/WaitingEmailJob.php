@@ -147,7 +147,7 @@ final class WaitingEmailJob implements JobInterface
     {
         $utc = new DateTimeZone('UTC');
         $stmt = $this->db->prepare(
-            "SELECT r.profile_id, r.route_id, r.step_id, r.created_at, dr.subject_type, dr.subject_id,
+            "SELECT r.id AS item_id, r.profile_id, r.route_id, r.step_id, r.created_at, dr.subject_type, dr.subject_id,
                     CASE WHEN r.late_told_at >= :today THEN 1 ELSE 0 END AS told
                FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id
@@ -158,9 +158,6 @@ final class WaitingEmailJob implements JobInterface
                 AND d.withdrawn_at IS NULL AND fs.withdrawn_at IS NULL
                 AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                              WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
-                AND NOT EXISTS (SELECT 1 FROM route_opinions o
-                                 WHERE o.tenant_id = r.tenant_id AND o.route_id = r.route_id AND o.step_id = r.step_id
-                                   AND o.closed_at IS NULL AND o.due_at > :now)
               ORDER BY r.created_at, r.id"
         );
         $stmt->execute([
@@ -168,10 +165,14 @@ final class WaitingEmailJob implements JobInterface
             ':role' => RouteRecipientRepository::ROLE_STEP,
             ':submission' => FormSubmissionRouteSubject::TYPE,
             ':today' => $local->setTime(0, 0)->setTimezone($utc)->format('Y-m-d H:i:s'),
-            ':now' => $local->setTimezone($utc)->format('Y-m-d H:i:s'),
         ]);
 
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $recipients = new RouteRecipientRepository($this->db, $this->subjects);
+        $elsewhere = $recipients->withReviewers($tenantId, $local->setTimezone($utc)->format('Y-m-d H:i:s'));
+        $rows = array_values(array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            static fn (array $row): bool => !isset($elsewhere[(int) $row['item_id']]),
+        ));
         $certificates = $this->certificates($tenantId, $local);
         $opinions = $this->opinions($tenantId, $local);
         if ($certificates !== [] || $opinions !== []) {
@@ -180,7 +181,6 @@ final class WaitingEmailJob implements JobInterface
         }
 
         $away = new AwayService($this->db);
-        $recipients = new RouteRecipientRepository($this->db, $this->subjects);
         $day = $local->format('Y-m-d');
         $tells = [];
         $people = [];

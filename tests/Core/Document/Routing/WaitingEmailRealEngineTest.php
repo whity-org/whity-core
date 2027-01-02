@@ -155,6 +155,21 @@ final class WaitingEmailRealEngineTest extends TestCase
         self::assertSame(3, $this->hour(), 'both coordinators, and the reviewer whose day has passed');
     }
 
+    /** WHIT-2355: one reviewer who is late brings it back, also while another still has time. */
+    public function testOneLateReviewerIsEnough(): void
+    {
+        $this->on();
+        [, $route] = $this->send('2026-12-14 08:00:00');
+        $step = $this->flow->count('SELECT step_id FROM document_route_recipients WHERE route_id = ' . (int) $route['id'] . ' AND profile_id = ' . Flow::COORDINATOR);
+        foreach ([[Flow::REVIEWER, '2026-12-30 08:00:00'], [Flow::REVIEWER_TWO, '2026-12-22 08:00:00']] as [$who, $due]) {
+            $this->flow->pdo->exec('INSERT INTO route_opinions (tenant_id, route_id, step_id, reviewer_profile_id, requested_by, requested_at, due_at)
+                VALUES (' . Flow::TENANT . ", {$route['id']}, {$step}, {$who}, " . Flow::COORDINATOR . ", '2026-12-20 08:00:00', '{$due}')");
+        }
+        $this->hour();
+        self::assertCount(1, $this->to('rana'));
+        self::assertCount(1, $this->to('sami'));
+    }
+
     /** WHIT-2302: whoever was asked for an opinion has something waiting too. */
     public function testWhoeverWasAskedForAnOpinionHearsOfIt(): void
     {

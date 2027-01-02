@@ -10,6 +10,7 @@ import type { components } from '@whity/api-client';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
+import { useWithReviewersText } from '@/lib/with-reviewers';
 import { useNotesCounted } from '@/lib/notes-counted';
 
 export type GuidedReviewItem = components['schemas']['GuidedReviewItem'];
@@ -162,6 +163,7 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
   const days = useDays();
   const notes = useNotesCounted();
   const paperWords = usePaperWords();
+  const reviewerText = useWithReviewersText();
   return (item) => {
       const from = item.from ?? t('where.somebody', 'Somebody');
       /** Who sent it on, who read it, and what became of the notes. */
@@ -210,12 +212,14 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
           return { title, icon: 'print', line: item.paper?.signed || item.paper?.reason ? paperWords(item.paper) : t('easyReview.state.certificate', 'Approved. Print the certificate and sign it'), button: t('easyReview.open.certificate', 'Go to the certificate') };
         case 'decide':
           return { title, icon: 'flag', line: decideLine(item), button: t('easyReview.open.open', 'Open it') };
+        case 'late':
+          return { title, icon: 'clock', line: item.with_reviewers ? `${t('easyReview.state.late', 'A reviewer is late.')} ${reviewerText(item.with_reviewers)}` : t('easyReview.state.late', 'A reviewer is late.'), button: t('easyReview.open.open', 'Open it') };
         case 'asked': {
           const n = item.opinions.waiting;
           return {
             title,
             icon: 'clock',
-            line: counted(n, {
+            line: item.with_reviewers ? reviewerText(item.with_reviewers) : counted(n, {
               one: t('easyReview.state.asked.one', 'You asked for 1 opinion. No answer yet'),
               two: t('easyReview.state.asked.two', 'You asked for 2 opinions. No answer yet'),
               few: t('easyReview.state.asked.few', 'Waiting for {n} opinions', { n }),

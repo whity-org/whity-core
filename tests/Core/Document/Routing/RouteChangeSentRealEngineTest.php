@@ -363,7 +363,7 @@ final class RouteChangeSentRealEngineTest extends TestCase
 
         $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
         $opinions = (new OpinionsInboxSource($this->flow->opinionRows, $names))->list(Flow::TENANT, Flow::REVIEWER, true, 10, 0);
-        self::assertSame(['Grant request', 'طلب منحة'], [$opinions[0]->title, $opinions[0]->meta['names']['ar'] ?? null]);
+        self::assertSame(['Orbit study', 'طلب منحة'], [$opinions[0]->title, $opinions[0]->meta['names']['ar'] ?? null]);
         $asked = array_values(array_filter($this->told(OpinionNotifier::REQUESTED), static fn (array $n): bool => $n['to'] === Flow::REVIEWER))[0];
         self::assertSame('مطلوب رأيك: طلب منحة: Orbit study', $asked['data']['subjectAr']);
 
@@ -371,7 +371,7 @@ final class RouteChangeSentRealEngineTest extends TestCase
         $told = array_values(array_filter($this->told(RoutingNotifications::TYPE_AWAITING), static fn (array $n): bool => $n['to'] === Flow::HEAD))[0];
         self::assertSame(['Grant request from Applicant Huda is waiting for you', 'بانتظارك: طلب منحة من Applicant Huda'], [$told['subject'], $told['data']['subjectAr']]);
         $inbox = (new DocumentRoutingInboxSource($this->flow->recipients, $this->flow->settings, $names))->list(Flow::TENANT, Flow::HEAD, true, 10, 0);
-        self::assertSame(['Grant request', 'طلب منحة'], [$inbox[0]->title, $inbox[0]->meta['names']['ar'] ?? null]);
+        self::assertSame(['Orbit study', 'طلب منحة'], [$inbox[0]->title, $inbox[0]->meta['names']['ar'] ?? null]);
     }
 
     public function testANoticeSaysWhichApplicationItIs(): void

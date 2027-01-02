@@ -716,6 +716,7 @@
         "easyReview.group.certificate": "Certificates to sign",
         "easyReview.group.changed": "Changed by the applicant",
         "easyReview.group.decide": "Your decision",
+        "easyReview.group.late": "A reviewer is late",
         "easyReview.group.new": "New",
         "easyReview.group.opinion": "Your opinion",
         "easyReview.group.returned": "Returned to you",
@@ -931,6 +932,7 @@
         "easyReview.state.decide": "Waits for your decision.",
         "easyReview.state.giveOpinion": "{name} asks for your opinion",
         "easyReview.state.giveOpinionBy": "{name} asks for your opinion by {date}",
+        "easyReview.state.late": "A reviewer is late.",
         "easyReview.state.opinions.few": "{n} opinions arrived",
         "easyReview.state.opinions.one": "1 opinion arrived",
         "easyReview.state.opinions.other": "{n} opinions arrived",
@@ -2980,6 +2982,12 @@
         "where.withSince": "With {who}, since {when}",
         "where.withdrawn": "Withdrawn",
         "where.youAsked": "You asked for it back at {when}. They decide whether to return it.",
-        "where.youChanged": "You changed it at {when}."
+        "where.youChanged": "You changed it at {when}.",
+        "withReviewer.answered": "{n} of {total} answered",
+        "withReviewer.group": "With a reviewer",
+        "withReviewer.nothing": "Nothing is waiting for you. What is with a reviewer comes back here once they answer, or when they are late.",
+        "withReviewer.somebody": "a reviewer",
+        "withReviewer.with": "With {who}",
+        "withReviewer.withDue": "With {who}, due {date}"
     }
 }

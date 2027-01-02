@@ -799,6 +799,17 @@ describe('the lists', () => {
     expect(screen.getByRole('link', { name: 'Read it all' })).toHaveAttribute('href', '/admin/routes/form_submission/1?at=read.1');
   });
 
+  it('sets apart what waits for a reviewer, until one is late (WHIT-2355)', async () => {
+    const waited = { people: ['Omar Sami'], answered: 1, due_at: '2027-01-05 08:00:00' };
+    serve([review(1, { state: 'late', with_reviewers: waited }), review(2, { state: 'asked', opinions: { undecided: 1, waiting: 1 }, with_reviewers: waited })]);
+    render(<ReviewsList />);
+    const group = await screen.findByTestId('reviews-with-reviewer');
+    expect(within(group).getAllByRole('listitem')).toHaveLength(1);
+    expect(group).toHaveTextContent(/Study 2.*With Omar Sami, due .*1 of 2 answered/);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 application waits for you');
+    expect(screen.getByText(/A reviewer is late\. With Omar Sami/)).toBeInTheDocument();
+  });
+
   it('shows every application, how far it is and who has it', async () => {
     const user = userEvent.setup();
     // Asked of a reviewer: it does not wait for them, and is among all.

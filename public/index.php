@@ -6066,7 +6066,7 @@ $router->register('POST', '/api/public/forms/{slug}/guided-test', [$publicFormsH
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Inbox\InboxSourceRegistry::CORE_DOCUMENT_ROUTING,
     // WHIT-920: the settings say whether a form's sender sees who reviewed it.
-    new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()))
+    new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService, new \Whity\Core\Form\SubmissionNames($db->getPdo()), $routeOpinionRepository)
 );
 // WHIT-1712: opinions the person was asked for.
 $inboxSourceRegistry->registerCoreSource(

@@ -80,10 +80,20 @@ final class GuidedReviewListRealEngineTest extends TestCase
 
         $opinion = $this->flow->opinionRows->listForRoute($id, Flow::TENANT)[0];
         $this->flow->opinions->answer(Flow::TENANT, $opinion['reviewer_profile_id'], $opinion['id'], 'Shorten it.');
+        // WHIT-2355: one is still to answer, so it isn't the coordinator's yet, until that one is late.
+        self::assertSame(['asked', ['undecided' => 1, 'waiting' => 1]], $this->next(Flow::COORDINATOR));
+        $with = $this->first(Flow::COORDINATOR)['with_reviewers'];
+        self::assertSame([1, 1, '2026-12-28 09:00:00'], [count($with['people']), $with['answered'], $with['due_at']]);
+        $then = $this->flow->now;
+        $this->flow->now = new \DateTimeImmutable('2026-12-28 09:00:00', new \DateTimeZone('UTC'));
         self::assertSame(['opinions', ['undecided' => 1, 'waiting' => 1]], $this->next(Flow::COORDINATOR));
+        $this->flow->now = $then;
 
         $this->flow->opinions->decide(Flow::TENANT, Flow::COORDINATOR, $opinion['id'], 'kept', null);
         self::assertSame(['asked', ['undecided' => 0, 'waiting' => 1]], $this->next(Flow::COORDINATOR));
+        $this->flow->now = new \DateTimeImmutable('2026-12-28 09:00:00', new \DateTimeZone('UTC'));
+        self::assertSame(['late', ['undecided' => 0, 'waiting' => 1]], $this->next(Flow::COORDINATOR));
+        $this->flow->now = $then;
 
         $this->act(Flow::COORDINATOR, $submission, RouteAction::FORWARDED);
         self::assertSame([], $this->waiting(Flow::COORDINATOR));
@@ -233,7 +243,7 @@ final class GuidedReviewListRealEngineTest extends TestCase
     {
         $f = $this->flow;
 
-        return new GuidedReviewList($f->pdo, $f->steps, new RouteEdgeRepository($f->pdo), $f->recipients, $f->fields);
+        return new GuidedReviewList($f->pdo, $f->steps, new RouteEdgeRepository($f->pdo), $f->recipients, $f->fields, now: static fn (): string => $f->now->format('Y-m-d H:i:s'));
     }
 
     private function act(int $by, int $submission, string $action, ?string $note = null, ?string $verdict = null): void

@@ -45,6 +45,12 @@ describe('useInboxItemText', () => {
     expect(say({ title: 'Grant request', subtitle: null, meta: { name: 'Something else' } }).title).toBe('Grant request');
   });
 
+  it('goes by what a form is about, else its name and number (WHIT-2355)', () => {
+    const names = { en: 'Grant request', ar: 'طلب منحة' };
+    expect(say({ title: 'Orbit study', subtitle: 'Grant request', meta: { names, headline: 'Orbit study', reference: null } })).toEqual({ title: 'Orbit study', subtitle: 'طلب منحة' });
+    expect(say({ title: 'Grant request · GR-7', subtitle: null, meta: { names, headline: null, reference: 'GR-7' } }).title).toBe('طلب منحة · GR-7');
+  });
+
   it('says the first rate without a rate before it', () => {
     language = 'en';
     const meta = { text: 'new_rate', catalog_name: 'Apps', rate: 'JOD 33.500', current_rate: null };

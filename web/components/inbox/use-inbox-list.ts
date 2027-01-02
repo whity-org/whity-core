@@ -21,6 +21,8 @@ interface WaitingPage {
   data: InboxRow[];
   counts: { inbox: number; proposals: number; questions: number; total: number };
   types: InboxType[];
+  /** WHIT-2355: theirs, but waiting for a reviewer. In no count. */
+  with_others?: InboxRow[];
   order?: InboxOrder;
   next_cursor: string | null;
   unavailable: string[];
@@ -36,6 +38,7 @@ interface Loaded extends WaitingPage {
 }
 
 const PAGE = 50;
+const NONE: InboxRow[] = [];
 const MOST_AT_ONCE = 100;
 
 async function read(state: InboxState, source: string | null, limit: number, cursor: string | null, failed: string): Promise<WaitingPage | null> {
@@ -113,6 +116,7 @@ export function useInboxList(state: InboxState, asked: string | null, failed: st
     /** What waits, whichever tab is open. Null until it was read once. */
     waiting: first.data?.counts.total ?? null,
     types: page?.types ?? [],
+    others: page?.with_others ?? NONE,
     /** The kind in view: null for all of them, or when the address named one the person doesn't have. */
     source: page?.unknownSource ? null : asked,
     loading: page === null && first.error === null,

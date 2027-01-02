@@ -219,7 +219,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
             row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 3 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 3 }] , notes: 3 } }),
             row(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
             row(18, l('Light in classrooms', 'الإضاءة في القاعات'), l('Faris Amin', 'فارس أمين')),
-            row(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), { state: 'asked', opinions: { undecided: 0, waiting: 2 } }),
+            row(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), { state: 'asked', opinions: { undecided: 0, waiting: 2 }, with_reviewers: { people: [emad, l('Ahmad Khalil', 'أحمد خليل')], answered: 0, due_at: ago(-5 * DAY) } }),
           ],
         },
       });

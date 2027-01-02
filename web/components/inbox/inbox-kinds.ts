@@ -19,6 +19,7 @@ import { useWhereText } from '@/components/documents/route-where';
 import { routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 import { sentAt } from '@/lib/sent-at';
 import { useInboxItemText } from '@/lib/inbox-item-text';
+import { useWithReviewersText, withReviewers } from '@/lib/with-reviewers';
 import { waitingHref } from '@/lib/waiting-href';
 
 export const PROPOSALS = 'agent_proposals';
@@ -124,6 +125,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
   const kindName = useKindName();
   const whereText = useWhereText();
   const { dateTime } = useDateDisplay();
+  const reviewerText = useWithReviewersText();
 
   return useCallback(
     (row, done) => {
@@ -235,6 +237,8 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           }
           const changedAt = meta.changed_at === null ? null : dateTime(meta.changed_at);
           if (changedAt !== null) words.detail = t('where.changedAt', 'Changed at {when}', { when: changedAt });
+          const waited = withReviewers(item.meta?.with_reviewers);
+          if (waited !== null) return { ...words, icon: 'clock', state: reviewerText(waited), action: open };
           if (meta.decision) return { ...words, state: t('inbox.state.decision', 'Your decision'), action: decide };
           if (meta.arrived_by === 'taken_back') {
             return { ...words, state: t('inbox.state.takenBack', 'Taken back, so it is with you again'), action: open };
@@ -287,6 +291,6 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           return done ? { ...words, state: finished } : words;
       }
     },
-    [t, arabic, itemText, kindName, whereText, dateTime]
+    [t, arabic, itemText, kindName, whereText, dateTime, reviewerText]
   );
 }

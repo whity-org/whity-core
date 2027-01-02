@@ -386,6 +386,35 @@ final class RouteOpinionRepository
     }
 
     /**
+     * Who has not answered yet on each route, how many have, and the first day
+     * an answer is due (WHIT-2355). Only the round that is open now.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, array{people: list<string>, answered: int, due_at: string}> by route, those with somebody still asked
+     */
+    public function waitedFor(int $tenantId, array $routeIds): array
+    {
+        $out = [];
+        foreach (array_unique($routeIds) as $routeId) {
+            $rows = $this->listForRoute($routeId, $tenantId);
+            $open = array_values(array_filter($rows, static fn (array $row): bool => $row['closed_at'] === null));
+            if ($open === []) {
+                continue;
+            }
+            $step = $open[0]['step_id'];
+            $answered = array_filter($rows, static fn (array $row): bool => $row['step_id'] === $step && $row['answered_at'] !== null && $row['used_event_id'] === null);
+            $names = $this->namesShown($tenantId, array_column($open, 'reviewer_profile_id'));
+            $out[$routeId] = [
+                'people' => array_values(array_filter(array_map(static fn (array $row): string => $names[$row['reviewer_profile_id']] ?? '', $open), static fn (string $name): bool => $name !== '')),
+                'answered' => count($answered),
+                'due_at' => substr(min(array_map(static fn (array $row): string => (string) $row['due_at'], $open)), 0, 19),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * One person's requests for the Inbox, newest first: the open ones, or the
      * answered ones too.
      *

@@ -717,6 +717,7 @@
         "easyReview.group.certificate": "شهادات للتوقيع",
         "easyReview.group.changed": "عدّلها مقدم الطلب",
         "easyReview.group.decide": "تنتظر قرارك",
+        "easyReview.group.late": "تأخر أحد المراجعين",
         "easyReview.group.new": "جديدة",
         "easyReview.group.opinion": "تنتظر رأيك",
         "easyReview.group.returned": "أُعيدت إليك",
@@ -932,6 +933,7 @@
         "easyReview.state.decide": "ينتظر قرارك.",
         "easyReview.state.giveOpinion": "رأيك مطلوب من {name}",
         "easyReview.state.giveOpinionBy": "رأيك مطلوب من {name} قبل نهاية {date}",
+        "easyReview.state.late": "تأخر أحد المراجعين.",
         "easyReview.state.opinions.few": "وصلت {n} آراء",
         "easyReview.state.opinions.one": "وصل رأي واحد",
         "easyReview.state.opinions.other": "وصل {n} رأيًا",
@@ -2981,6 +2983,12 @@
         "where.withSince": "لدى {who}، منذ {when}",
         "where.withdrawn": "سُحب",
         "where.youAsked": "طلبت إعادته في {when}. القرار لمن هو لديه الآن.",
-        "where.youChanged": "عدّلته في {when}."
+        "where.youChanged": "عدّلته في {when}.",
+        "withReviewer.answered": "أجاب {n} من {total}",
+        "withReviewer.group": "عند المراجعين",
+        "withReviewer.nothing": "لا شيء ينتظرك. ما هو عند المراجعين يعود إلى هنا بعد أن يجيبوا، أو إذا تأخروا.",
+        "withReviewer.somebody": "أحد المراجعين",
+        "withReviewer.with": "عند {who}",
+        "withReviewer.withDue": "عند {who}، الموعد {date}"
     }
 }

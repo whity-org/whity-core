@@ -630,6 +630,44 @@ final class RouteRecipientRepository
     }
 
     /**
+     * The open items that wait for somebody's opinion rather than for whoever
+     * holds them (WHIT-2355): a reviewer was asked at that step, and nobody who
+     * was asked is late. Once every one has answered, or one is late, the item
+     * is the holder's to do again.
+     *
+     * The one rule for the Inbox, the easy review pages and the morning email.
+     *
+     * @param string $now UTC, `Y-m-d H:i:s`
+     * @param int $profileId one holder, or 0 for everybody's in the workspace
+     * @return array<int, int> item id => route id
+     */
+    public function withReviewers(int $tenantId, string $now, int $profileId = 0): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.id, r.route_id FROM document_route_recipients r
+              WHERE r.tenant_id = :tenant_id AND r.role = :role AND r.closed_by_event_id IS NULL
+                AND (:anybody = 1 OR r.profile_id = :profile_id)
+                AND EXISTS (SELECT 1 FROM route_opinions o
+                             WHERE o.tenant_id = :tenant_id AND o.route_id = r.route_id AND o.step_id = r.step_id AND o.closed_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM route_opinions late
+                                 WHERE late.tenant_id = :tenant_id AND late.route_id = r.route_id AND late.step_id = r.step_id
+                                   AND late.closed_at IS NULL AND late.due_at <= :now)'
+        );
+        $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+        $stmt->bindValue(':role', self::ROLE_STEP);
+        $stmt->bindValue(':anybody', $profileId === 0 ? 1 : 0, PDO::PARAM_INT);
+        $stmt->bindValue(':profile_id', $profileId, PDO::PARAM_INT);
+        $stmt->bindValue(':now', $now);
+        $stmt->execute();
+        $ids = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $ids[(int) $row['id']] = (int) $row['route_id'];
+        }
+
+        return $ids;
+    }
+
+    /**
      * How many items the same predicate as {@see listForProfile()} matches.
      *
      * The badge count, and the pagination total. Not derived from a fetched page

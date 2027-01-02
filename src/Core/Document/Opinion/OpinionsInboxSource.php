@@ -41,15 +41,19 @@ final class OpinionsInboxSource implements InboxSource
         );
         $forms = $this->submissions?->forms($tenantId, $formIds) ?? [];
         $sent = $this->submissions?->sentAt($tenantId, $formIds) ?? [];
+        $about = $this->submissions?->about($tenantId, $formIds) ?? [];
 
-        return array_map(static function (array $row) use ($forms, $sent): InboxItem {
+        return array_map(static function (array $row) use ($forms, $sent, $about): InboxItem {
             $isForm = $row['subject_type'] === FormSubmissionRouteSubject::TYPE;
             $names = $isForm ? ($forms[$row['subject_id']] ?? []) : [];
+            // What it is about, as on the review pages (WHIT-2355); never who sent it.
+            $named = in_array($row['route_title'], $names, true);
+            $headline = $named ? ($about[$row['subject_id']]['headline'] ?? null) : null;
             $asker = (string) ($row['asked_by'] ?? '');
 
             return new InboxItem(
                 id: (string) $row['id'],
-                title: $row['route_title'],
+                title: $headline ?? $row['route_title'],
                 subtitle: 'Your opinion is asked for',
                 timestamp: (string) $row['requested_at'],
                 status: $row['closed_at'] === null ? 'Waiting' : 'Done',
@@ -62,7 +66,7 @@ final class OpinionsInboxSource implements InboxSource
                     'due_at' => $row['due_at'],
                     'answered' => $row['answered_at'] !== null,
                     'sent_at' => $isForm ? ($sent[$row['subject_id']] ?? null) : null,
-                ] + (in_array($row['route_title'], $names, true) ? ['names' => $names] : []),
+                ] + ($named ? ['names' => $names, 'headline' => $headline] : []),
                 sender: $asker !== '' && $row['requested_by'] !== null
                     ? ['kind' => 'person', 'profile_id' => (int) $row['requested_by'], 'name' => $asker]
                     : null,

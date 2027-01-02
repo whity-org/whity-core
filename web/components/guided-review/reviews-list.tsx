@@ -27,7 +27,7 @@ import { Buttons } from './parts';
 const SHOWN = 8;
 
 /** In the order the server sends them: what came back is before what is new. */
-const GROUPS = ['give_opinion', 'returned', 'changed', 'opinions', 'certificate', 'decide', 'new'] as const;
+const GROUPS = ['give_opinion', 'returned', 'changed', 'opinions', 'late', 'certificate', 'decide', 'new'] as const;
 type Group = (typeof GROUPS)[number];
 
 /** The ordinary Inbox, for everything that isn't an application. */
@@ -60,8 +60,9 @@ const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
   const [tab, setTab] = useState('waiting');
-  // Asked of a reviewer: it is among all applications until they answer.
+  // Asked of a reviewer: theirs again once everybody has answered, or one is late (WHIT-2355).
   const waiting = lists.waiting.filter((item) => item.state !== 'asked');
+  const asked = lists.waiting.filter((item) => item.state === 'asked');
   const { answered } = lists.all;
   const { language, wordsOf } = useSearched();
   const [words, setWords] = useState('');
@@ -71,12 +72,13 @@ export function ReviewsHome({ lists }: { lists: ReviewLists }) {
     <Waiting
       items={waiting}
       found={found}
+      asked={asked.filter((item) => matches(words, [...wordsOf(item), ...(item.with_reviewers?.people ?? [])]))}
       words={words}
       together={canSendTogether(lists.waiting)}
       answered={answered.filter((item) => matches(words, [item.headline, localizedText(item.form, language, 'en', ''), item.to]))}
     />
   );
-  const finder = waiting.length + answered.length > 1 || lists.all.applications.length > 1 ? <Finder words={words} onWords={setWords} /> : null;
+  const finder = waiting.length + asked.length + answered.length > 1 || lists.all.applications.length > 1 ? <Finder words={words} onWords={setWords} /> : null;
   if (lists.all.applications.length === 0) {
     return (
       <div className="mx-auto grid w-full max-w-[53.75rem] gap-6">
@@ -119,6 +121,7 @@ function useGroupWords(): Record<Group, string> {
     returned: t('easyReview.group.returned', 'Returned to you'),
     changed: t('easyReview.group.changed', 'Changed by the applicant'),
     opinions: t('easyReview.group.answered', 'Reviewers answered'),
+    late: t('easyReview.group.late', 'A reviewer is late'),
     certificate: t('easyReview.group.certificate', 'Certificates to sign'),
     decide: t('easyReview.group.decide', 'Your decision'),
     new: t('easyReview.group.new', 'New'),
@@ -138,7 +141,7 @@ function useBy(): (item: GuidedReviewItem) => string {
 }
 
 /** `found` are the ones that match what was searched for, and all of them without a search. */
-function Waiting({ items, found, words: searched, together, answered }: { items: GuidedReviewItem[]; found: GuidedReviewItem[]; words: string; together: boolean; answered: ReviewLists['all']['answered'] }) {
+function Waiting({ items, found, asked, words: searched, together, answered }: { items: GuidedReviewItem[]; found: GuidedReviewItem[]; asked: GuidedReviewItem[]; words: string; together: boolean; answered: ReviewLists['all']['answered'] }) {
   const t = useTranslation('documents');
   const language = useLanguageCode();
   const { date } = useDateDisplay();
@@ -186,7 +189,7 @@ function Waiting({ items, found, words: searched, together, answered }: { items:
         />
       )}
       {finding ? (
-        rest.length === 0 && answered.length === 0 && <NothingFound words={searched} />
+        rest.length === 0 && asked.length === 0 && answered.length === 0 && <NothingFound words={searched} />
       ) : next === undefined ? (
         <Buttons>
           <EasyButton main label={t('easyReview.list.home', 'Go to Home')} href={home} />
@@ -213,6 +216,12 @@ function Waiting({ items, found, words: searched, together, answered }: { items:
               {t('easyReview.list.more', 'Show the other {n}', { n: rest.length - shown.length })}
             </Button>
           )}
+        </section>
+      )}
+      {group === null && asked.length > 0 && (
+        <section className="grid gap-4" data-testid="reviews-with-reviewer">
+          <h2 className="text-lg font-semibold">{t('withReviewer.group', 'With a reviewer')}</h2>
+          <Rows label={t('withReviewer.group', 'With a reviewer')} rows={asked.map(row)} />
         </section>
       )}
       {answered.length > 0 && (

@@ -33,7 +33,7 @@ const at = (step: string) => `${REVIEWS_PATH}?at=${step}`;
 
 /** Whether the list offers it: with one application there is "Ask a reviewer first". */
 export function canSendTogether(items: GuidedReviewItem[]): boolean {
-  return items.filter((item) => item.can_ask || ((item.state === 'asked' || item.state === 'opinions') && item.on_behalf_of === null)).length > 1;
+  return items.filter((item) => item.can_ask || (['asked', 'late', 'opinions'].includes(item.state) && item.on_behalf_of === null)).length > 1;
 }
 
 /** On the list, where it starts. */
