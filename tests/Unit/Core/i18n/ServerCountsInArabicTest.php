@@ -338,7 +338,7 @@ final class ServerCountsInArabicTest extends TestCase
         $languages = $this->createStub(LanguageRepositoryInterface::class);
         $languages->method('findAll')->willReturn(['ar' => new Language(1, 'ar', 'العربية', true, '', '', 'rtl')]);
         $translations = $this->createStub(TranslationRepositoryInterface::class);
-        $translations->method('findAllSystemDefaults')->willReturn(['admin' => array_map($text, $keys)]);
+        $translations->method('systemTexts')->willReturn(['admin' => $keys]);
         $translations->method('findAllTenantOverrides')->willReturn($own === null ? [] : ['admin' => ['report.summaryTruncated' => $text($own)]]);
         $tenant = $this->createStub(TenantContextInterface::class);
         $tenant->method('getTenantId')->willReturn(1);
