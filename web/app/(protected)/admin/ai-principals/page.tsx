@@ -24,14 +24,14 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ConnectWizard } from './connect-wizard';
 import { RevokeAiPrincipalModal } from './revoke-modal';
-import { AskFirstRequirement, AsksFirst, StopAskingFirst, useAskFirst } from './ask-first';
+import { AskFirstRequirement, AsksWhere, ChangeAsks } from './ask-first';
 import { SignedInApps } from './signed-in-apps';
 import type { AiPrincipal, AiPrincipalListResponse, OwnMcpTokenRow } from './types';
 
 /** Scope entries that don't narrow what an app reaches: capabilities and the agent's grant. */
 const NOT_NARROWING = ['tools:call', 'resources:read', 'prompts:read', 'grant:'];
 
-/** Where whether an app with a key asks first is saved. */
+/** Where how an app with a key asks is saved. */
 const keyPath = (principal: AiPrincipal): string => `/api/v1/mcp/tokens/${encodeURIComponent(principal.jti)}/ask-first`;
 
 /**
@@ -56,9 +56,8 @@ export default function AiPrincipalsPage() {
   const [isWizardOpen, setIsWizardOpen] = useState(linkedApp !== null);
   const [renewing, setRenewing] = useState<AiPrincipal | null>(null);
   const [revoking, setRevoking] = useState<AiPrincipal | null>(null);
-  const saveAskFirst = useAskFirst();
-  /** The app about to stop asking first, once the person confirms. */
-  const [loosening, setLoosening] = useState<AiPrincipal | null>(null);
+  /** The app whose way of asking is being changed. */
+  const [choosing, setChoosing] = useState<AiPrincipal | null>(null);
   const [query, setQuery] = useState('');
   const [signedInCount, setSignedInCount] = useState(0);
   // Everyone may see and manage their own connections; the list of everyone's is for `mcp:tokens:manage`.
@@ -85,7 +84,7 @@ export default function AiPrincipalsPage() {
           expiresAt: row.expires_at,
           createdAt: row.created_at,
           lastUsedAt: row.last_used_at,
-          asksFirst: row.asks_first,
+          asks: row.asks,
         }),
       );
       return { rows: keys, required: body.ask_first_required === true };
@@ -191,14 +190,10 @@ export default function AiPrincipalsPage() {
       cell: (row: AiPrincipal) => <span className="text-sm">{mayDo(row)}</span>,
     },
     {
-      id: 'asksFirst',
+      id: 'asks',
       header: t('aiPrincipals.table.changes', 'Changes'),
       cell: (row: AiPrincipal) => (
-        <AsksFirst
-          asksFirst={row.asksFirst}
-          required={required}
-          onAskFirst={isMine(row) ? async () => void ((await saveAskFirst(row.name, keyPath(row), true)) && refetch()) : undefined}
-        />
+        <AsksWhere name={row.name} asks={row.asks} required={required} onChange={isMine(row) ? () => setChoosing(row) : undefined} />
       ),
     },
     // #1068: dates go together when this tenant hides them.
@@ -237,11 +232,6 @@ export default function AiPrincipalsPage() {
               silently move their app onto the admin's account. */}
           {isMine(principal) && (
             <DropdownMenuItem onClick={() => setRenewing(principal)}>{t('aiPrincipals.action.renew', 'Renew')}</DropdownMenuItem>
-          )}
-          {isMine(principal) && principal.asksFirst === true && !required && (
-            <DropdownMenuItem onClick={() => setLoosening(principal)}>
-              {t('aiPrincipals.action.dontAsk', 'Stop asking me first')}
-            </DropdownMenuItem>
           )}
           <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setRevoking(principal)}>
             {t('aiPrincipals.action.disconnect', 'Disconnect')}
@@ -356,16 +346,17 @@ export default function AiPrincipalsPage() {
         renew={
           renewing === null
             ? null
-            : { jti: renewing.jti, name: renewing.name, scope: renewing.scope, asksFirst: renewing.asksFirst ?? true }
+            : { jti: renewing.jti, name: renewing.name, scope: renewing.scope, asks: renewing.asks ?? undefined }
         }
       />
 
-      {loosening !== null && (
-        <StopAskingFirst
-          name={loosening.name}
-          path={keyPath(loosening)}
+      {choosing !== null && (
+        <ChangeAsks
+          name={choosing.name}
+          path={keyPath(choosing)}
+          asks={choosing.asks ?? 'whity'}
           onClose={(saved) => {
-            setLoosening(null);
+            setChoosing(null);
             if (saved) refetch();
           }}
         />

@@ -23,7 +23,9 @@ See activity and Pause are visible buttons; Delete agent is in ⋯ and asks firs
 
 ## Connected AI apps
 
-Outside apps (Claude, ChatGPT, Cursor, VS Code, n8n and others) signed in to Whity, each for one person, with what it may do in words, when it was last used and when it expires. **Connect an AI app** is a three-step wizard: pick the app, choose what it may do (everything I can do asking first for changes, only look things up, or area by area), then follow the app's own setup steps while Whity waits for it to connect.
+Outside apps (Claude, ChatGPT, Cursor, VS Code, n8n and others) signed in to Whity, each for one person, with what it may do in words, when it was last used and when it expires. **Connect an AI app** is a three-step wizard: pick the app, choose what it may do (everything I can do with the choice of where it asks, only look things up, or area by area), then follow the app's own setup steps while Whity waits for it to connect.
+
+Each app says where it asks before it changes something: in its chat, in Whity, or not at all (AK.1). **Change**, beside it, opens the three choices with what each means; the chat is the default and settles everyday changes only (AK.2, AK.3). People who manage AI connections can turn on **AI apps must be approved in Whity** (AK.5), and then nobody has a choice.
 
 ## What AI can do
 

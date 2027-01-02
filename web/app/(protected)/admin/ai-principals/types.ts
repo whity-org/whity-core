@@ -6,6 +6,8 @@
  * and `POST /api/v1/mcp/tokens` (McpTokenHandler::create).
  */
 
+import type { Asks } from './ask-first';
+
 export interface AiPrincipal {
   id: number;
   jti: string;
@@ -18,8 +20,8 @@ export interface AiPrincipal {
   createdAt: string | null;
   /** WHIT-697: null until an app first calls the server with it. */
   lastUsedAt: string | null;
-  /** Whether it asks before it changes anything (WHIT-1892). Null for an agent, which follows its grant. */
-  asksFirst?: boolean | null;
+  /** Where it asks before it changes anything (WHIT-2352). Null for an agent, which follows its grant. */
+  asks?: Asks | null;
 }
 
 export interface AiPrincipalPagination {
@@ -45,7 +47,7 @@ export interface McpConnectInfo {
   tenantEnabled: boolean;
   /** Whether apps can connect by signing in here (WHIT-1528). Absent on an older server. */
   signIn?: boolean;
-  /** Whether the workspace makes every AI app ask first (WHIT-1892). Absent on an older server. */
+  /** Whether the workspace has every AI app approved in Whity (WHIT-1892). Absent on an older server. */
   askFirstRequired?: boolean;
   presets: {
     everything: string[];
@@ -90,5 +92,5 @@ export interface OwnMcpTokenRow {
   expires_at: string | null;
   created_at: string | null;
   last_used_at: string | null;
-  asks_first?: boolean | null;
+  asks?: Asks | null;
 }

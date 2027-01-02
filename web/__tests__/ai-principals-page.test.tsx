@@ -50,7 +50,7 @@ const OWN = {
 
 function signedInApp(more: object = {}) {
   return {
-    id: 3, name: 'Claude', kind: 'oauth', personId: 7, lastUsedAt: '2026-12-01T00:00:00Z', revokedAt: null, revokedBy: null, isKey: false, canAllow: false, asksFirst: false, ...more,
+    id: 3, name: 'Claude', kind: 'oauth', personId: 7, lastUsedAt: '2026-12-01T00:00:00Z', revokedAt: null, revokedBy: null, isKey: false, canAllow: false, asks: 'never', ...more,
   };
 }
 
@@ -159,64 +159,64 @@ describe('Connected AI apps', () => {
     expect(await screen.findByText('Rana Haddad')).toBeInTheDocument();
   });
 
-  it('marks an app that doesn’t ask first, and one button makes it ask', async () => {
+  it('says where each app asks, marks one that doesn’t, and its person changes it', async () => {
     const calls: string[] = [];
-    api(calls, { own: { principal_kind: 'user', asks_first: true }, apps: [signedInApp(), signedInApp({ id: 5, name: 'Gone', revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner' })] });
+    api(calls, { own: { principal_kind: 'user', asks: 'chat' }, apps: [signedInApp(), signedInApp({ id: 5, name: 'Gone', revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner' })] });
     const user = userEvent.setup();
     render(<AiPrincipalsPage />);
 
     expect(await screen.findByText('Claude')).toBeInTheDocument();
     // A removed app has nothing to ask about.
     expect(screen.getByText('Gone')).toBeInTheDocument();
-    expect(screen.getByText('Asks first')).toBeInTheDocument();
+    expect(screen.getByText('Asks in its chat')).toBeInTheDocument();
     expect(screen.getByText('Doesn’t ask first')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Make it ask first' }));
+    await user.click(screen.getByRole('button', { name: 'Change how Claude asks' }));
+    expect(await screen.findByRole('radio', { name: /Change things without asking me/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // What the chat does and does not settle is said where it is chosen.
+    expect(screen.getByText(/Key actions are still approved in/)).toHaveTextContent(/If the app can’t show the question, every change is approved in/);
+    await user.click(screen.getByRole('radio', { name: /Ask me in the app’s chat/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/apps/3'));
-    expect(calls).toContain('{"asksFirst":true}');
+    expect(calls).toContain('{"asks":"chat"}');
   });
 
-  it('stops asking only after the person confirms', async () => {
+  it('stops asking only after the person saves it', async () => {
     const calls: string[] = [];
-    api(calls, { own: { asks_first: true } });
+    api(calls, { own: { asks: 'whity' } });
     const user = userEvent.setup();
     render(<AiPrincipalsPage />);
 
     await screen.findByText('My Cursor');
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Stop asking me first' }));
+    await user.click(screen.getByRole('button', { name: 'Change how My Cursor asks' }));
+    await user.click(await screen.findByRole('radio', { name: /Change things without asking me/ }));
     expect(calls.some((call) => call.startsWith('PATCH'))).toBe(false);
-    await user.click(await screen.findByRole('button', { name: 'Stop asking me' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/tokens/j-own/ask-first'));
-    expect(calls).toContain('{"asksFirst":false}');
+    expect(calls).toContain('{"asks":"never"}');
   });
 
-  it('stops an app that signed in from asking only after the person confirms, and only their own', async () => {
+  it('offers the change only on the reader’s own apps', async () => {
     mockManage = true;
     const calls: string[] = [];
-    api(calls, { apps: [signedInApp({ asksFirst: true }), signedInApp({ id: 5, name: 'ChatGPT', personId: 9, asksFirst: false })] });
+    api(calls, { apps: [signedInApp({ asks: 'whity' }), signedInApp({ id: 5, name: 'ChatGPT', personId: 9 })] });
     const user = userEvent.setup();
     render(<AiPrincipalsPage />);
 
     await user.click(await screen.findByRole('tab', { name: /Everyone/ }));
     expect(await screen.findByText('ChatGPT')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Make it ask first' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Stop asking me first' }));
-    expect(calls.some((call) => call.startsWith('PATCH'))).toBe(false);
-    await user.click(await screen.findByRole('button', { name: 'Stop asking me' }));
-    await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/apps/3'));
-    expect(calls).toContain('{"asksFirst":false}');
+    expect(screen.getByRole('button', { name: 'Change how Claude asks' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change how ChatGPT asks' })).not.toBeInTheDocument();
   });
 
-  it('offers no way to stop asking where the workspace requires it', async () => {
-    api([], { own: { asks_first: false }, required: true });
-    const user = userEvent.setup();
+  it('offers no choice where the workspace has AI apps approved in Whity', async () => {
+    api([], { own: { asks: 'never' }, required: true });
     render(<AiPrincipalsPage />);
 
-    expect(await screen.findByText('Asks first')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Stop asking me first' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/^Asks in (?!its chat)/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Change how/ })).not.toBeInTheDocument();
   });
 
   it('lets someone who manages connections require it of every app', async () => {
@@ -229,7 +229,7 @@ describe('Connected AI apps', () => {
     await screen.findByText('My Cursor');
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Everyone/ }));
-    await user.click(await screen.findByRole('switch', { name: /Every AI app must ask first/ }));
+    await user.click(await screen.findByRole('switch', { name: /AI apps must be approved in/ }));
 
     await waitFor(() => expect(calls).toContain('PUT /api/v1/admin/mcp/ask-first'));
   });
