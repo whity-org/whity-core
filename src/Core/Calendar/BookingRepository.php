@@ -785,16 +785,37 @@ final class BookingRepository
      */
     public function openForEmail(int $tenantId, string $email, DateTimeImmutable $now): int
     {
+        return trim($email) === '' ? 0 : $this->openWhere($tenantId, 'LOWER(customer_email) = :who', strtolower($email), $now);
+    }
+
+    /**
+     * The same for a phone number (WHIT-2356), by its last nine digits, so
+     * 079 555 0142 and +962 79 555 0142 are one customer.
+     */
+    public function openForPhone(int $tenantId, string $phone, DateTimeImmutable $now): int
+    {
+        $digits = substr((string) preg_replace('/\D+/', '', $phone), -9);
+        $stored = 'customer_phone';
+        foreach ([' ', '-', '(', ')', '+'] as $mark) {
+            $stored = "REPLACE({$stored}, '{$mark}', '')";
+        }
+
+        return $digits === '' ? 0 : $this->openWhere($tenantId, $stored . ' LIKE :who', '%' . $digits, $now);
+    }
+
+    /** @param string $match one condition of this class on `:who`, never anything a caller sent */
+    private function openWhere(int $tenantId, string $match, string $who, DateTimeImmutable $now): int
+    {
         $nowDb = Interval::toDb($now);
         $stmt = $this->db->prepare(
             "SELECT COUNT(*) FROM calendar_bookings
-              WHERE tenant_id = :tenant_id AND LOWER(customer_email) = :email AND starts_at > :now
+              WHERE tenant_id = :tenant_id AND {$match} AND starts_at > :now
                 AND (
                     status IN ('confirmed', 'requested')
                     OR (status = 'pending_payment' AND (hold_expires_at IS NULL OR hold_expires_at > :now_hold))
                 )"
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':email' => strtolower($email), ':now' => $nowDb, ':now_hold' => $nowDb]);
+        $stmt->execute([':tenant_id' => $tenantId, ':who' => $who, ':now' => $nowDb, ':now_hold' => $nowDb]);
 
         return (int) $stmt->fetchColumn();
     }

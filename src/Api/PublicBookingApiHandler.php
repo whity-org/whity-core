@@ -63,7 +63,8 @@ use Whity\Http\Validation\FieldValidator;
  */
 final class PublicBookingApiHandler
 {
-    private const OPEN_PER_EMAIL_MAX = 3;
+    /** Open future bookings one email address, or one phone number, may hold here. */
+    private const OPEN_PER_CUSTOMER_MAX = 3;
     private const MIN_FILL_MS = 3000;
     /** AP.17: how long a key the page sent for one press of Book is remembered. */
     private const IDEMPOTENCY_SECONDS = 600;
@@ -144,7 +145,8 @@ final class PublicBookingApiHandler
             }
 
             return Response::json(['data' => [
-                'workspace' => ['name' => $workspace['name'], 'slug' => $workspace['slug']],
+                // WHIT-2356: `language` is the one the page opens in for who never chose one (§9.1).
+                'workspace' => ['name' => $workspace['name'], 'slug' => $workspace['slug'], 'language' => $this->booking->languageFor($tenantId)],
                 // WHIT-1014: on a shared host the page's own branding is the
                 // instance's, so the workspace's brand comes with the page.
                 'brand' => $this->brandFor($tenantId, $workspace['name']),
@@ -247,7 +249,8 @@ final class PublicBookingApiHandler
             // field's problem follows it in English and Arabic.
             $checked = FieldValidator::check($body, [
                 'name' => Field::text()->required()->max(200),
-                'email' => Field::email()->required()->max(320),
+                // WHIT-2356: a phone number is enough; the email is then asked for only when it was typed.
+                'email' => self::typed($body, 'phone') ? Field::email()->max(320) : Field::email()->required()->max(320),
                 'phone' => Field::phone('/^\+?[0-9 ()-]{6,40}$/'),
                 'note' => Field::text()->truncate(1000),
             ]);
@@ -260,8 +263,8 @@ final class PublicBookingApiHandler
                 return $checked->refusal($sentence[$first] ?? 'Please check the form.', ['field' => $first]);
             }
             $name = $checked->value('name');
-            $email = $checked->value('email');
-            $phone = $checked->value('phone');
+            $email = (string) $checked->value('email');
+            $phone = (string) $checked->value('phone');
             $note = $checked->value('note');
             // WHIT-1173: `services` books several back to back, when the workspace allows it.
             $many = ServiceChoices::fromBody($body);
@@ -284,8 +287,10 @@ final class PublicBookingApiHandler
                 }
             }
 
-            if ($this->bookingRows->openForEmail($tenantId, $email, $this->booking->now()) >= self::OPEN_PER_EMAIL_MAX) {
-                return Response::error('You already have several bookings coming up here. Cancel one first, or contact the business.', 422, ['field' => 'email', 'code' => 'too_many_open_bookings']);
+            foreach (['email' => $this->bookingRows->openForEmail($tenantId, $email, $this->booking->now()), 'phone' => $this->bookingRows->openForPhone($tenantId, $phone, $this->booking->now())] as $field => $open) {
+                if ($open >= self::OPEN_PER_CUSTOMER_MAX) {
+                    return Response::error('You already have several bookings coming up here. Cancel one first, or contact the business.', 422, ['field' => $field, 'code' => 'too_many_open_bookings']);
+                }
             }
 
             // AP.17: the page sends one key per Book press, so a request sent
@@ -352,7 +357,7 @@ final class PublicBookingApiHandler
             return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + [
                 // WHIT-1445 (AP.25, §9.2): free to cancel or move until when, and whether it can still move online.
                 'policy' => $this->policyFor($tenantId, $booking),
-                'workspace' => ['name' => $name],
+                'workspace' => ['name' => $name, 'language' => $this->booking->languageFor($tenantId)],
                 'brand' => $this->brandFor($tenantId, $name),
                 // WHIT-1440 (AP.16): the zone of the person's branch, or the workspace's.
                 'time_zone' => $booking['time_zone'] ?? $settings->zone->getName(),
@@ -666,7 +671,7 @@ final class PublicBookingApiHandler
             $name = $this->tenants->findNameById($tenantId) ?? '';
 
             return Response::json(['data' => $offer + [
-                'workspace' => ['name' => $name],
+                'workspace' => ['name' => $name, 'language' => $this->booking->languageFor($tenantId)],
                 'brand' => $this->brandFor($tenantId, $name),
                 'workspace_time_zone' => $this->booking->settingsFor($tenantId)->zone->getName(),
             ]]);
@@ -741,6 +746,12 @@ final class PublicBookingApiHandler
 
             return Response::error('Something went wrong. Please try again.', 500);
         }
+    }
+
+    /** @param array<string, mixed> $body */
+    private static function typed(array $body, string $field): bool
+    {
+        return is_string($body[$field] ?? null) && trim($body[$field]) !== '';
     }
 
     /**

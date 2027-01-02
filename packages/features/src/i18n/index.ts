@@ -55,6 +55,7 @@ export {
   type RichTranslateFn,
 } from './useRichTranslation'
 export { useCurrentLanguage, type UseCurrentLanguageReturn } from './useCurrentLanguage'
+export { useSuggestedLanguage } from './useSuggestedLanguage'
 export { useLanguageDirection } from './useLanguageDirection'
 export { useLanguageCode } from './useLanguageCode'
 export { useFormattingLocale } from './useFormattingLocale'

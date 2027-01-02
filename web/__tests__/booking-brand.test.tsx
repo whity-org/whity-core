@@ -56,7 +56,7 @@ const BRAND = {
 };
 
 const page = (brand: unknown) => ({
-  workspace: { name: 'Example Bakery', slug: 'example-bakery' },
+  workspace: { name: 'Example Bakery', slug: 'example-bakery', language: 'en' },
   settings: { time_zone: 'Asia/Amman', min_notice_minutes: 0, max_advance_days: 60, week_start: 'saturday', weekend_days: ['friday', 'saturday'] },
   services: [],
   staff: [],
@@ -74,7 +74,7 @@ const booking = (brand: unknown) => ({
   price_minor: 12500,
   currency: 'JOD',
   customer: { name: 'Rana Haddad', email: 'rana@example-bakery.com' },
-  workspace: { name: 'Example Bakery' },
+  workspace: { name: 'Example Bakery', language: 'en' },
   time_zone: 'Asia/Amman',
   brand,
 });

@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
-import { useTranslation } from '@whity/features/i18n';
+import { useSuggestedLanguage, useTranslation } from '@whity/features/i18n';
 import { safeTimeZone } from '@whity/features/datetime';
 import { PublicShell } from '@/components/auth/public-shell';
 import { OutcomeIcon } from '@/components/auth/public-outcome';
@@ -30,6 +30,7 @@ export function WaitlistOfferScreen({ token }: { token: string }) {
   const words = useBookingWords();
   const [phase, setPhase] = useState<Phase>(isManageToken(token) ? 'loading' : 'invalid');
   const [offer, setOffer] = useState<PublicWaitlistOffer | null>(null);
+  useSuggestedLanguage(offer?.workspace.language);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [taking, setTaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

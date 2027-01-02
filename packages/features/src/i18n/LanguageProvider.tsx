@@ -149,6 +149,10 @@ export function LanguageProvider({
     setCurrentLanguage(code)
   }, [])
 
+  // Nobody chose this language here: a page may still name its own (WHIT-2356).
+  const guessedRef = useRef(false)
+  const suggestedRef = useRef<string | null>(null)
+
   // Read once the catalogue has arrived; moving between pages must not resolve again.
   const firstVisitRef = useRef(startInBrowserLanguage)
   useEffect(() => {
@@ -186,7 +190,10 @@ export function LanguageProvider({
         // screens are not stuck in English), then the browser's own where the
         // page asks for it, then the app default.
         const settings = await fetchLanguageSettings()
-        let languageCode = settings?.language_code || getRememberedLanguage() || (firstVisitRef.current ? browserLanguage(languages) : null) || defaultLanguage
+        const chosen = settings?.language_code || (guessedRef.current ? null : getRememberedLanguage())
+        guessedRef.current = !chosen
+        const suggested = languages.find((l) => l.code === suggestedRef.current)?.code
+        let languageCode = chosen || suggested || (firstVisitRef.current ? browserLanguage(languages) : null) || defaultLanguage
 
         // Validate that the language is in the available list — a code that has
         // since been disabled or deleted must not resurrect itself from storage.
@@ -370,6 +377,7 @@ export function LanguageProvider({
 
         // Update local state (which triggers the translation fetch, and the
         // direction change with it).
+        guessedRef.current = false
         chooseLanguage(code)
 
         // Both: a signed-in person whose access token ran out is `anonymous` to
@@ -382,6 +390,19 @@ export function LanguageProvider({
       }
     },
     [availableLanguages, currentLanguage, i18nEnabled, identityKey, chooseLanguage]
+  )
+
+  // A public page's own language, such as a booking page's (WHIT-2356): for a
+  // visitor whose language was only assumed. Never over a choice, a profile or
+  // what this browser remembers, and nothing is saved to a profile.
+  const suggestLanguage = useCallback(
+    (code: string) => {
+      suggestedRef.current = code
+      if (guessedRef.current && i18nEnabled && code !== languageRef.current && availableLanguages.some((l) => l.code === code)) {
+        chooseLanguage(code)
+      }
+    },
+    [availableLanguages, i18nEnabled, chooseLanguage]
   )
 
   // Helper to get a translation
@@ -429,6 +450,7 @@ export function LanguageProvider({
       isLoading,
       error,
       setLanguage,
+      suggestLanguage,
       getTranslation,
       ensureDomain,
       productName,
@@ -443,6 +465,7 @@ export function LanguageProvider({
       isLoading,
       error,
       setLanguage,
+      suggestLanguage,
       getTranslation,
       ensureDomain,
     ]

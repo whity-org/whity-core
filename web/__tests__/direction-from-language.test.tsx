@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { LanguageProvider, useCurrentLanguage } from '@whity/features/i18n';
+import { LanguageProvider, useCurrentLanguage, useSuggestedLanguage } from '@whity/features/i18n';
 import { DirectionProvider, useDirection } from '@/lib/direction-context';
 
 /**
@@ -113,6 +113,50 @@ describe('interface direction follows the chosen language', () => {
       localStorage.setItem('i18n_language', 'en');
       languages.mockReturnValue(['ar-JO']);
       renderApp({ startInBrowserLanguage: true });
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+    });
+  });
+
+  describe('a page with its own language (WHIT-2356)', () => {
+    function Page({ language }: { language: string | null }) {
+      useSuggestedLanguage(language);
+      return <Harness />;
+    }
+    const app = (language: string | null) => (
+      <LanguageProvider>
+        <DirectionProvider>
+          <Page language={language} />
+        </DirectionProvider>
+      </LanguageProvider>
+    );
+
+    it('opens in it on a first visit, also when the page knows it late', async () => {
+      mockApi({ profileLanguage: null });
+      const { rerender } = render(app(null));
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+      rerender(app('ar'));
+      await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+      expect(screen.getByTestId('lang')).toHaveTextContent('ar');
+    });
+
+    it('never over a language remembered here, a profile’s, or one chosen on the page', async () => {
+      mockApi({ profileLanguage: null });
+      localStorage.setItem('i18n_language', 'en');
+      const first = render(app('ar'));
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+      first.unmount();
+
+      localStorage.clear();
+      mockApi({ profileLanguage: 'en' });
+      const second = render(app('ar'));
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
+      second.unmount();
+
+      localStorage.clear();
+      mockApi({ profileLanguage: null });
+      render(app('ar'));
+      await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('ar'));
+      await act(async () => screen.getByText('to-en').click());
       await waitFor(() => expect(screen.getByTestId('lang')).toHaveTextContent('en'));
     });
   });

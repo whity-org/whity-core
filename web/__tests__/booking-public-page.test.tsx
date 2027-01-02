@@ -49,7 +49,7 @@ const slots = [
 ];
 
 const page = {
-  workspace: { name: 'Example Bakery', slug: 'example-bakery' },
+  workspace: { name: 'Example Bakery', slug: 'example-bakery', language: 'en' },
   settings: { time_zone: AMMAN, min_notice_minutes: 0, max_advance_days: 60, week_start: 'saturday', weekend_days: ['friday', 'saturday'] },
   services: [
     { id: 1, name: { en: 'Cake tasting', ar: 'تذوق الكعك' }, description: [], duration_minutes: 30, price_minor: 12500, currency: 'JOD', staff_profile_ids: [3] },
@@ -203,6 +203,35 @@ describe('PublicBookingScreen', () => {
     expect(screen.getByTestId('book-ics')).toHaveAttribute('href', `/api/v1/public/bookings/${'b'.repeat(64)}/ics`);
   });
 
+  // WHIT-2356: many customers give a phone number only.
+  it('books with a phone number and no email, and never says an email was sent', async () => {
+    const posted: Record<string, unknown>[] = [];
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/public/booking/example-bakery') return respond(200, { data: page });
+      if (url.startsWith('/api/v1/public/booking/example-bakery/slots')) return respond(200, { data: slots });
+      if (init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)));
+        return respond(201, { data: { ...booked, customer: { name: 'Rana Haddad', email: '' } } });
+      }
+      return respond(404, {});
+    });
+    render(<PublicBookingScreen workspace="example-bakery" />);
+    await chooseTimeAndFill('09:30');
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: '' } });
+    clock = 8_500;
+    fireEvent.click(screen.getByTestId('book-submit'));
+    expect(await screen.findByText('Enter your phone number or your email.')).toBeInTheDocument();
+    expect(posted).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '079 555 0142' } });
+    fireEvent.click(screen.getByTestId('book-submit'));
+    const done = await screen.findByTestId('book-done');
+    expect(posted[0]).toMatchObject({ phone: '079 555 0142' });
+    expect(posted[0]).not.toHaveProperty('email');
+    expect(done).not.toHaveTextContent(/email/i);
+    expect(done).toHaveTextContent('Keep this link');
+  });
+
   it('says plainly when the page is not available', async () => {
     fetchMock.mockImplementation(() => respond(404, { error: 'This booking page is not available' }));
     render(<PublicBookingScreen workspace="no-such-bakery" />);
@@ -332,7 +361,7 @@ describe('PublicBookingScreen', () => {
       render(<PublicBookingScreen workspace="example-bakery" />);
       fireEvent.click(await screen.findByRole('radio', { name: /Cake tasting/ }));
       fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
-      await waitFor(() => expect(screen.getByLabelText('Phone (optional)')).toHaveValue('+962791234567'));
+      await waitFor(() => expect(screen.getByLabelText('Phone')).toHaveValue('+962791234567'));
       expect(screen.getByLabelText('Your name')).toHaveValue('Ahmad Khalil');
     });
 
@@ -345,7 +374,7 @@ describe('PublicBookingScreen', () => {
 
       await waitFor(() => expect(screen.getByLabelText('Your name')).toHaveValue('Ahmad Khalil'));
       expect(screen.getByLabelText('Email')).toHaveValue('ahmad@example.com');
-      expect(screen.getByLabelText('Phone (optional)')).toHaveValue('');
+      expect(screen.getByLabelText('Phone')).toHaveValue('');
       expect(screen.getByTestId('book-prefilled')).toHaveTextContent('Filled in from your Whity account. You can change it.');
       expect(seen[0]).toMatchObject({ cache: 'no-store', credentials: 'same-origin' });
     });
@@ -371,7 +400,7 @@ describe('PublicBookingScreen', () => {
       await waitFor(() => expect(screen.getByLabelText('Your name')).toHaveValue('Ahmad Khalil'));
       fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Ahmad K.' } });
       fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ahmad.k@example.com' } });
-      fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '+962 79 555 0142' } });
+      fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '+962 79 555 0142' } });
       clock = 9_000;
       fireEvent.click(screen.getByTestId('book-submit'));
 

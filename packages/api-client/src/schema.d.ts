@@ -45705,6 +45705,11 @@ export interface components {
             } | null;
             workspace?: {
                 name: string;
+                /**
+                 * @description The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356).
+                 * @enum {string}
+                 */
+                language: "en" | "ar";
             };
             /** @description Only on the manage link: the brand of the workspace (WHIT-1014). */
             brand?: components["schemas"]["PublicWorkspaceBrand"] | null;
@@ -45749,6 +45754,11 @@ export interface components {
             workspace: {
                 name: string;
                 slug: string;
+                /**
+                 * @description The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356).
+                 * @enum {string}
+                 */
+                language: "en" | "ar";
             };
             settings: {
                 time_zone: string;
@@ -45823,9 +45833,9 @@ export interface components {
             starts_at: string;
             /** @description The customer's name. */
             name: string;
-            /** @description Where the confirmation and link go. */
-            email: string;
-            /** @description Optional. */
+            /** @description The customer's email, where the confirmation and link go. An email or a phone number is required; both may be sent (WHIT-2356). */
+            email?: string;
+            /** @description The customer's phone number. Enough on its own, without an email (WHIT-2356). */
             phone?: string;
             /** @description Optional note for the business. */
             note?: string;
@@ -46657,6 +46667,11 @@ export interface components {
             booking_id?: number | null;
             workspace: {
                 name: string;
+                /**
+                 * @description The workspace's language: the page opens in it for a visitor who never chose one (WHIT-2356).
+                 * @enum {string}
+                 */
+                language: "en" | "ar";
             };
             brand?: components["schemas"]["PublicWorkspaceBrand"] | null;
             workspace_time_zone?: string;

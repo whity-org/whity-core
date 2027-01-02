@@ -129,6 +129,22 @@ final class BookingTextReminders
         return $sent;
     }
 
+    /** Whether the workspace has any text channel a reminder would go out on. */
+    public function anyOn(int $tenantId): bool
+    {
+        $messaging = ($this->messaging)();
+        if ($messaging === null) {
+            return false;
+        }
+        foreach ($messaging->channels()->keys() as $key) {
+            if (!in_array($key, self::NOT_TEXT, true) && $this->isOn($messaging, $tenantId, $key)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Whether a channel is on for the workspace; one that is off is not a failed reminder. */
     private function isOn(MessagingService $messaging, int $tenantId, string $key): bool
     {

@@ -36,7 +36,7 @@ const booking = {
   price_minor: 12500,
   currency: 'JOD',
   customer: { name: 'Rana Haddad', email: 'rana@example-bakery.com' },
-  workspace: { name: 'Example Bakery' },
+  workspace: { name: 'Example Bakery', language: 'en' },
   time_zone: AMMAN,
 };
 

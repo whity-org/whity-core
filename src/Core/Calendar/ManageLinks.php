@@ -39,6 +39,15 @@ final class ManageLinks
         return $raw;
     }
 
+    /** Keep the link the customer already has good until the booking's new time. */
+    public function extend(int $tenantId, int $bookingId, DateTimeImmutable $expiresAt): void
+    {
+        $this->db->prepare(
+            'UPDATE calendar_bookings SET manage_token_expires_at = :expires
+              WHERE tenant_id = :tenant_id AND id = :id AND manage_token_hash IS NOT NULL'
+        )->execute([':expires' => Interval::toDb($expiresAt), ':tenant_id' => $tenantId, ':id' => $bookingId]);
+    }
+
     /**
      * The booking a live token names, as `[tenantId, bookingId]`, or null for
      * an unknown, malformed or expired token.
