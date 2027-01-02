@@ -708,6 +708,28 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertSame(2, $payload['header']['fromPage'], 'the printout heads its pages as before');
     }
 
+    /** WHIT-2345: what is issued starts no earlier than the approval, and what was answered stays as it was. */
+    public function testAStartThatHadPassedPrintsAsTheDayOfTheApprovalAndTheAnswerStays(): void
+    {
+        $certificate = ['certificate' => ['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]];
+        $formId = $this->form($this->clerkThenFinalise(null, [], $certificate), null);
+        foreach (['from' => 'Starts', 'until' => 'Ends'] as $key => $label) {
+            $this->fields->create(self::TENANT, $formId, $key, 'date', ['en' => $label], null, false, [], [], null, null, null);
+        }
+
+        $id = $this->approve($formId, ['supplier' => 'Example Mill', 'from' => '2020-02-03', 'until' => '2020-05-06']);
+
+        $printed = (string) json_encode($this->render->flowCalls[0]['content']);
+        self::assertStringContainsString('Starts', $printed);
+        self::assertStringNotContainsString('Feb 2020', $printed);
+        self::assertStringNotContainsString('May 2020', $printed);
+        self::assertStringContainsString(gmdate('j M Y'), $printed);
+        $stored = $this->pdo->query("SELECT data FROM form_submissions WHERE id = {$id}");
+        self::assertNotFalse($stored);
+        $data = json_decode((string) $stored->fetchColumn(), true);
+        self::assertSame(['2020-02-03', '2020-05-06'], [$data['from'], $data['until']]);
+    }
+
     public function testASupervisorTheOfficeNamesAtPreCheckIsLeftOutOfTheCommittee(): void
     {
         // WHIT-1028: a public form cannot ask the applicant to pick people, so

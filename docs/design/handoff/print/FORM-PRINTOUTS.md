@@ -70,6 +70,7 @@ A final document in the automatic layout opens on a one-page certificate. Its op
 | `subject` | the key of the question whose answer is the subject | `project_title`, `title` or `subject`, else the form's title |
 | `rows` | up to 4 of `{label, field}`, `{label, fields: [from, to]}` or `{label, text}` (the same on every certificate). `column` prints one column of a table's answer | the person who submitted |
 | `valid_months` | a whole number, 1 to 120: how long the approval is valid from the day it was decided. Prints "Approval valid" with both days | none |
+| `dates` | `{start, end?}`: the questions that ask when the work starts and ends. A start day that had passed when it was approved prints as the day of the approval, in the whole document; an end day that is then not after it prints as the day the approval ends (`end` needs `valid_months`). The stored answers stay as written | none |
 | `signatures` | 1 or 2 of `{label, name?}`: the role (text, up to 80) and the person's name (one string, up to 64) | none |
 | `layout` | `formal`: the formal certificate, below | the workspace's own frame |
 

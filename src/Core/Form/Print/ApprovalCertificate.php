@@ -76,6 +76,8 @@ final class ApprovalCertificate
      *   person who submitted.
      * - `valid_months`: how long the approval is valid, in whole months from the
      *   day it was decided; prints that period. Default none, and nothing prints.
+     * - `dates`: `{start, end?}`, the questions that ask when the work starts and
+     *   ends ({@see self::startingWhenIssued()}); `end` needs `valid_months`.
      * - `signatures`: one or two people who sign the printed page by hand, each
      *   `{label, name?}`: the role ({en, ar} or a string) and, when known, the
      *   name. Each prints a blank line to sign on and one for the date; default none.
@@ -85,7 +87,7 @@ final class ApprovalCertificate
      *   name); `subject_label`, what the subject is called; and `statement`,
      *   `{title, paragraphs}`.
      *
-     * @return array{layout?: string, title?: array<string, string>, issuer?: array<string, string>, subject?: string, subject_label?: array<string, string>, header?: list<array<string, string>>, rows?: list<array{label: array<string, string>, fields?: list<string>, text?: array<string, string>, column?: string, plain?: bool}>, valid_months?: int, statement?: array{title: array<string, string>, paragraphs: list<array<string, string>>}, signatures?: list<array{label: array<string, string>, name?: string}>}
+     * @return array{layout?: string, title?: array<string, string>, issuer?: array<string, string>, subject?: string, subject_label?: array<string, string>, header?: list<array<string, string>>, rows?: list<array{label: array<string, string>, fields?: list<string>, text?: array<string, string>, column?: string, plain?: bool}>, valid_months?: int, dates?: array{start: string, end?: string}, statement?: array{title: array<string, string>, paragraphs: list<array<string, string>>}, signatures?: list<array{label: array<string, string>, name?: string}>}
      *
      * @throws \InvalidArgumentException with a message for the template's author
      */
@@ -97,9 +99,9 @@ final class ApprovalCertificate
         if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
             throw new \InvalidArgumentException("'certificate' must be an object.");
         }
-        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'valid_months', 'signatures', 'layout', ...self::FORMAL_ONLY]);
+        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'valid_months', 'dates', 'signatures', 'layout', ...self::FORMAL_ONLY]);
         if ($unknown !== []) {
-            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows, valid_months, signatures, layout, header, subject_label or statement.");
+            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows, valid_months, dates, signatures, layout, header, subject_label or statement.");
         }
         $out = [];
         if (isset($raw['layout'])) {
@@ -163,6 +165,17 @@ final class ApprovalCertificate
                 throw new \InvalidArgumentException("'certificate.valid_months' must be a whole number of months from 1 to " . self::VALID_MONTHS_MAX . '.');
             }
             $out['valid_months'] = $raw['valid_months'];
+        }
+        if (isset($raw['dates'])) {
+            $dates = $raw['dates'];
+            if (!is_array($dates) || !isset($dates['start']) || array_diff(array_keys($dates), ['start', 'end']) !== []) {
+                throw new \InvalidArgumentException("'certificate.dates' must be {start, end?}: the questions with those dates.");
+            }
+            if (isset($dates['end']) && !isset($out['valid_months'])) {
+                throw new \InvalidArgumentException("'certificate.dates.end' needs 'certificate.valid_months', which says when the approval ends.");
+            }
+            $out['dates'] = ['start' => self::fieldKey($dates['start'], "'certificate.dates.start'")]
+                + (isset($dates['end']) ? ['end' => self::fieldKey($dates['end'], "'certificate.dates.end'")] : []);
         }
         if (isset($raw['signatures'])) {
             $out['signatures'] = self::signatures($raw['signatures'], $formal ? self::FORMAL_SIGNATURES_MAX : self::SIGNATURES_MAX);
@@ -436,6 +449,39 @@ final class ApprovalCertificate
         }
 
         return $block;
+    }
+
+    /**
+     * The answers as the issued document prints them (WHIT-2345). Nobody can start
+     * before they are approved, so a start day that had passed by the day of the
+     * decision prints as that day. An end day that is then not after the start
+     * prints as the day the approval ends. What the person answered stays stored
+     * as they wrote it; only the document differs.
+     *
+     * @param array<string, mixed> $config the options, as {@see self::config()} gives them
+     * @param array<string, mixed> $answers
+     * @return array<string, mixed>
+     */
+    public static function startingWhenIssued(array $config, array $answers, ?string $decidedAt, FormPrintLabels $t): array
+    {
+        $start = $config['dates']['start'] ?? null;
+        $issued = $t->day($decidedAt);
+        if ($start === null || $issued === null || !self::isDay($answers[$start] ?? null) || $answers[$start] >= $issued) {
+            return $answers;
+        }
+        $answers[$start] = $issued;
+        $end = $config['dates']['end'] ?? null;
+        $ends = $t->day($decidedAt, (int) ($config['valid_months'] ?? 0));
+        if ($end !== null && $ends !== null && self::isDay($answers[$end] ?? null) && $answers[$end] <= $issued) {
+            $answers[$end] = $ends;
+        }
+
+        return $answers;
+    }
+
+    private static function isDay(mixed $answer): bool
+    {
+        return is_string($answer) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $answer) === 1;
     }
 
     /**

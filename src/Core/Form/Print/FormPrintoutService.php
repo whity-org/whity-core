@@ -132,6 +132,12 @@ final class FormPrintoutService
         $routeId = $options['routeId'] ?? $this->routeId($tenantId, $submissionId);
         $arabic = $this->arabic($tenantId);
 
+        $decision = $routeId === null || $review !== null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang, $draft);
+        $certificate = ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null;
+        if ($certificate !== null && $decision !== null && $decision['status'] === 'approved') {
+            $answers = ApprovalCertificate::startingWhenIssued($certificate, $answers, $decision['decidedAt'], $this->labels($tenantId, (string) $lang));
+        }
+
         /** @phpstan-ignore argument.type (the shapes are checked where they are built) */
         $payload = (new FormPrintout())->build([
             'lang' => (string) $lang,
@@ -158,7 +164,7 @@ final class FormPrintoutService
                 'submittedAt' => isset($submission['submitted_at']) ? (string) $submission['submitted_at'] : null,
                 'submittedBy' => isset($submission['submitted_by_name']) && ($review['applicant'] ?? true) ? (string) $submission['submitted_by_name'] : null,
             ],
-            'decision' => $routeId === null || $review !== null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang, $draft),
+            'decision' => $decision,
             'preview' => $draft !== null,
             'expectedReference' => $draft === null ? null : (new FormReferences($this->db))->expectedOnApproval(
                 $tenantId,
@@ -171,7 +177,7 @@ final class FormPrintoutService
             'names' => fn (string $type, int $id): ?string => $this->name($tenantId, $type, $id),
             'timezone' => $this->timezone($tenantId),
             'arabicMonths' => (new WorkspaceCountry($this->settings))->arabicMonths($tenantId),
-            'certificate' => ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null,
+            'certificate' => $certificate,
             'certificateStyle' => $certificateStyle,
         ]);
         if ($review !== null) {
