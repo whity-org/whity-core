@@ -68,6 +68,7 @@ final class ProductGuidance
             $areas[(string) ($tool['_meta'][ToolSurface::META_TOOLSET] ?? '')] = true;
         }
 
+        /** @var list<array{int, string, int, array{now?: array{text: string, tool?: string}, job?: Job, avoid?: string}}> $lines */
         $lines = [];
         foreach (($this->declared)() as $area => $declared) {
             $reached = array_filter(array_keys($areas), static fn (string $toolset): bool => ToolSurface::isWithin($toolset, $area));
@@ -77,7 +78,7 @@ final class ProductGuidance
             $choice = $this->choice($declared, $principal);
             $next   = self::next($declared['texts'], $choice['next'] ?? null, $lang, $names);
             if ($next !== null) {
-                $lines[] = [0, $area, 'now', $next, self::words($next['text']) + (isset($next['tool']) ? 1 : 0)];
+                $lines[] = [0, $area, self::words($next['text']) + (isset($next['tool']) ? 1 : 0), ['now' => $next]];
             }
             foreach (self::picked($declared['texts']['jobs'], $choice['jobs'] ?? null, Guidance::MAX_JOBS) as $i => $job) {
                 $how = $job['how'][$lang] ?? null;
@@ -85,11 +86,11 @@ final class ProductGuidance
                     continue;
                 }
                 $said    = ['when' => $job['when'][$lang], 'steps' => $job['tools']] + ($how !== null ? ['how' => $how] : []);
-                $lines[] = [1 + $i, $area, 'firstSteps', $said, self::words($said['when'] . ' ' . $how) + count($said['steps'])];
+                $lines[] = [1 + $i, $area, self::words($said['when'] . ' ' . $how) + count($said['steps']), ['job' => $said]];
             }
             foreach (self::picked($declared['texts']['avoid'], $choice['avoid'] ?? null, Guidance::MAX_AVOID) as $i => $avoid) {
                 if (self::namesOnly($avoid[$lang], $names)) {
-                    $lines[] = [1 + Guidance::MAX_JOBS + $i, $area, 'avoid', $avoid[$lang], self::words($avoid[$lang])];
+                    $lines[] = [1 + Guidance::MAX_JOBS + $i, $area, self::words($avoid[$lang]), ['avoid' => $avoid[$lang]]];
                 }
             }
         }
@@ -97,16 +98,18 @@ final class ProductGuidance
 
         $said  = [];
         $words = 0;
-        foreach ($lines as [, $area, $part, $line, $cost]) {
+        foreach ($lines as [, $area, $cost, $line]) {
             if ($words + $cost > self::MAX_WORDS) {
                 continue;
             }
             $words += $cost;
             $said[$area] ??= ['area' => $area];
-            if ($part === 'now') {
-                $said[$area]['now'] = $line;
-            } else {
-                $said[$area][$part][] = $line;
+            if (isset($line['now'])) {
+                $said[$area]['now'] = $line['now'];
+            } elseif (isset($line['job'])) {
+                $said[$area]['firstSteps'][] = $line['job'];
+            } elseif (isset($line['avoid'])) {
+                $said[$area]['avoid'][] = $line['avoid'];
             }
         }
 
