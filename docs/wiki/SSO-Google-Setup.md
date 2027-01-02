@@ -154,8 +154,13 @@ own workspace. Then:
   disabled).
 
 - The button links to `GET /api/v1/auth/sso/google/start`. After Google consent,
-  the callback lands the user on `/dashboard`, on `/login?sso=select` (choose a
-  tenant when they belong to several), or on `/login?sso_error=<reason>`.
+  the callback lands the user on the page they asked for, else on `/dashboard`;
+  on `/login?sso=select` (choose a tenant when they belong to several); or on
+  `/login?sso_error=<reason>`.
+- The page they asked for reaches the button as `?next=<path>`. Only a plain path
+  on this site is kept (`src/Core/Http/ReturnPath.php`), in the signed flow
+  cookie, and it is never sent to the provider. Anything else lands on
+  `/dashboard`.
 
 ---
 

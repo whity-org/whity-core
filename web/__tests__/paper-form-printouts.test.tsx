@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ResponsePage, type FormsScreenEnv } from '@whity/features/forms';
 import { PaperFormCard } from '@/app/(protected)/admin/document-themes/paper-form-card';
 import { changedKeys, withFormPart, withPrintPart, type FormSchema, type ThemeTokens } from '@/app/(protected)/admin/document-themes/model';
-import { isResponsePath } from '@/lib/response-path';
+import { signInHref } from '@/lib/return-path';
 import SCHEMA from '@/components/documents/document-theme-schema.fixture.json';
 
 /** WHIT-1708: what an official paper form sets, and the page its QR code opens. */
@@ -105,10 +105,8 @@ describe('the page a printout’s QR code opens', () => {
     expect(screen.queryByText('Sunrise Foods')).not.toBeInTheDocument();
   });
 
-  it('comes back after the sign-in to that page only', () => {
-    expect(isResponsePath('/forms/responses/7')).toBe(true);
-    for (const path of ['/forms/responses/', '/forms/responses/7/x', '//evil.example/forms/responses/7', '/forms/responses/0', null]) {
-      expect(isResponsePath(path)).toBe(false);
-    }
+  it('comes back after the sign-in', () => {
+    expect(signInHref('/forms/responses/7', '/dashboard')).toBe('/login?next=%2Fforms%2Fresponses%2F7');
+    expect(signInHref('//evil.example/forms/responses/7', '/dashboard')).toBe('/login');
   });
 });
