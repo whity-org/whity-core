@@ -101,6 +101,26 @@ final class TranslationRepository implements TranslationRepositoryInterface
     }
 
     /**
+     * The words alone of every system default of a language. The registry loads
+     * tens of thousands of them at each start and needs nothing else of a row, so
+     * this builds no {@see Translation} for each (WHIT-2325).
+     *
+     * @return array<string, array<string, string>> by domain, then key
+     */
+    public function systemTexts(int $languageId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT domain, key, translation FROM translations WHERE language_id = :language_id AND tenant_id IS NULL');
+        $stmt->execute([':language_id' => $languageId]);
+
+        $texts = [];
+        while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+            $texts[(string) $row[0]][(string) $row[1]] = (string) $row[2];
+        }
+
+        return $texts;
+    }
+
+    /**
      * Get all tenant override translations for a language and tenant.
      *
      * @param int $languageId The language ID.

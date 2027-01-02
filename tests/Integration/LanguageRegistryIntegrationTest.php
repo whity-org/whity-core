@@ -489,6 +489,19 @@ class LanguageRegistryIntegrationTest extends TestCase
         $this->assertSame('Save', $t('button.save'));
     }
 
+    /** What the registry loads is what the full rows say, for every language and text. */
+    public function testTheWordsAloneAreTheSameAsTheFullRows(): void
+    {
+        foreach ($this->languageRepository->findAll(enabled: true) as $language) {
+            $words = array_map(
+                static fn (array $rows): array => array_map(static fn ($row): string => $row->translation, $rows),
+                $this->translationRepository->findAllSystemDefaults($language->id),
+            );
+            $this->assertNotSame([], $words);
+            $this->assertEquals($words, $this->translationRepository->systemTexts($language->id));
+        }
+    }
+
     /**
      * Test: performance on real database — 1000 translations, 1000+ lookups.
      */
