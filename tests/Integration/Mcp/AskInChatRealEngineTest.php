@@ -118,6 +118,7 @@ final class AskInChatRealEngineTest extends TestCase
         $add('POST', '/api/users', 'users:write', ['summary' => 'Add a person', 'request' => $named, 'mcp' => $undoable('delete_api_tags_id')], $ran('person'));
         $add('POST', '/api/orders/{id:\d+}/refund', 'orders:write', ['summary' => 'Refund an order', 'parameters' => $id, 'mcp' => $undoable('delete_api_tags_id')], $ran('refund'));
         $add('POST', '/api/open', null, ['summary' => 'Do something open', 'request' => $named, 'mcp' => ['expose' => true] + $undoable('delete_api_tags_id')], $ran('open'));
+        $add('POST', '/api/exams', 'exams:write', ['summary' => 'Create an exam', 'request' => $named, 'mcp' => ['everyday' => true]], $ran('exam'));
         $deriver = new ToolDeriver($routes, [], $router, static fn (string $m): null => null);
 
         $roles = $this->createStub(RoleChecker::class);
@@ -126,7 +127,7 @@ final class AskInChatRealEngineTest extends TestCase
         $tokens->method('validateBearerForMcp')->willReturnCallback(fn (): McpPrincipal => $this->caller);
 
         $authored = new AuthoredToolRegistry();
-        $authored->registerToolsets([['id' => '', 'title' => 'Council', 'titleAr' => 'المجلس', 'description' => 'Votes.', 'writesNeedApproval' => true]], 'Plugins\\Council');
+        $authored->registerToolsets([['id' => '', 'title' => 'Council', 'titleAr' => 'المجلس', 'description' => 'Votes.', 'writesNeedApproval' => true]], 'Plugins\\Council\\Council');
         self::assertNull($authored->register([
             'name' => 'council_note', 'description' => 'Write a note of the council.', 'title' => 'Write a note', 'inputSchema' => $named,
             'requiredPermission' => 'council:write', 'undo' => ['windowSeconds' => 1800, 'handler' => static fn (): string => 'undone'],
@@ -134,7 +135,22 @@ final class AskInChatRealEngineTest extends TestCase
                 $this->ran[] = 'council';
                 return 'done';
             },
-        ], 'Plugins\\Council'));
+        ], 'Plugins\\Council\\Council'));
+
+        // A plugin's own everyday work, a mark core refuses, and one on another product's operation.
+        foreach (['exams_add_question' => 'exams:write', 'exams_hire' => 'users:write', 'post_api_notes' => 'exams:write'] as $name => $permission) {
+            self::assertNull($authored->register([
+                'name' => $name, 'description' => 'For exams.', 'title' => 'Add a question', 'inputSchema' => $named, 'requiredPermission' => $permission, 'everyday' => true,
+                'handler' => function () use ($name): string {
+                    $this->ran[] = $name;
+                    return 'done';
+                },
+            ], 'Plugins\\Exams\\Exams'));
+        }
+        self::assertNull($authored->register([
+            'name' => 'council_vote', 'description' => 'Record a vote.', 'title' => 'Record a vote', 'inputSchema' => $named, 'requiredPermission' => 'council:write', 'everyday' => true,
+            'handler' => static fn (): string => 'done',
+        ], 'Plugins\\Council\\Council'));
 
         $jwt                 = new JwtParser('ask-in-chat-test-secret-padded-to-32-chars');
         $audit               = new AuditLogger($this->pdo);
@@ -434,6 +450,31 @@ final class AskInChatRealEngineTest extends TestCase
 
         self::assertSame([], $this->ran);
         self::assertSame(1, $this->rows('agent_proposals'));
+    }
+
+    /** Both can not be undone, and their product says they are day-to-day work. */
+    public function testWhatAProductMarkedIsAskedInTheChat(): void
+    {
+        foreach (['post_api_exams' => 'exam Later', 'exams_add_question' => 'exams_add_question'] as $tool => $ran) {
+            $asked = $this->ask($tool);
+            self::assertSame('input_required', $asked['resultType'] ?? null, (string) json_encode($asked));
+            $this->ran = [];
+            $this->answer($asked, 'accept', $tool);
+            self::assertSame([$ran], $this->ran);
+        }
+        self::assertSame(0, $this->rows('agent_proposals'));
+    }
+
+    public function testAMarkNeverBeatsWhitysOwnRules(): void
+    {
+        foreach (['exams_hire' => 'a change a person confirms', 'post_api_notes' => 'a mark on an operation of another product', 'council_vote' => 'an area that always waits'] as $tool => $why) {
+            self::assertStringContainsString('not one of the everyday changes', $this->waits($this->ask($tool)), $why);
+        }
+        $meta = [McpProtocol::META_VERSION => '2025-11-25'];
+        self::assertStringContainsString('can not show', $this->waits(($this->toolsCall)(['name' => 'exams_add_question', 'arguments' => ['name' => 'x'], '_meta' => $meta], 'bearer')));
+        $this->askFirst->require(self::TENANT, true);
+        self::assertStringContainsString('This workspace has AI apps approved in Whity.', $this->waits($this->ask('exams_add_question')));
+        self::assertSame([], $this->ran);
     }
 
     public function testAListGoesToWhity(): void

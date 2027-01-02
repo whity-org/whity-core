@@ -15,7 +15,7 @@ use Whity\Core\Audit\SecretFields;
  * The app carries the question and the answer, so an app that is wrong or was
  * tricked can answer by itself. That is why this is closed: a change is in only
  * when it is ordinary ({@see ProposalTier::ORDINARY}: it can be undone and touches
- * nothing sensitive) and nothing below says no. The tier alone is too loose for
+ * nothing sensitive) or its product marked it `everyday`, and nothing below says no. The tier alone is too loose for
  * this, because it knows only permissions: an API key or a refund is no more than
  * "check first" to it.
  *
@@ -52,15 +52,17 @@ final class ChatChanges
      * @param string               $address    the route's path and the tool's name, either may be empty
      * @param string|null          $permission the one the call needs
      * @param array<string, mixed> $schema     what it takes
+     * @param bool                 $everyday   its product marked it as its own everyday work
      */
-    public static function allows(string $method, string $address, ?string $permission, ?int $undoWindowSeconds, array $schema, bool $answersPrivately): bool
+    public static function allows(string $method, string $address, ?string $permission, ?int $undoWindowSeconds, array $schema, bool $answersPrivately, bool $everyday = false): bool
     {
         return self::never($method, $address, $permission, $undoWindowSeconds, $schema, $answersPrivately) === null
-            && ProposalTier::of([(string) $permission], $undoWindowSeconds) === ProposalTier::ORDINARY;
+            && ($everyday || ProposalTier::of([(string) $permission], $undoWindowSeconds) === ProposalTier::ORDINARY);
     }
 
     /**
-     * Why an operation can never be settled in the chat, whoever asks for it, or null.
+     * Why an operation can never be settled in the chat, also when its product marks
+     * it as everyday work, or null.
      *
      * @param array<string, mixed> $schema
      */

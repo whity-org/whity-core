@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Mcp\Tools\Chat\ChatChanges;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\OpenAPI\CoreApiSchemas;
 
@@ -53,6 +54,7 @@ final class ChatChangesTest extends TestCase
             $writes++;
             $undo       = $deriver->undoFor($name)?->windowSeconds;
             $permission = $gate['requiredPermission'];
+            self::assertFalse($deriver->isEveryday($name), "{$name}: no core operation is marked everyday; the owner decides that");
             if (!ChatChanges::allows($method, $declared['path'] . ' ' . $name, $permission, $undo, $deriver->getToolInputSchema($name) ?? [], $deriver->answersPrivately($name))) {
                 continue;
             }
@@ -95,6 +97,64 @@ final class ChatChangesTest extends TestCase
     {
         self::assertFalse(ChatChanges::allows($method, $address, $permission, 1800, $schema, $private));
         self::assertNotNull(ChatChanges::never($method, $address, $permission, 1800, $schema, $private));
+        self::assertFalse(ChatChanges::allows($method, $address, $permission, 1800, $schema, $private, true), 'nor does a mark');
+    }
+
+    public function testAMarkLetsInWhatIsOnlyCheckedFirst(): void
+    {
+        self::assertSame(ProposalTier::CHECK_FIRST, ProposalTier::of(['exams:write'], null));
+        self::assertFalse(ChatChanges::allows('', 'exams_add_question', 'exams:write', null, [], false));
+        self::assertTrue(ChatChanges::allows('', 'exams_add_question', 'exams:write', null, [], false, true));
+    }
+
+    public function testARoutesMarkIsRefusedWhereItIsRead(): void
+    {
+        ToolDeriver::clearCache();
+        $warned = [];
+        $route  = static fn (string $method, string $path, ?string $permission, mixed $mark, array $mcp = []): array => [
+            'method' => $method, 'path' => $path, 'requiredPermission' => $permission, 'schema' => ['summary' => 'x', 'tags' => ['exams'], 'mcp' => ['expose' => true, 'everyday' => $mark] + $mcp],
+        ];
+        $deriver = new ToolDeriver([
+            $route('POST', '/api/exams', 'exams:write', true),
+            $route('PATCH', '/api/exams/{id}', 'exams:write', false),
+            $route('PATCH', '/api/exams/{id}/title', 'exams:write', 'yes'),
+            $route('GET', '/api/exams', 'exams:read', true),
+            $route('DELETE', '/api/exams/{id}', 'exams:write', true),
+            $route('POST', '/api/staff', 'users:write', true),
+            $route('POST', '/api/exams/{id}/refund', 'exams:write', true),
+            $route('POST', '/api/exams/open', null, true),
+            $route('POST', '/api/exams/letter', 'exams:write', true, ['answersPrivately' => true]),
+        ], [], null, static function (string $message) use (&$warned): void {
+            $warned[] = $message;
+        });
+
+        $marked = array_values(array_filter(array_column($deriver->deriveTools(), 'name'), $deriver->isEveryday(...)));
+        $warned = array_values(array_filter($warned, static fn (string $message): bool => str_contains($message, 'everyday')));
+        ToolDeriver::clearCache();
+
+        self::assertSame(['post_api_exams'], $marked);
+        self::assertCount(7, $warned, implode("\n", $warned));
+        self::assertStringContainsString("DELETE /api/exams/{id} can't be marked everyday: it deletes", implode("\n", $warned));
+    }
+
+    public function testAToolsMarkIsRefusedWhereItIsReadAndTheToolStaysUsable(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        $add      = static fn (string $name, string $permission, array $more): ?string => $registry->register([
+            'name' => $name, 'description' => 'x', 'inputSchema' => ['type' => 'object'], 'requiredPermission' => $permission, 'handler' => static fn (): string => 'x',
+        ] + $more, 'Plugins\\Exams\\Exams');
+
+        self::assertNull($add('exams_add_question', 'exams:write', ['everyday' => true]));
+        self::assertSame([], $registry->drainWarnings());
+        self::assertTrue($registry->isEveryday('exams_add_question'));
+
+        foreach ([['exams_rename', 'exams:write', []], ['exams_hire', 'users:write', ['everyday' => true]], ['exams_refund', 'exams:write', ['everyday' => true]],
+            ['exams_odd', 'exams:write', ['everyday' => 'yes']], ['exams_look', 'exams:read', ['everyday' => true, 'annotations' => ['readOnlyHint' => true]]]] as [$name, $permission, $more]) {
+            self::assertNull($add($name, $permission, $more), 'it is still a tool');
+            self::assertFalse($registry->isEveryday($name), $name);
+            self::assertCount($more === [] ? 0 : 1, $registry->drainWarnings(), $name);
+        }
+        self::assertFalse($registry->isEveryday('nobody_has_this'));
     }
 
     public function testAChangeThatCanNotBeUndoneIsNotEverydayWork(): void

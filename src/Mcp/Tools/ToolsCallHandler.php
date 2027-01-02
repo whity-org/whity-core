@@ -1859,6 +1859,8 @@ final class ToolsCallHandler implements MethodHandler
             is_int($undo) ? $undo : null,
             is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
             $this->answersPrivately($toolName),
+            // A route wins over a plugin's tool of the same name, so a mark counts only for what runs.
+            $declared !== null ? $this->toolDeriver->isEveryday($toolName) : $this->authoredTools?->isEveryday($toolName) === true,
         );
     }
 
