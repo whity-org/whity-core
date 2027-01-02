@@ -49,6 +49,31 @@ export function earlierAnswers(files: readonly EarlierFile[], maxOf: (fieldKey: 
   return Object.fromEntries(Object.entries(held).map(([key, list]) => [key, list.length > 1 ? list : answerOf(list, maxOf(key))]));
 }
 
+/**
+ * Which file they had sent each new one took the place of, because they pressed Replace
+ * on it (WHIT-2337): new reference => the earlier file's number. Never guessed.
+ */
+export type Replaced = Record<string, number>;
+
+const earlierId = (reference: string): number | undefined => (reference.startsWith(KEEP) ? Number(reference.slice(KEEP.length)) : undefined);
+
+/** One more. Replacing a file that isn't sent yet still points to the one that was. */
+export function alsoReplaced(replaced: Replaced, reference: string, by: string): Replaced {
+  const id = earlierId(reference) ?? replaced[reference];
+
+  return id === undefined ? replaced : { ...replaced, [by]: id };
+}
+
+/** What saved changes say about it. */
+export function replacedIn(saved: Record<string, unknown>): Replaced {
+  const entries = Object.values(saved).flatMap((value) => (typeof value === 'object' && value !== null && 'files' in value && Array.isArray(value.files) ? (value.files as unknown[]) : []));
+
+  return Object.fromEntries(entries.flatMap((one) => (isReplacement(one) ? [[one.file, one.replaces]] : [])));
+}
+
+const isReplacement = (one: unknown): one is { file: string; replaces: number } =>
+  typeof one === 'object' && one !== null && 'file' in one && typeof one.file === 'string' && 'replaces' in one && typeof one.replaces === 'number';
+
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one, at) => one === b[at]);
 
 /**
@@ -56,7 +81,11 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
  * files nobody touched says `true`, as it always has: they stay. One they changed says
  * file by file what it holds now, and only that can take an earlier file away.
  */
-export function withEarlier<T>(answers: Record<string, T>, earlier: Record<string, string | string[]>): Record<string, T | true | { files: Array<string | { keep: number }> }> {
+export function withEarlier<T>(
+  answers: Record<string, T>,
+  earlier: Record<string, string | string[]>,
+  replaced: Replaced = {}
+): Record<string, T | true | { files: Array<string | { keep: number } | { file: string; replaces: number }> }> {
   return Object.fromEntries(
     Object.entries(answers).map(([key, value]) => {
       const before = earlier[key] === undefined ? [] : heldIn(earlier[key]);
@@ -64,7 +93,20 @@ export function withEarlier<T>(answers: Record<string, T>, earlier: Record<strin
       if (before.length === 0 || value === true) return [key, value];
       if (same(held, before)) return [key, true];
 
-      return [key, { files: held.map((one) => (one.startsWith(KEEP) ? { keep: Number(one.slice(KEEP.length)) } : one)) }];
+      return [
+        key,
+        {
+          files: held.map((one) => {
+            const keep = earlierId(one);
+            if (keep !== undefined) return { keep };
+            const replaces = replaced[one];
+            // Only a file that was under this question, and no longer is.
+            const out = replaces !== undefined && before.includes(keepReference(replaces)) && !held.includes(keepReference(replaces));
+
+            return out ? { file: one, replaces } : one;
+          }),
+        },
+      ];
     })
   );
 }
@@ -77,6 +119,7 @@ export function fromEarlier<T>(saved: Record<string, T>, earlier: Record<string,
       if (files !== null) {
         const held = files.flatMap((one) => {
           if (typeof one === 'string') return [one];
+          if (isReplacement(one)) return [one.file];
           const id = typeof one === 'object' && one !== null && 'keep' in one ? Number(one.keep) : 0;
 
           return id > 0 ? [keepReference(id)] : [];

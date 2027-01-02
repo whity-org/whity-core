@@ -455,6 +455,7 @@
         "files.said.removed": "أُزيل {name}",
         "files.sendWaits": "سنرسل إجاباتك فور وصول ملفاتك.",
         "files.sentBefore": "أُرسل سابقًا ويبقى كما هو",
+        "files.sentStays": "يبقى الملف السابق مع ما أرسلته من قبل، ويمكن للمراجعين فتحه.",
         "files.sheet.camera": "التقط صورة",
         "files.sheet.cameraNote": "لورقة أو شهادة",
         "files.sheet.filesNote": "PDF أو Word",

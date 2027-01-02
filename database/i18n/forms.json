@@ -454,6 +454,7 @@
         "files.said.removed": "{name} removed",
         "files.sendWaits": "We send your answers as soon as your files are in.",
         "files.sentBefore": "Sent before, stays as it is",
+        "files.sentStays": "The earlier file stays with what you sent before. Reviewers can still open it.",
         "files.sheet.camera": "Take a photo",
         "files.sheet.cameraNote": "Of a paper or a certificate",
         "files.sheet.filesNote": "PDF or Word",

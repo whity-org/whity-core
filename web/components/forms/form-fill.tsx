@@ -162,6 +162,7 @@ export function FormFill({
   upload,
   fileRules = SIGNED_IN_RULES,
   knownFiles: knownByPage,
+  onFileReplaced,
   submitLabel,
   submit,
   initialStep = 0,
@@ -194,6 +195,8 @@ export function FormFill({
   fileRules?: FileRules;
   /** Names and sizes of attached files, by reference, such as a draft's (WHIT-1684). */
   knownFiles?: KnownFiles;
+  /** They pressed Replace on a file, and the new one is in: both by their reference (WHIT-2337). */
+  onFileReplaced?: (reference: string, by: string) => void;
   submitLabel: string;
   /** Sends the answers. Resolves with a refusal, or null once the server has them. */
   submit: (answers: Record<string, Answer>, suggested?: { kept: number; changed: number }) => Promise<RefusalBody | null>;
@@ -374,7 +377,9 @@ export function FormFill({
   }
 
   // The files they are adding, for both ways of filling the form and every step of it.
-  const files = useFileQueue(upload, (slot, arrived, replaces) => {
+  const files = useFileQueue(upload, (slot, arrived, replaces, pressed) => {
+    // First, so the answers that hold it are kept and sent with it.
+    if (pressed && replaces !== undefined) onFileReplaced?.(replaces, arrived);
     const field = ordered.find((candidate) => candidate.field_key === slot);
     if (field !== undefined) answerQuestion(slot, withFile(latest.current.answers[slot], arrived, filesTaken(field), replaces));
   });

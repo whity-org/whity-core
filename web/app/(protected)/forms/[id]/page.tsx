@@ -53,7 +53,7 @@ import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
 import { answersFrom } from '@/lib/form-answers';
-import { earlierAnswers, fromEarlier, keepReference, withEarlier, type EarlierFile } from '@/lib/files/answer';
+import { alsoReplaced, earlierAnswers, fromEarlier, keepReference, replacedIn, withEarlier, type EarlierFile, type Replaced } from '@/lib/files/answer';
 import { sendFile, storedIn, type SendOptions } from '@/lib/files/upload';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
@@ -146,6 +146,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const stepRef = useRef(0);
   // On an edit, the files that were sent, by question (WHIT-2078).
   const earlierFiles = useRef<Record<string, string | string[]>>({});
+  const replacedFiles = useRef<Replaced>({});
 
   const [rendered, setRendered] = useState<RenderedForm | null>(null);
   // Which failure, not its wording: the words are chosen when they are drawn, so a
@@ -308,7 +309,15 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
             const files = (ownBody.data.files ?? []).filter((file) => attached[file.field_key] === true);
             earlierFiles.current = earlierAnswers(files, maxOf);
             sentBefore = Object.fromEntries(
-              files.map((file) => [keepReference(file.id), { filename: file.filename, byte_size: file.byte_size, address: `/api/v1/me/form-submissions/${Number(editId)}/files/${Number(file.id)}` }])
+              files.map((file) => [
+                keepReference(file.id),
+                {
+                  filename: file.filename,
+                  byte_size: file.byte_size,
+                  address: `/api/v1/me/form-submissions/${Number(editId)}/files/${Number(file.id)}`,
+                  sentUnder: files.filter((one) => one.id === file.id).map((one) => one.field_key),
+                },
+              ])
             );
             Object.assign(attached, earlierFiles.current);
             Object.assign(seed, earlierFiles.current);
@@ -326,6 +335,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
           accepts && round === 0 && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
         ]);
         if (cancelled) return;
+        replacedFiles.current = saved !== null && editId !== null ? replacedIn(saved.answers) : {};
         // Changes are kept whole, so an answer they emptied stays empty. A new form's draft
         // goes over the prefill.
         setAnswers(saved !== null && editId !== null ? { ...attached, ...(fromEarlier(saved.answers, earlierFiles.current, maxOf) as Record<string, Answer>) } : { ...seed, ...(saved?.answers ?? {}) });
@@ -360,7 +370,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   // form, and the daily sweep leaves alone the files a draft still names.
   function keepDraft(next: Record<string, Answer>, step: number, nextMarks: SuggestedMarks) {
     if (!keeps) return;
-    draft.schedule(withEarlier(next, earlierFiles.current) as Record<string, Answer>, step, nextMarks);
+    draft.schedule(withEarlier(next, earlierFiles.current, replacedFiles.current) as Record<string, Answer>, step, nextMarks);
   }
 
   function changeAnswers(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson: boolean) {
@@ -439,7 +449,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     await Promise.all([draft.pause(), guidedTest.beforeSubmit(suggested)]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
-    const payload = { body: { data: withEarlier(toSend, earlierFiles.current), ...(editId !== null ? draft.place() : {}) } as never };
+    const payload = { body: { data: withEarlier(toSend, earlierFiles.current, replacedFiles.current), ...(editId !== null ? draft.place() : {}) } as never };
     const sent =
       editId !== null
         ? await api.PUT('/api/v1/me/form-submissions/{id}', { params: { path: { id: Number(editId) } }, ...payload })
@@ -632,6 +642,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
+                  onFileReplaced={(reference, by) => {
+                    replacedFiles.current = alsoReplaced(replacedFiles.current, reference, by);
+                  }}
                   onAtStart={setAtStart}
                   leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && !withoutSaved && draft.behind === null && !draft.failed }}
                   guidedAvailable={rendered.guided_mode === true}

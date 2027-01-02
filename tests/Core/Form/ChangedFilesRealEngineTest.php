@@ -151,9 +151,16 @@ final class ChangedFilesRealEngineTest extends TestCase
 
     public function testAnythingUnclearIsRemovedAndNewAndALoopEnds(): void
     {
+        /** @return array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string, replaces_id: ?int} */
         $file = static fn (int $id, ?int $replaces = null): array => [
             'id' => $id, 'storage_key' => 'k' . $id, 'content_type' => 'application/pdf', 'byte_size' => 1, 'client_filename' => 'f' . $id, 'replaces_id' => $replaces,
         ];
+        /**
+         * @param list<array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string, replaces_id: ?int}> $uploads
+         * @param list<string> $q
+         * @param non-empty-list<array<string, string|list<string>>> $versions
+         * @return list<array{0: string, 1: string, 2: ?string}>
+         */
         $read = static function (array $uploads, array $q, array $versions): array {
             $last = count($versions) - 1;
             $changes = (new ChangedFiles($uploads))->in($q, [['key' => 'q', 'before' => $versions[0]['q'] ?? null, 'after' => $versions[$last]['q'] ?? null]], $versions);
@@ -293,7 +300,7 @@ final class ChangedFilesRealEngineTest extends TestCase
         )['submission']['id'];
         $this->route = $this->flow->routeOf($this->id);
         if ($passedOn) {
-            $this->act(Flow::COORDINATOR, RouteAction::ACKNOWLEDGED);
+            $this->act(Flow::COORDINATOR, RouteAction::FORWARDED);
         }
 
         return $ids;

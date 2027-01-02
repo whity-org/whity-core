@@ -16,16 +16,17 @@ import { readsPdfHere } from '@/lib/print-pdf';
 import type { GuidedFile } from './model';
 
 /** Only what a browser draws without running anything in it. */
-const SHOWN = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+export const SHOWN = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /** As tall as a thumb needs, and a long file name wraps. */
 const BUTTON = 'h-auto min-h-12 max-w-full px-5 py-2.5 text-sm break-all whitespace-normal';
 
 /**
  * A copy of what the server sends as a download, for the browser to show: `url`
- * inside this page, or a window of its own, always there when `beside`.
+ * inside this page, or a window of its own, always there when `beside`. With `saveAs`
+ * it is saved under that name instead.
  */
-export function useOpenedCopy(read: () => Promise<Response>, type: string, beside = false) {
+export function useOpenedCopy(read: () => Promise<Response>, type: string, beside = false, saveAs?: string) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -46,6 +47,12 @@ export function useOpenedCopy(read: () => Promise<Response>, type: string, besid
       if (other !== null) {
         other.location.href = copy;
         // Long enough for the other window to have read it.
+        window.setTimeout(() => URL.revokeObjectURL(copy), 60_000);
+      } else if (saveAs !== undefined) {
+        const link = document.createElement('a');
+        link.href = copy;
+        link.download = saveAs;
+        link.click();
         window.setTimeout(() => URL.revokeObjectURL(copy), 60_000);
       } else setUrl(copy);
     } catch {

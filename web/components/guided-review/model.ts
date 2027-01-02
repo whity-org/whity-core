@@ -2,6 +2,7 @@
  * What the easy review pages read (WHIT-1858): the same answer the ordinary
  * route page uses, with the parts only these pages need.
  */
+import type { ChangedFile } from '@/components/documents/changed-files';
 import type { FillableField, FormSectionSpec } from '@/components/forms/form-fill';
 import type { Answer, ReferenceOption } from '@/components/forms/form-fields';
 import type { MyOpinion } from '@/components/documents/route-opinions';
@@ -36,7 +37,14 @@ export interface GuidedRoute extends DocumentRoute {
   certificate?: { approved: boolean; told_at: string | null; told_by: number | null; place: string | null; can_tell: boolean } | null;
   trail: TrailEvent[];
   recipients: RouteRecipient[];
-  changes: { seen_version: number | null; current_version: number | null; changes: { key: string; before: unknown; after: unknown }[] };
+  changes: {
+    seen_version: number | null;
+    /** When that version was sent, once something changed on a form. */
+    seen_at?: string;
+    current_version: number | null;
+    /** `files`: on a file question, what happened to each of them (WHIT-2337). */
+    changes: { key: string; before: unknown; after: unknown; files?: ChangedFile[] }[];
+  };
 }
 
 export interface GuidedForm {

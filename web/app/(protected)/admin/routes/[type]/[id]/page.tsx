@@ -36,6 +36,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { ChangedFiles, type ChangedFile } from '@/components/documents/changed-files';
 import { handedOnText } from '@/components/documents/route-stuck';
 import { RecordedContentCard, RecordedValue, type RecordedContent, type RecordedKind } from '@/components/documents/recorded-content';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
@@ -93,6 +94,8 @@ interface ChangedValue {
   kind?: RecordedKind;
   before: unknown;
   after: unknown;
+  /** WHIT-2337: on a file question, what happened to each file. */
+  files?: ChangedFile[];
 }
 
 interface SubjectRoute extends DocumentRoute {
@@ -104,6 +107,7 @@ interface SubjectRoute extends DocumentRoute {
   recipients: RouteRecipient[];
   changes: {
     seen_version: number | null;
+    seen_at?: string;
     current_version: number | null;
     changes: ChangedValue[];
   };
@@ -352,17 +356,30 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                 {route.changes.changes.length === 0 && (
                   <p className="text-sm">{t('subject.changes.since', 'What changed can’t be shown here. Read all of it again.')}</p>
                 )}
-                <ul className="space-y-1 text-sm">
-                  {route.changes.changes.map((change) => (
-                    <li key={change.key} className="break-words">
-                      <span className="font-medium">{change.label ?? labelOf(change.key)}</span>
-                      {': '}
-                      <span className="text-muted-foreground line-through">{changed(change, change.before)}</span>
-                      {' → '}
-                      <span>{changed(change, change.after)}</span>
-                    </li>
-                  ))}
-                </ul>
+                {route.changes.changes.some((change) => change.files === undefined) && (
+                  <ul className="space-y-1 text-sm">
+                    {route.changes.changes
+                      .filter((change) => change.files === undefined)
+                      .map((change) => (
+                        <li key={change.key} className="break-words">
+                          <span className="font-medium">{change.label ?? labelOf(change.key)}</span>
+                          {': '}
+                          <span className="text-muted-foreground line-through">{changed(change, change.before)}</span>
+                          {' → '}
+                          <span>{changed(change, change.after)}</span>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+                {route.changes.changes.map(
+                  (change) =>
+                    change.files !== undefined && (
+                      <div key={change.key} className="space-y-1 pt-1 text-sm max-sm:text-base">
+                        <h4 className="font-medium">{labelOf(change.key)}</h4>
+                        <ChangedFiles label={labelOf(change.key)} files={change.files} address={`/api/v1/routes/${route.id}/files`} version={route.changes.seen_version} sentAt={route.changes.seen_at} />
+                      </div>
+                    )
+                )}
               </section>
             )}
 

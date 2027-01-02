@@ -89,7 +89,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
   const [asking, setAsking] = useState(false);
   const [notOpened, setNotOpened] = useState<string | null>(null);
   // What the next file chosen takes the place of: an attached one, or a row that was not added.
-  const swap = useRef<{ reference?: string; row?: number }>({});
+  const swap = useRef<{ reference?: string; row?: number; pressed?: boolean }>({});
   const latest = useRef(page);
   useLayoutEffect(() => {
     latest.current = page;
@@ -118,6 +118,8 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
   const room = Math.max(max - count, 0);
   // With one that nothing more is known of, only a new one in its place can be told apart.
   const unknownKept = held.includes(KEPT);
+  // One they sent before is out, or another took its place (WHIT-2337).
+  const sentIsOut = Object.entries(page.known).some(([reference, file]) => file?.sentUnder?.includes(slot) === true && !held.includes(reference));
 
   const factsOf = (reference: string) => {
     const mine = state.known[reference];
@@ -127,7 +129,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
   };
 
   function add(files: readonly File[]) {
-    const { reference, row } = swap.current;
+    const { reference, row, pressed } = swap.current;
     swap.current = {};
     if (files.length === 0) return;
     setNotOpened(null);
@@ -141,7 +143,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
       void queue.add(files, to);
       return;
     }
-    void queue.add(files.slice(0, 1), { ...to, replaces }).then(() => (files.length > 1 ? queue.add(files.slice(1), to) : undefined));
+    void queue.add(files.slice(0, 1), { ...to, replaces, pressed }).then(() => (files.length > 1 ? queue.add(files.slice(1), to) : undefined));
   }
 
   /** Opens the phone's or the computer's own chooser. It is put back to every kind afterwards. */
@@ -238,12 +240,12 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
           twice ? (
             <>
               <FileAction label={t('files.useInBoth', 'Yes, use it in both')} name={name} onClick={() => queue.accept(reference)} />
-              <FileAction label={t('files.another', 'Choose another')} name={name} onClick={() => choose({ reference })} />
+              <FileAction label={t('files.another', 'Choose another')} name={name} onClick={() => choose({ reference, pressed: true })} />
             </>
           ) : (
             <>
               {(url !== undefined || (address !== undefined && kindOf(name) !== null)) && <FileAction label={t('files.open', 'Open')} name={name} onClick={() => void open(reference)} />}
-              {(max === 1 || earlier) && <FileAction label={t('files.replace', 'Replace')} name={name} onClick={() => choose({ reference })} />}
+              {(max === 1 || earlier) && <FileAction label={t('files.replace', 'Replace')} name={name} onClick={() => choose({ reference, pressed: true })} />}
               {reference !== KEPT && <FileAction label={t('field.remove', 'Remove')} name={name} onClick={() => remove(reference)} />}
             </>
           )
@@ -286,7 +288,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
           tone="problem"
           actions={
             <>
-              <FileAction label={t('files.another', 'Choose another')} name={name} onClick={() => choose({ row: file.id, ...(file.replaces !== undefined && held.includes(file.replaces) ? { reference: file.replaces } : {}) })} />
+              <FileAction label={t('files.another', 'Choose another')} name={name} onClick={() => choose({ row: file.id, ...(file.replaces !== undefined && held.includes(file.replaces) ? { reference: file.replaces, pressed: file.pressed } : {}) })} />
               <FileAction label={t('files.clear', 'Clear')} name={name} onClick={() => queue.drop(file.id, true)} />
             </>
           }
@@ -473,6 +475,11 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
           })}
           {others.map(pending)}
         </FileList>
+      )}
+      {sentIsOut && (
+        <p role="status" className="text-muted-foreground" data-testid={`${id}-sent-stays`}>
+          {t('files.sentStays', 'The earlier file stays with what you sent before. Reviewers can still open it.')}
+        </p>
       )}
 
       {over ? (
