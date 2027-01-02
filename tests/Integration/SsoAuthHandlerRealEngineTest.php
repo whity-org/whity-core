@@ -785,7 +785,12 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertStringContainsString('identity_link=sign_in_first', $this->location($res));
     }
 
-    /** @return list<string> the names offered */
+    /**
+     * Reads the session cookie, so the same call can answer differently.
+     *
+     * @phpstan-impure
+     * @return list<string> the names offered
+     */
     private function offered(string $host, ?string $link = '1'): array
     {
         $_GET = $link === null ? [] : ['link' => $link];
