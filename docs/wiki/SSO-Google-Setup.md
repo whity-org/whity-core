@@ -123,6 +123,25 @@ SSO has a global kill-switch, `auth.sso_enabled` (Global Settings), default
 sign-in instance-wide (both operator and tenant IdPs) and empties the login
 button list. Manage it under **Admin → Settings → Global**.
 
+### A provider for AI apps only
+
+An installation can keep its own sign-in and still let AI apps that sign in at
+the operator's provider work here. Turn `auth.sso_enabled` off and
+`auth.sso_link_only` on, under **Settings → Single sign-on** in the platform's
+own workspace. Then:
+
+- A signed-in person links their provider account in **My settings → Password
+  and two-step**. On a workspace's own address this works where that address is
+  the server's (`APP_URL`), because the provider sends people back there.
+- Everything else with the provider is refused, at the start and again when the
+  provider sends people back: signing in, joining, invitations, forms, apps on a
+  device, and confirming a signature or an approval. No page shows the provider.
+- `/mcp` accepts the provider's tokens for linked people, as it does with SSO on.
+- Somebody who deletes their account at the provider keeps their account here.
+  Only the link goes, which stops their AI apps.
+- Password sign-in can't be turned off while SSO is off: a linked account is no
+  way in.
+
 ---
 
 ## Step 4 — Sign in
@@ -164,6 +183,7 @@ claim on the email's domain. A tenant IdP can never reach another tenant.
 | Setting | Default | Effect |
 |---|---|---|
 | `auth.sso_enabled` | `true` | Master SSO kill-switch. |
+| `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See below. |
 | `auth.self_registration_enabled` | `false` | Whether public self-registration (new workspace signup) is open. |
 | `auth.registration_approval_required` | `true` | Whether new signups start pending admin approval. |
 

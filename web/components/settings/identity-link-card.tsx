@@ -16,6 +16,15 @@ interface LinkedIdentity {
   id: number;
   provider_key: string;
   email: string | null;
+  /** Linked through a workspace's own provider, not the server's. */
+  from_workspace?: boolean;
+}
+
+/** The rows of a list answer, or none when the request failed. */
+function rowsOf<T>(body: unknown): T[] {
+  return body && typeof body === 'object' && Array.isArray((body as { data?: unknown }).data)
+    ? (body as { data: T[] }).data
+    : [];
 }
 
 /**
@@ -28,6 +37,10 @@ interface LinkedIdentity {
  * a platform operator who came in with a one-time link keeps a way in once
  * password sign-in is off.
  *
+ * What may be linked is asked for with `link=1`: always the server's own
+ * providers, while the plain list answers for the workspace that owns the
+ * address. The plain list only names accounts linked through that workspace.
+ *
  * Starting the link is a full navigation: the server sends the person to the
  * provider and back to this page with `?identity_link=<outcome>`.
  */
@@ -39,7 +52,10 @@ export function IdentityLinkCard() {
   const outcome = searchParams.get('identity_link');
   const fromOperatorLink = searchParams.get('link') === 'whity_id';
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [addressProviders, setAddressProviders] = useState<Provider[]>([]);
   const [linked, setLinked] = useState<LinkedIdentity[]>([]);
+  /** The operator keeps sign-in with the provider off: a link is for AI apps only. */
+  const [linkOnly, setLinkOnly] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
@@ -65,23 +81,16 @@ export function IdentityLinkCard() {
     let cancelled = false;
     void (async () => {
       try {
-        const [list, mine] = await Promise.all([
+        const [list, here, mine] = await Promise.all([
+          api.GET('/api/v1/auth/sso/providers', { params: { query: { link: '1' } } }),
           api.GET('/api/v1/auth/sso/providers'),
           api.GET('/api/v1/me/identities'),
         ]);
         if (cancelled) return;
-        const providerBody: unknown = list.data;
-        const providerRows =
-          providerBody && typeof providerBody === 'object' && Array.isArray((providerBody as { data?: unknown }).data)
-            ? ((providerBody as { data: Provider[] }).data)
-            : [];
-        const mineBody: unknown = mine.data;
-        const linkedRows =
-          mineBody && typeof mineBody === 'object' && Array.isArray((mineBody as { data?: unknown }).data)
-            ? ((mineBody as { data: LinkedIdentity[] }).data)
-            : [];
-        setProviders(providerRows);
-        setLinked(linkedRows);
+        setProviders(rowsOf<Provider>(list.data));
+        setLinkOnly((list.data as { link_only?: boolean } | undefined)?.link_only === true);
+        setAddressProviders(rowsOf<Provider>(here.data));
+        setLinked(rowsOf<LinkedIdentity>(mine.data));
       } catch {
         // Nothing to show: the card stays hidden.
       } finally {
@@ -96,7 +105,12 @@ export function IdentityLinkCard() {
   if (!loaded || (providers.length === 0 && linked.length === 0)) return null;
 
   const outcomeText: Record<string, string> = {
-    linked: t('identityLink.outcome.linked', 'Linked. From now on, sign in with it.'),
+    linked: linkOnly
+      ? t(
+          'identityLink.linkOnly.linked',
+          'Linked. AI apps that sign in with it can now work for you here. You keep signing in to this site as you do now.',
+        )
+      : t('identityLink.outcome.linked', 'Linked. From now on, sign in with it.'),
     taken: t(
       'identityLink.outcome.taken',
       'That account is already linked to someone else here. Sign in at the provider with a different account and try again.',
@@ -112,23 +126,31 @@ export function IdentityLinkCard() {
     ),
     failed: t('identityLink.outcome.failed', 'Nothing was linked. Try again.'),
   };
-  const linkedKeys = new Set(linked.map((row) => row.provider_key));
+  const linkedKeys = new Set(linked.filter((row) => !row.from_workspace).map((row) => row.provider_key));
   const unlinkedProviders = providers.filter((p) => !linkedKeys.has(p.provider_key));
-  const providerOf = (key: string) => providers.find((p) => p.provider_key === key);
-  const nameOf = (key: string) => {
-    const p = providerOf(key);
-    return p ? providerName(p, language) : key;
+  const providerOf = (row: LinkedIdentity) =>
+    (row.from_workspace ? addressProviders : [...providers, ...addressProviders]).find((p) => p.provider_key === row.provider_key);
+  const nameOf = (row: LinkedIdentity) => {
+    const p = providerOf(row);
+    return p ? providerName(p, language) : row.provider_key;
   };
 
   return (
     <Card data-testid="identity-link-card">
       <CardHeader>
-        <CardTitle>{t('identityLink.title', 'Sign-in accounts')}</CardTitle>
+        <CardTitle>
+          {linkOnly ? t('identityLink.linkOnly.title', 'Account for AI apps') : t('identityLink.title', 'Sign-in accounts')}
+        </CardTitle>
         <CardDescription>
-          {t(
-            'identityLink.description',
-            'Link the account you sign in with, such as Whity ID. It works even if its email is different from this account’s.',
-          )}
+          {linkOnly
+            ? t(
+                'identityLink.linkOnly.description',
+                'Link the account your AI apps sign in with, so they can work for you here. It works even if its email is different from this account’s. You keep signing in to this site as you do now.',
+              )
+            : t(
+                'identityLink.description',
+                'Link the account you sign in with, such as Whity ID. It works even if its email is different from this account’s.',
+              )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -137,7 +159,7 @@ export function IdentityLinkCard() {
             <AlertDescription>{outcomeText[outcome]}</AlertDescription>
           </Alert>
         )}
-        {fromOperatorLink && !outcome && unlinkedProviders.length > 0 && (
+        {fromOperatorLink && !linkOnly && !outcome && unlinkedProviders.length > 0 && (
           <Alert data-testid="identity-link-operator">
             <AlertDescription>
               {t(
@@ -158,8 +180,8 @@ export function IdentityLinkCard() {
           <ul className="space-y-2">
             {linked.map((row) => (
               <li key={row.id} className="flex items-center gap-3 text-sm">
-                <ProviderIcon providerKey={row.provider_key} iconUrl={providerOf(row.provider_key)?.icon_url} />
-                <span className="font-medium">{nameOf(row.provider_key)}</span>
+                <ProviderIcon providerKey={row.provider_key} iconUrl={providerOf(row)?.icon_url} />
+                <span className="font-medium">{nameOf(row)}</span>
                 {row.email && <span className="text-muted-foreground">{row.email}</span>}
                 <Button
                   variant="outline"

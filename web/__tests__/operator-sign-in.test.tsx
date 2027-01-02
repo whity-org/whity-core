@@ -74,6 +74,93 @@ describe('linking Whity ID in Settings › Security', () => {
     expect(screen.getByTestId('identity-link-operator')).toBeInTheDocument();
   });
 
+  describe('on an address that belongs to one workspace (WHIT-2339)', () => {
+    /** The workspace's own list, what may be linked, and what is linked already. */
+    const answers = (own: unknown[], linkable: unknown[], linked: unknown[]) =>
+      get.mockImplementation(async (path: string, options?: { params?: { query?: { link?: string } } }) => ({
+        data: { data: path !== '/api/v1/auth/sso/providers' ? linked : options?.params?.query?.link === '1' ? linkable : own },
+        response: { ok: true },
+      }));
+    const whityId = { provider_key: 'whity_id', display_name: 'Whity ID' };
+
+    beforeEach(() => {
+      searchParams = new URLSearchParams();
+    });
+
+    test('offers the server provider although the workspace lists none', async () => {
+      answers([], [whityId], []);
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByRole('link', { name: /Link Whity ID/ })).toBeInTheDocument();
+    });
+
+    test('never offers the workspace’s own provider, which cannot be linked', async () => {
+      answers([{ provider_key: 'acme', display_name: 'Acme' }], [whityId], []);
+      render(<IdentityLinkCard />);
+
+      await screen.findByRole('link', { name: /Link Whity ID/ });
+      expect(screen.queryByText(/Link Acme/)).not.toBeInTheDocument();
+    });
+
+    test('an account linked through the workspace does not hide the server provider with the same key', async () => {
+      answers(
+        [{ provider_key: 'google', display_name: 'Acme Google' }],
+        [{ provider_key: 'google', display_name: 'Google' }],
+        [{ id: 1, provider_key: 'google', email: 'a@acme.test', from_workspace: true }],
+      );
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByRole('link', { name: 'Link Google' })).toBeInTheDocument();
+      expect(screen.getByText('Acme Google')).toBeInTheDocument();
+    });
+
+    test('an account linked at the server provider is not offered again', async () => {
+      answers([], [whityId], [{ id: 1, provider_key: 'whity_id', email: 'a@acme.test', from_workspace: false }]);
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByText('Whity ID')).toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    test('shows nothing when nothing may be linked', async () => {
+      answers([{ provider_key: 'acme', display_name: 'Acme' }], [], []);
+      const { container } = render(<IdentityLinkCard />);
+
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(container).toBeEmptyDOMElement());
+    });
+  });
+
+  describe('when the operator keeps the provider for AI apps only (WHIT-2339)', () => {
+    beforeEach(() => {
+      get.mockImplementation(async (path: string, options?: { params?: { query?: { link?: string } } }) => ({
+        data:
+          path === '/api/v1/auth/sso/providers' && options?.params?.query?.link === '1'
+            ? { data: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], link_only: true }
+            : { data: [] },
+        response: { ok: true },
+      }));
+    });
+
+    test('offers the link, and never says it signs the person in', async () => {
+      searchParams = new URLSearchParams('link=whity_id');
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByRole('link', { name: /Link Whity ID/ })).toBeInTheDocument();
+      expect(screen.getByText('Account for AI apps')).toBeInTheDocument();
+      expect(screen.queryByTestId('identity-link-operator')).not.toBeInTheDocument();
+    });
+
+    test('says after linking what it is for', async () => {
+      searchParams = new URLSearchParams('identity_link=linked');
+      render(<IdentityLinkCard />);
+
+      const outcome = await screen.findByTestId('identity-link-outcome');
+      expect(outcome).toHaveTextContent('AI apps that sign in with it can now work for you here');
+      expect(outcome).not.toHaveTextContent('From now on, sign in with it');
+    });
+  });
+
   test('says what happened when the provider sends the person back', async () => {
     searchParams = new URLSearchParams('identity_link=taken');
     render(<IdentityLinkCard />);

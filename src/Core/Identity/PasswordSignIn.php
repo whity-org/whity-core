@@ -80,12 +80,21 @@ final class PasswordSignIn
      * WHIT-1350: every other platform operator (active member of workspace 0)
      * needs a link too, or they are locked out; the refusal names them.
      * `$allowUnlinkedOperators` skips only that check, for the CLI's `--force`.
+     *
+     * WHIT-2339: and the providers must sign people in. With single sign-on off
+     * a link may still exist, for AI apps, but it lets nobody in. `$ssoOn` is
+     * what the same change makes of that switch; null reads it as saved.
      */
-    public static function cannotTurnOff(\PDO $pdo, ?int $operatorProfileId, bool $allowUnlinkedOperators = false): ?string
+    public static function cannotTurnOff(\PDO $pdo, ?int $operatorProfileId, bool $allowUnlinkedOperators = false, ?bool $ssoOn = null): ?string
     {
         $provider = $pdo->query('SELECT 1 FROM identity_providers WHERE tenant_id = 0 AND enabled = TRUE LIMIT 1');
         if ($provider === false || $provider->fetchColumn() === false) {
             return 'Turn on an identity provider for the whole server first. Without one, nobody could sign in.';
+        }
+
+        $ssoOn ??= (new \Whity\Core\Settings\GlobalSettingsRepository($pdo))->get(SettingsRegistry::SSO_ENABLED) !== 'false';
+        if (!$ssoOn) {
+            return 'Turn on single sign-on first. While it is off, nobody could sign in with the identity provider.';
         }
 
         if ($operatorProfileId !== null) {

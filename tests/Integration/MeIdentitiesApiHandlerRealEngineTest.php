@@ -92,6 +92,17 @@ final class MeIdentitiesApiHandlerRealEngineTest extends TestCase
         self::assertArrayNotHasKey('subject', $data[0], 'the opaque subject is not exposed');
     }
 
+    public function testListSaysWhichLinksCameThroughAWorkspacesOwnProvider(): void
+    {
+        $this->identities->link($this->profileId, 'google', 'iss-g', 'sub-ws', 'a@b.com', 42);
+        $this->identities->link($this->profileId, 'google', 'iss-g', 'sub-server', 'a@b.com');
+
+        $data = $this->decode($this->handlerFor($this->profileId)->list(new Request('GET', '/api/me/identities', [], '')))['data'];
+        $from = array_column($data, 'from_workspace');
+        sort($from);
+        self::assertSame([false, true], $from);
+    }
+
     public function testUnauthenticatedIs401(): void
     {
         $res = $this->handlerFor(null)->list(new Request('GET', '/api/me/identities', [], ''));

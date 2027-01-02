@@ -402,12 +402,15 @@ export default function SsoProvidersPage() {
 }
 
 const SSO_ENABLED_KEY = 'auth.sso_enabled';
+/** With that switch off: people may still link the provider, for AI apps (WHIT-2339). */
+const SSO_LINK_ONLY_KEY = 'auth.sso_link_only';
 
 /**
  * The instance-wide "is SSO on at all" switch (formerly Global Settings'
  * "Sign-in & SSO" section). System-tenant only — when off, every configured
  * identity provider is disabled instance-wide regardless of its own
- * `enabled` flag, so it lives right above the provider list it gates.
+ * `enabled` flag, so it lives right above the provider list it gates. Under it,
+ * the one use an operator may leave open then: linking, for AI apps.
  */
 function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['addToast'] }) {
   const t = useTranslation('admin');
@@ -440,11 +443,13 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
     return null; // Backend hasn't published this key yet.
   }
 
-  const handleToggle = async (next: string) => {
+  const linkOnly = registry.find((e) => e.key === SSO_LINK_ONLY_KEY);
+
+  const handleToggle = async (key: string, next: string) => {
     setSaving(true);
     try {
       const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
-        body: { settings: { [SSO_ENABLED_KEY]: next } },
+        body: { settings: { [key]: next } },
       });
       if (patchError) {
         throw new Error(
@@ -452,7 +457,9 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
         );
       }
       addToast(
-        next === 'true'
+        key === SSO_LINK_ONLY_KEY
+          ? t('settings.sso.linkOnly.toast', 'Saved.')
+          : next === 'true'
           ? t('settings.sso.masterToggle.toast.enabled', 'Single sign-on enabled.')
           : t('settings.sso.masterToggle.toast.disabled', 'Single sign-on disabled.'),
         'success'
@@ -472,14 +479,23 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
 
   return (
     <Card className="border border-border bg-card shadow-sm" data-testid="sso-master-toggle-card">
-      <CardContent className="pt-6">
+      <CardContent className="space-y-6 pt-6">
         <RegistrySettingControl
           entry={entry}
           idPrefix="sso-master"
           value={value}
           disabled={saving}
-          onChange={(v) => void handleToggle(v)}
+          onChange={(v) => void handleToggle(SSO_ENABLED_KEY, v)}
         />
+        {linkOnly && (
+          <RegistrySettingControl
+            entry={linkOnly}
+            idPrefix="sso-link-only"
+            value={global?.[SSO_LINK_ONLY_KEY] ?? linkOnly.default ?? 'false'}
+            disabled={saving}
+            onChange={(v) => void handleToggle(SSO_LINK_ONLY_KEY, v)}
+          />
+        )}
       </CardContent>
     </Card>
   );

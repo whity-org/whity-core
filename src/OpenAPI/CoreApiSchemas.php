@@ -6414,6 +6414,7 @@ final class CoreApiSchemas
                 'app_sign_in' => ['type' => 'object', 'nullable' => true, 'description' => 'Whity Desktop and other apps open `start` in the browser with `port`, `code_challenge` and `state` to sign their person in with this server\'s own pages, and exchange the code at `/auth/sso/native/exchange`. Null where the server takes no apps.', 'properties' => [
                     'start' => self::str(),
                 ], 'required' => ['start']],
+                'link_only' => self::bool() + ['description' => 'Only with `link=1`. True where a linked account is for AI apps and can\'t be used to sign in, because the operator keeps single sign-on off.'],
             ], ['data', 'password_sign_in']),
             'EmailCodeRequest' => self::object([
                 'email' => self::str(),
@@ -6700,7 +6701,9 @@ final class CoreApiSchemas
                 'email' => self::str(true),
                 'linked_at' => self::str(),
                 'last_login_at' => self::str(true),
-            ], ['id', 'provider_key', 'linked_at']),
+                // True for a workspace's own provider, false for the server's.
+                'from_workspace' => self::bool(),
+            ], ['id', 'provider_key', 'linked_at', 'from_workspace']),
             'MeIdentityListResponse' => self::listEnvelope('MeIdentity'),
 
             // One of the caller's own email addresses (WC-54fb5c37).
@@ -17149,6 +17152,9 @@ final class CoreApiSchemas
             'schema' => [
                 'summary' => 'List enabled SSO providers for the login screen',
                 'tags' => ['sso'],
+                'parameters' => [
+                    ['name' => 'link', 'in' => 'query', 'required' => false, 'description' => '`1` lists what the signed-in person may link to their account from Settings: the server\'s own providers, whichever workspace owns the address. Empty without a session that may link. Left out, the providers of the sign-in page at this address.', 'schema' => ['type' => 'string', 'enum' => ['1']]],
+                ],
                 'responses' => [
                     200 => self::jsonResponse('Enabled providers (empty when SSO is disabled)', 'SsoProviderListResponse'),
                 ],

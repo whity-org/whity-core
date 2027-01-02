@@ -161,6 +161,31 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertSame([[Events::IDENTITY_ACCOUNT_DELETED, ['profile_id' => $rania, 'tenant_ids' => [3]]]], $this->fired);
     }
 
+    /** WHIT-2339: people sign in here without the provider, so it never ends their account. */
+    public function testWithTheProviderForAiAppsOnlyDeletingRemovesTheLinkAlone(): void
+    {
+        $settings = new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo);
+        $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_LINK_ONLY, 'true');
+        $owner = $this->linkedProfile('sub-owner');
+        $this->makeAdmin($owner, 3, '2026-01-01 09:00:00');
+        $this->owns($owner, 3);
+        $this->session($owner, 'o1');
+        $epoch = $this->epoch($owner);
+
+        self::assertSame(202, $this->call($this->event('account.closed', 'sub-owner'))->getStatusCode());
+        self::assertSame(1, $this->liveSessions($owner), 'still signed in');
+        self::assertTrue($this->linked('sub-owner'));
+
+        self::assertSame(202, $this->call($this->event('account.deleted', 'sub-owner'))->getStatusCode());
+        self::assertSame(1, $this->liveSessions($owner));
+        self::assertSame($epoch, $this->epoch($owner));
+        self::assertSame([$owner], $this->owners(3));
+        self::assertSame(0, $this->rows("SELECT COUNT(*) FROM profiles WHERE id = ? AND (status = 'inactive' OR display_name = 'Deleted person')", $owner));
+        self::assertSame([], $this->fired, 'nothing that holds their data is told to delete it');
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM external_identities WHERE profile_id = ?', $owner), 'their AI apps stop');
+    }
+
     public function testDeletingTheOnlyOwnerPromotesTheLongestServingAdmin(): void
     {
         $owner = $this->linkedProfile('sub-owner');

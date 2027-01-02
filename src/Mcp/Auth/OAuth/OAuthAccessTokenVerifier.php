@@ -190,7 +190,7 @@ final class OAuthAccessTokenVerifier
         );
         if ($link === null) {
             throw new OAuthTokenRefusedException(
-                'This sign-in is not linked to a Whity account. Sign in to Whity once with the same account, then connect again.'
+                'This sign-in is not linked to a Whity account. In Whity, link it in Settings under Password and two-step, or sign in with it once, then connect again.'
             );
         }
         $profileId = (int) $link['profile_id'];

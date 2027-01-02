@@ -78,6 +78,21 @@ final class OperatorLockoutRealEngineTest extends TestCase
         self::assertSame(['code' => 'operators_unlinked', 'name' => 'ops@whity.test'], SettingWhy::of($problem));
     }
 
+    public function testTurningOffIsRefusedWhileTheProviderSignsNobodyIn(): void
+    {
+        // WHIT-2339: linked for AI apps, with single sign-on off, is no way in.
+        $operator = $this->addOperator('amro@whity.test');
+        $this->link($operator, 'sub-amro');
+        $settings = new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo);
+        $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_LINK_ONLY, 'true');
+
+        $problem = PasswordSignIn::cannotTurnOff($this->pdo, $operator);
+        self::assertSame(['code' => 'sso_first'], SettingWhy::of((string) $problem));
+        self::assertNull(PasswordSignIn::cannotTurnOff($this->pdo, $operator, ssoOn: true), 'switched on in the same change');
+        self::assertNotNull(PasswordSignIn::cannotTurnOff($this->pdo, $operator, allowUnlinkedOperators: true), '--force does not skip it');
+    }
+
     public function testWorkspaceMembersOutsideTheSystemWorkspaceAreNotOperators(): void
     {
         $operator = $this->addOperator('amro@whity.test');

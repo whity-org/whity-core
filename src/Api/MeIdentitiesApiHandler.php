@@ -53,6 +53,9 @@ final class MeIdentitiesApiHandler
                 'email'         => $r['email'],
                 'linked_at'     => $r['linked_at'],
                 'last_login_at' => $r['last_login_at'],
+                // A workspace's own provider may share its key with the
+                // server's; only the server's can be linked from settings.
+                'from_workspace' => $r['provider_id'] !== null,
             ],
             $this->identities->findByProfileId($profileId),
         );

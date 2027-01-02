@@ -452,11 +452,25 @@ final class SsoAuthHandler
     }
 
     /**
+     * Whether signed-in people may link the operator's provider: always with
+     * single sign-on on, and by the operator's choice with it off (WHIT-2339),
+     * for AI apps that sign in at that provider. The choice opens linking and
+     * nothing else; every other use asks {@see ssoEnabled()}.
+     */
+    private function linkingAllowed(): bool
+    {
+        return $this->ssoEnabled()
+            || ($this->settings->getGlobal()[\Whity\Core\Settings\SettingsRegistry::SSO_LINK_ONLY] ?? 'false') === 'true';
+    }
+
+    /**
      * @param array<string, string> $params
      */
     public function start(Request $request, array $params): Response
     {
-        if (!$this->ssoEnabled()) {
+        // A reauth wins over `link` below, so it is no link request here.
+        $asksToLink = $this->query('link') === '1' && !in_array($this->query('reauth'), ['sign', 'gate'], true);
+        if (!$this->ssoEnabled() && !($asksToLink && $this->linkingAllowed())) {
             return $this->fail('sso_disabled');
         }
         $providerKey = $this->providerKey($params);
@@ -577,6 +591,9 @@ final class SsoAuthHandler
             error_log('[sso] discovery failed for provider ' . (int) $config['id'] . ': ' . $e->getMessage());
             $discovery = null;
         }
+        if ($discovery === null && $linkProfileId !== null) {
+            return $this->linkOutcome('provider_unavailable');
+        }
         if ($discovery === null) {
             return $this->startRefused($joinTenantId, $joinSlug, $form, 'provider_unavailable');
         }
@@ -650,11 +667,13 @@ final class SsoAuthHandler
     {
         $this->reauthCallback = null;
         $this->nativeCallback = null;
+        $this->linkCallback = false;
         try {
             return $this->handleCallback($request, $params);
         } finally {
             $this->reauthCallback = null;
             $this->nativeCallback = null;
+            $this->linkCallback = false;
         }
     }
 
@@ -663,7 +682,7 @@ final class SsoAuthHandler
      */
     private function handleCallback(Request $request, array $params): Response
     {
-        if (!$this->ssoEnabled()) {
+        if (!$this->linkingAllowed()) {
             return $this->fail('sso_disabled');
         }
         $providerKey = $this->providerKey($params);
@@ -682,6 +701,14 @@ final class SsoAuthHandler
         if ($flow === null || ($flow['type'] ?? null) !== 'oidc_flow') {
             return $this->fail('expired');
         }
+        // What the flow is for comes only from the signed cookie. With single
+        // sign-on off, a link is the one thing that may finish (WHIT-2339).
+        $links = is_int($flow['link_profile_id'] ?? null)
+            && !is_int($flow['reauth_profile_id'] ?? null) && !is_int($flow['native_port'] ?? null);
+        if (!$links && !$this->ssoEnabled()) {
+            return $this->fail('sso_disabled');
+        }
+        $this->linkCallback = $links;
         if (is_int($flow['reauth_profile_id'] ?? null)) {
             $this->reauthCallback = $flow;
         }
@@ -1242,7 +1269,8 @@ final class SsoAuthHandler
      * /start does) and returns only display-safe fields — provider_key,
      * display_name, and the provider's own brand (WHIT-1595): display_names
      * ({language: name}) and icon_url — NEVER client_id/secret/issuer. Returns an empty list when SSO
-     * is globally disabled, so the login UI shows no buttons.
+     * is globally disabled, so the login UI shows no buttons. With `?link=1` it
+     * lists what the signed-in person may link instead (see linkProviders()).
      */
     public function providers(Request $request): Response
     {
@@ -1264,11 +1292,38 @@ final class SsoAuthHandler
             // this server's own pages; null where apps may not.
             'app_sign_in' => $this->takesApps() ? ['start' => AppStartHandler::START] : null,
         ];
+        if ($this->query('link') === '1') {
+            // WHIT-2339: what is linked here is for AI apps and signs nobody in.
+            $rest['link_only'] = !$this->ssoEnabled() && $this->linkingAllowed();
+        }
 
         return Response::json(['data' => array_map(
             static fn (array $provider): array => ['display_names' => (object) $provider['display_names']] + $provider,
-            $this->signInProviders($request)
+            $this->query('link') === '1' ? $this->linkProviders($request) : $this->signInProviders($request)
         )] + $rest);
+    }
+
+    /**
+     * What Settings › Security offers to link (`?link=1`): the operator's
+     * providers, whichever workspace owns the address, because `/start?link=1`
+     * uses only those. Nothing for somebody that flow would refuse, nor on a
+     * workspace's address other than the server's own: the provider sends the
+     * browser back to the server's address, where neither the signed flow
+     * cookie nor the session of this one exists, so linking could not finish.
+     *
+     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}>
+     */
+    private function linkProviders(Request $request): array
+    {
+        if (!$this->linkingAllowed() || $this->linkTarget() === null) {
+            return [];
+        }
+        $host = strtolower((string) preg_replace('/:\d+$/', '', \Whity\Core\Http\RequestHost::fromRequest($request)));
+        if ($this->resolveTenantId($request) !== 0 && $host !== strtolower((string) parse_url($this->appUrl, PHP_URL_HOST))) {
+            return [];
+        }
+
+        return $this->enabledProviders(0);
     }
 
     /** Whether a person may be signed in to an app on their device (WHIT-1406, WHIT-2175). */
@@ -1289,7 +1344,12 @@ final class SsoAuthHandler
             return [];
         }
 
-        $tenantId = $this->resolveTenantId($request);
+        return $this->enabledProviders($this->resolveTenantId($request));
+    }
+
+    /** @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}> */
+    private function enabledProviders(int $tenantId): array
+    {
         $out = [];
         foreach ($this->providers->listForTenant($tenantId) as $row) {
             if (($row['enabled'] ?? false) === true) {
@@ -1508,6 +1568,11 @@ final class SsoAuthHandler
             return $this->reauthBack($reauth, 'sign_in_failed');
         }
 
+        // They are signed in already: the sign-in page has nothing to tell them.
+        if ($this->linkCallback) {
+            return $this->linkOutcome($reason === 'provider_unavailable' ? $reason : 'failed');
+        }
+
         return new Response(302, '', ['Location' => $this->frontendLink(\Whity\Core\Http\FrontendUrls::SSO_LOGIN) . '?sso_error=' . $reason]);
     }
 
@@ -1526,6 +1591,9 @@ final class SsoAuthHandler
      * @var array<string, mixed>|null
      */
     private ?array $nativeCallback = null;
+
+    /** The callback in progress finishes a link from settings. Reset per request like the two above. */
+    private bool $linkCallback = false;
 
     /**
      * How long a native app's one-time code lives (WHIT-1406). The app is

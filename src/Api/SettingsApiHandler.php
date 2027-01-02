@@ -536,7 +536,15 @@ final class SettingsApiHandler
         $written = JsonBody::parsed($request)['settings'] ?? null;
         $wanted = is_array($written) ? ($written[\Whity\Core\Identity\PasswordSignIn::SETTING] ?? null) : null;
         if ($this->pdo !== null && ($wanted === false || $wanted === 'false')) {
-            $problem = \Whity\Core\Identity\PasswordSignIn::cannotTurnOff($this->pdo, $context['userId']);
+            $problem = \Whity\Core\Identity\PasswordSignIn::cannotTurnOff(
+                $this->pdo,
+                $context['userId'],
+                ssoOn: match ($written[\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED] ?? null) {
+                    true, 'true' => true,
+                    false, 'false' => false,
+                    default => null,
+                },
+            );
             if ($problem !== null) {
                 return Response::error($problem, 422, SettingWhy::details([\Whity\Core\Identity\PasswordSignIn::SETTING => $problem]));
             }

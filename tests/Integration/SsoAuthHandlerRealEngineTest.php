@@ -785,6 +785,213 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertStringContainsString('identity_link=sign_in_first', $this->location($res));
     }
 
+    /**
+     * Reads the session cookie, so the same call can answer differently.
+     *
+     * @phpstan-impure
+     * @return list<string> the names offered
+     */
+    private function offered(string $host, ?string $link = '1'): array
+    {
+        $_GET = $link === null ? [] : ['link' => $link];
+        $res = $this->linkHandler()->providers(new Request('GET', '/api/v1/auth/sso/providers', ['Host' => $host], ''));
+
+        return array_column(json_decode($res->getBody(), true)['data'], 'display_name');
+    }
+
+    public function testWhatMayBeLinkedIsTheOperatorsProviderOnAWorkspacesOwnAddressToo(): void
+    {
+        // WHIT-2339: the server's address belongs to a workspace, which has its
+        // own provider under the same key.
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+
+        self::assertSame(['Google'], $this->offered('app.test'));
+        self::assertSame(['Google'], $this->offered('app.test:443'));
+        self::assertSame(['Google'], $this->offered('elsewhere.test'), 'an address no workspace owns');
+
+        // The sign-in page at that address is as before, signed in or not.
+        self::assertSame(['Acme Google'], $this->offered('app.test', null));
+        $_COOKIE = [];
+        self::assertSame(['Acme Google'], $this->offered('app.test', null));
+    }
+
+    public function testNothingIsOfferedForLinkingWhereLinkingWouldBeRefused(): void
+    {
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        self::assertSame([], $this->offered('app.test'), 'nobody signed in');
+
+        $_COOKIE = ['access_token' => $this->sessionCookie([\Whity\Auth\TenantConfinement::CLAIM => $this->tenantId])];
+        self::assertSame([], $this->offered('app.test'), 'a session from the workspace\'s own provider');
+
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+        self::assertSame(['Google'], $this->offered('app.test'));
+        self::assertSame([], $this->offered('acme.example.test'), 'the provider never comes back to this address');
+
+        (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, ['enabled' => false]);
+        self::assertSame([], $this->offered('app.test'), 'the operator switched it off');
+
+        (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, ['enabled' => true]);
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        self::assertSame([], $this->offered('app.test'), 'sign-in providers are off');
+    }
+
+    // ── the provider for AI apps only (WHIT-2339) ────────────────────────────
+
+    private function forAiAppsOnly(): void
+    {
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_LINK_ONLY, 'true');
+    }
+
+    /** @param array<string, string> $query */
+    private function startWith(array $query): string
+    {
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+        $_GET = $query;
+
+        return $this->location($this->linkHandler()->start(new Request('GET', '/api/v1/auth/sso/google/start', [], ''), ['provider' => 'google']));
+    }
+
+    public function testWithSingleSignOnOffNothingIsLinkedUnlessTheOperatorChoseIt(): void
+    {
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        self::assertStringContainsString('sso_error=sso_disabled', $this->startWith(['link' => '1']));
+
+        $this->primeLinkFlow();
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+        self::assertStringContainsString('sso_error=sso_disabled', $this->location($res));
+        self::assertNull((new ExternalIdentityRepository($this->pdo))->findGlobalByIssuerSubject(self::ISSUER, 'wid-sub-1'));
+    }
+
+    public function testForAiAppsOnlyASignedInPersonLinksAndNobodyIsSignedIn(): void
+    {
+        $this->forAiAppsOnly();
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+        self::assertSame(['Google'], $this->offered('app.test'), 'on a workspace\'s own address');
+        self::assertStringStartsWith('https://accounts.google.com/o/oauth2/v2/auth', $this->startWith(['link' => '1']));
+
+        $this->primeLinkFlow();
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+        self::assertStringContainsString('/settings/security?identity_link=linked', $this->location($res));
+        $link = (new ExternalIdentityRepository($this->pdo))->findGlobalByIssuerSubject(self::ISSUER, 'wid-sub-1');
+        self::assertSame($this->profileId, (int) ($link['profile_id'] ?? 0));
+
+        // The link it just made opens nothing here.
+        $this->primeFlow(sub: 'wid-sub-1');
+        $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+        self::assertStringContainsString('sso_error=sso_disabled', $this->location($this->runCallback()));
+    }
+
+    public function testForAiAppsOnlyAVisitorCannotLink(): void
+    {
+        $this->forAiAppsOnly();
+        $_GET = ['link' => '1'];
+        $res = $this->linkHandler()->start(new Request('GET', '/api/v1/auth/sso/google/start', [], ''), ['provider' => 'google']);
+
+        self::assertStringContainsString('identity_link=sign_in_first', $this->location($res));
+    }
+
+    /** @return iterable<string, array{array<string, string>, string}> */
+    public static function otherUsesAtStart(): iterable
+    {
+        $native = ['mode' => 'native', 'port' => '50000', 'code_challenge' => str_repeat('a', 43), 'state' => 'state-of-the-app'];
+        yield 'sign-in' => [[], 'sso_error=sso_disabled'];
+        yield 'joining' => [['join' => 'acme'], 'sso_error=sso_disabled'];
+        yield 'a form' => [['form' => 'contact'], 'sso_error=sso_disabled'];
+        yield 'an invitation' => [['invite' => 'token-1'], 'sso_error=sso_disabled'];
+        yield 'an app' => [$native, 'sso_error=sso_disabled'];
+        yield 'an app that says it links' => [$native + ['link' => '1'], 'sso_error=native_unavailable'];
+        yield 'signing a document' => [['reauth' => 'sign', 'route_id' => '5', 'return_to' => '/x'], 'sso_error=sso_disabled'];
+        yield 'signing that says it links' => [['reauth' => 'sign', 'route_id' => '5', 'return_to' => '/x', 'link' => '1'], 'sso_error=sso_disabled'];
+        yield 'an approval' => [['reauth' => 'gate', 'purpose' => 'password-reset:1', 'return_to' => '/x'], 'sso_error=sso_disabled'];
+        yield 'an approval that says it links' => [['reauth' => 'gate', 'purpose' => 'password-reset:1', 'return_to' => '/x', 'link' => '1'], 'sso_error=sso_disabled'];
+    }
+
+    /** @param array<string, string> $query */
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherUsesAtStart')]
+    public function testForAiAppsOnlyEveryOtherUseIsRefusedAtTheStart(array $query, string $refusal): void
+    {
+        $this->forAiAppsOnly();
+
+        self::assertStringContainsString($refusal, $this->startWith($query));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> what the signed cookie of a flow begun before the switch says */
+    public static function otherUsesAtTheCallback(): iterable
+    {
+        yield 'sign-in' => [[]];
+        yield 'joining' => [['join_tenant_id' => 1, 'join_slug' => 'acme']];
+        yield 'a form' => [['form_tenant_id' => 1, 'form_id' => 1, 'form_slug' => 'contact']];
+        yield 'an invitation' => [['invite_token' => 'token-1']];
+        yield 'an app' => [['native_port' => 50000, 'native_challenge' => 'c', 'native_state' => 's']];
+        yield 'an app, with a link' => [['native_port' => 50000, 'native_challenge' => 'c', 'native_state' => 's', 'link_profile_id' => 1]];
+        yield 'signing a document' => [['reauth_profile_id' => 1, 'reauth_tenant_id' => 1, 'reauth_route_id' => 5, 'reauth_return_to' => '/x']];
+        yield 'an approval' => [['reauth_profile_id' => 1, 'reauth_tenant_id' => 1, 'reauth_purpose' => 'password-reset:1', 'reauth_return_to' => '/x']];
+        yield 'an approval, with a link' => [['reauth_profile_id' => 1, 'reauth_purpose' => 'password-reset:1', 'reauth_return_to' => '/x', 'link_profile_id' => 1]];
+    }
+
+    /** @param array<string, mixed> $flow */
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherUsesAtTheCallback')]
+    public function testForAiAppsOnlyEveryOtherUseIsRefusedAgainAtTheCallback(array $flow): void
+    {
+        $this->forAiAppsOnly();
+        $this->linkIdentity();
+        $this->primeFlow();
+        $_COOKIE['sso_flow_token'] = $this->jwtParser->create($flow + [
+            'state' => 'state-1', 'nonce' => 'nonce-1', 'code_verifier' => 'verifier-1',
+            'provider_id' => $this->providerId, 'tenant_id' => 0, 'provider_key' => 'google',
+        ], 600, 'oidc_flow');
+        $_COOKIE['access_token'] = $this->sessionCookie();
+        $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+        self::assertStringContainsString('/login?sso_error=sso_disabled', $this->location($res));
+        self::assertSame(0, (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.identity.linked'"));
+    }
+
+    public function testForAiAppsOnlyNoPageOffersTheProvider(): void
+    {
+        $this->forAiAppsOnly();
+        $visit = new Request('GET', '/api/v1/auth/sso/providers', [], '');
+
+        foreach ([[], ['access_token' => $this->sessionCookie()]] as $cookies) {
+            $_COOKIE = $cookies;
+            $_GET = [];
+            $body = json_decode($this->linkHandler()->providers($visit)->getBody(), true);
+            self::assertSame([], $body['data']);
+            self::assertArrayNotHasKey('link_only', $body, 'the sign-in page is not told');
+        }
+        self::assertSame([], $this->linkHandler()->signInProviders($visit), 'the page apps open');
+        self::assertSame([], (new \Whity\Core\Signup\JoinProviders(new IdentityProviderRepository($this->pdo), $this->settings))->list(), 'join, register and form pages');
+        $_COOKIE = [];
+        self::assertSame([], $this->offered('app.test'), 'a visitor who asks what may be linked');
+    }
+
+    public function testTheCardIsToldWhenALinkSignsNobodyIn(): void
+    {
+        $linkOnly = function (): bool {
+            $_GET = ['link' => '1'];
+            $_COOKIE = ['access_token' => $this->sessionCookie()];
+
+            return json_decode($this->linkHandler()->providers(new Request('GET', '/api/v1/auth/sso/providers', [], ''))->getBody(), true)['link_only'];
+        };
+        $on = $linkOnly();
+        $this->forAiAppsOnly();
+        self::assertSame([false, true], [$on, $linkOnly()]);
+    }
+
+    public function testALinkThatFailsAtTheProviderComesBackToSettings(): void
+    {
+        $this->primeLinkFlow();
+        $_GET = ['error' => 'access_denied', 'state' => 'state-1'];
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+
+        self::assertStringContainsString('/settings/security?identity_link=failed', $this->location($res));
+    }
+
     public function testLinkingAttachesTheProviderAccountWhateverItsAddressAndIsAudited(): void
     {
         $this->primeLinkFlow();
