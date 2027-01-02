@@ -8,6 +8,8 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\RoleChecker;
+use Whity\Auth\TwoFactorPolicyResolver;
+use Whity\Core\Identity\AiAppMatch;
 use Whity\Core\Identity\HostLinkedPeople;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Database\Database;
@@ -59,7 +61,8 @@ final class LinkedPeopleRealEngineTest extends TestCase
         $database->setMaxLifetimeSeconds(86400);
         $database->setPingIntervalSeconds(86400);
         $database->forceConnect();
-        $this->people = new HostLinkedPeople($this->pdo, new RoleChecker($database, new PermissionRegistry()));
+        $roles = new RoleChecker($database, new PermissionRegistry());
+        $this->people = new HostLinkedPeople($this->pdo, $roles, new AiAppMatch($this->pdo, $roles, new TwoFactorPolicyResolver($database)));
     }
 
     public function testOnlyActiveNonSystemWorkspacesWithThePermission(): void
@@ -67,6 +70,20 @@ final class LinkedPeopleRealEngineTest extends TestCase
         $workspaces = $this->people->workspacesFor($this->call('sub-a'), 'billing:view');
 
         self::assertSame([[1, 'Example Bakery']], array_map(static fn ($w): array => [$w->id, $w->name], $workspaces));
+    }
+
+    /** WHIT-2340: profile 10 is in the System workspace, so must link by hand. */
+    public function testALinkMadeByMatchingAnAddressStopsForSomebodyWhoMustLinkByHand(): void
+    {
+        $this->pdo->exec("UPDATE external_identities SET linked_via = 'ai_app' WHERE subject = 'sub-a'");
+        self::assertSame([], $this->people->workspacesFor($this->call('sub-a'), 'billing:view'));
+
+        $this->pdo->exec("DELETE FROM memberships WHERE profile_id = 10 AND tenant_id = 0");
+        $this->pdo->exec("UPDATE memberships SET role_id = 902 WHERE profile_id = 10");
+        $this->pdo->exec("INSERT INTO permissions (name, description, created_at) SELECT 'calendar:read', '', NOW() WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE name = 'calendar:read')");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT 902, id, NOW() FROM permissions WHERE name = 'calendar:read'");
+        RoleChecker::clearCache();
+        self::assertSame([1, 2], array_map(static fn ($w): int => $w->id, $this->people->workspacesFor($this->call('sub-a'), 'calendar:read')));
     }
 
     public function testOnlyThePersonsOwnMembershipsAreListedEvenIfThePermissionCheckSaysYes(): void

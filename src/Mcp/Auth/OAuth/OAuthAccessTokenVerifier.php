@@ -195,7 +195,7 @@ final class OAuthAccessTokenVerifier
         // must link by hand. An ordinary link is never asked about.
         if ($link === null || ($link['linked_via'] !== null && $this->match?->holds($link) !== true)) {
             throw new OAuthTokenRefusedException(
-                'This sign-in is not linked to a Whity account. In Whity, link it in Settings under Password and two-step, or sign in with it once, then connect again.'
+                'This sign-in is not linked to a Whity account. In Whity, link it in Settings under Password and two-step, then connect again.'
             );
         }
         $profileId = (int) $link['profile_id'];

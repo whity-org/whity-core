@@ -27,6 +27,7 @@ final class HostLinkedPeople implements LinkedPeople, HostWiredService
     public function __construct(
         private readonly PDO $db,
         private readonly RoleChecker $roles,
+        private readonly ?AiAppMatch $match = null,
     ) {
     }
 
@@ -38,7 +39,8 @@ final class HostLinkedPeople implements LinkedPeople, HostWiredService
         }
 
         $link = (new ExternalIdentityRepository($this->db))->findGlobalByIssuerSubject($call->issuer, $subject);
-        if ($link === null) {
+        // WHIT-2340: a link made by matching an address stops here too while its person must link by hand.
+        if ($link === null || ($link['linked_via'] !== null && $this->match?->holds($link) !== true)) {
             return [];
         }
         $profileId = (int) $link['profile_id'];

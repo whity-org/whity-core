@@ -11187,7 +11187,7 @@ $walletIssuers->setWorkspaceGate($pluginLoader);
     $mcpOAuthIssuer,
 ));
 \Whity\register_service(\Whity\Sdk\Billing\PlanCatalogue::class, new \Whity\Core\Plan\HostPlanCatalogue($db->getPdo()));
-\Whity\register_service(\Whity\Sdk\Identity\LinkedPeople::class, new \Whity\Core\Identity\HostLinkedPeople($db->getPdo(), $roleChecker));
+\Whity\register_service(\Whity\Sdk\Identity\LinkedPeople::class, new \Whity\Core\Identity\HostLinkedPeople($db->getPdo(), $roleChecker, $aiAppMatch));
 // The one plugin that sells store licences (SDK 1.86, WHIT-1013). The store resolves
 // the host's object, never a plugin's, so no other plugin can answer in its place.
 $hostLicenceSales = new \Whity\Core\Billing\HostLicenceSales($logger);
