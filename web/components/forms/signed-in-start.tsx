@@ -78,7 +78,7 @@ export function useSignedInStart(formId: number | null): { start: SignedInStart 
 
   const logout = auth?.logout;
   const leave = useCallback(async () => {
-    await logout?.({ confirmed: true });
+    await logout?.();
   }, [logout]);
 
   if (formId === null) return { start: false, leave };

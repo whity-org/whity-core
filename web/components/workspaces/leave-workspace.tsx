@@ -131,7 +131,7 @@ export function useLeaveWorkspace(onLeft: () => void): {
       if (result.signed_out) {
         // No workspace left: start one or wait for an invitation, else sign in.
         if (!result.welcome) rememberLeftWorkspace(workspace.name);
-        await logout();
+        await logout({ sessionOver: true });
         window.location.assign(result.welcome ? '/welcome' : '/login');
         return;
       }

@@ -660,7 +660,7 @@ function SignOutAndContinue({ path }: { path: string }) {
   const go = async () => {
     setState('busy');
     try {
-      await auth?.logout({ confirmed: true });
+      await auth?.logout();
       openPage(path);
     } catch {
       setState('failed');

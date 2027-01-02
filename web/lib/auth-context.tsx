@@ -98,11 +98,12 @@ interface AuthContextType {
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   /**
-   * Signs this browser out. By default the screen is signed out even when the server
-   * could not be told. With `confirmed`, for a shared computer where the next person
-   * must not be told it is done when it is not, a failure throws and changes nothing.
+   * Signs this browser out. When the server can't be reached or refuses, the session
+   * is still there, so it throws and changes nothing (WHIT-2343): screens use
+   * `useSignOut`, which says so. With `sessionOver`, for a session the server has
+   * ended already (the last workspace was left), this browser is cleared either way.
    */
-  logout: (options?: { confirmed: boolean }) => Promise<void>;
+  logout: (options?: { sessionOver: boolean }) => Promise<void>;
   isAuthenticated: () => boolean;
   refreshAuth: () => Promise<void>;
   /**
@@ -426,22 +427,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setError(null);
   };
 
-  const logout = async (options?: { confirmed: boolean }): Promise<void> => {
-    // WHIT-1075: a signed-out browser gets nobody's notifications.
-    await forgetPushOnSignOut().catch(() => undefined);
-    if (options?.confirmed === true) {
-      const { response } = await api.POST('/api/v1/auth/logout');
-      if (!response.ok) throw new Error('sign-out failed');
-      signedOutHere();
-      return;
-    }
+  const logout = async (options?: { sessionOver: boolean }): Promise<void> => {
     try {
-      await api.POST('/api/v1/auth/logout');
+      const { response } = await api.POST('/api/v1/auth/logout');
+      // A 401 says there is no session: that is signed out.
+      if (!response.ok && response.status !== 401) throw new Error(`Sign-out failed (${response.status})`);
     } catch (error) {
-      console.error('Logout request failed:', error);
-    } finally {
-      signedOutHere();
+      if (options?.sessionOver !== true) throw error;
     }
+    // WHIT-1075: a signed-out browser gets nobody's notifications. Only now:
+    // somebody who is still signed in keeps theirs.
+    await forgetPushOnSignOut().catch(() => undefined);
+    signedOutHere();
   };
 
   const refreshAuth = async (): Promise<void> => {

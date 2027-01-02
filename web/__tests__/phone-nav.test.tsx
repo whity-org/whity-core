@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 let mockPathname = '/dashboard';
@@ -44,7 +44,7 @@ jest.mock('@/components/shell/use-shell-nav', () => ({
   }),
 }));
 
-const mockLogout = jest.fn();
+const mockLogout = jest.fn(async () => undefined);
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
     logout: mockLogout,
@@ -193,6 +193,6 @@ describe('More', () => {
     expect(mockSetLanguage).toHaveBeenCalledWith('ar');
     await userEvent.click(screen.getByTestId('more-sign-out'));
     expect(mockLogout).toHaveBeenCalled();
-    expect(mockPush).toHaveBeenCalledWith('/login');
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/login'));
   });
 });
