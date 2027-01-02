@@ -68,7 +68,7 @@ async function replace(page: Page, name: string, by: Made, word: string) {
   await expect(rows(page, 'papers', 'attached').first()).toContainText(by.name);
 }
 
-test('one is replaced, one added, one taken out, one stays, and the reviewer sees each and opens the earlier ones', async ({ browser, baseURL }) => {
+test('one is replaced, one added, one taken out, one stays, and the reviewer sees each and opens the earlier ones @pictures', async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   submission = await sentBack(rana, baseURL!, SAMI, formId, { papers: [FIRST.certificate, FIRST.training, FIRST.letter] });
   const member = await signedIn(browser, baseURL!, SAMI);
