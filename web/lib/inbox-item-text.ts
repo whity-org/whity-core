@@ -30,7 +30,9 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
       };
 
       // A form's own name, in the reader's language (WHIT-1869).
-      const title = (meta.names ? named() : '') || item.title;
+      const form = meta.names ? named() : '';
+      // What the sender called it, else the form's name and its number (WHIT-2355).
+      const title = part('headline') || [form, form && part('reference')].filter(Boolean).join(' · ') || item.title;
 
       switch (meta.text) {
         case 'next_step': {
@@ -175,7 +177,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             subtitle: t('inbox.item.stockNoCost', 'No cost yet, so this stock is not in the books. Give it a cost in Money, under Settings.'),
           };
         default:
-          return { title, subtitle: item.subtitle };
+          return { title, subtitle: (part('headline') && form) || item.subtitle };
       }
     },
     [t, language]

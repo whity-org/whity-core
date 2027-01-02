@@ -303,6 +303,23 @@ describe('InboxPage', () => {
     expect(first).toHaveFocus();
   });
 
+  it('keeps what waits for a reviewer in a group of its own, in no number (WHIT-2355)', async () => {
+    const waits = (people: string[], answered: number) => ({
+      ...document({ subject_type: 'form_submission', subject_id: 9, arrived_by: 'issued', with_reviewers: { people, answered, due_at: '2027-01-05 08:00:00' } }, 'Orbit study'), key: 'document_routing:77',
+    });
+    serve([], { with_others: [waits(['Omar Sami'], 1)] });
+    const { unmount } = render(<InboxPage />);
+    const group = await screen.findByTestId('inbox-with-reviewers');
+    expect(group).toHaveTextContent(/Orbit study.*With Omar Sami, due .*2027.*1 of 2 answered/);
+    expect(screen.getByText(/Nothing is waiting for you\. What is with a reviewer/)).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-tab-todo')).toHaveTextContent(/^To do$/);
+    unmount();
+    serve([document()], { with_others: [waits([], 0)] });
+    render(<InboxPage />);
+    expect(await screen.findByTestId('inbox-with-reviewers')).toHaveTextContent('With a reviewer, due');
+    expect(screen.getByTestId('inbox-tab-todo')).toHaveTextContent('To do1');
+  });
+
   it('says in one line that nothing is waiting', async () => {
     serve([]);
     render(<InboxPage />);

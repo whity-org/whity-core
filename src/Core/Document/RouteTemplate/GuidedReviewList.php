@@ -49,10 +49,12 @@ final class GuidedReviewList
     public const GIVE_OPINION = 'give_opinion';
     /** They approved it, and its certificate waits for their signature (WHIT-1866). */
     public const CERTIFICATE = 'certificate';
-    /** People were asked for an opinion, and nobody has answered. */
+    /** People were asked for an opinion, and one of them is late (WHIT-2355). */
+    public const LATE = 'late';
+    /** People were asked for an opinion, and it waits for them: nobody is late. */
     public const ASKED = 'asked';
 
-    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::CHANGED, self::OPINIONS, self::CERTIFICATE, self::DECIDE, self::FRESH, self::ASKED];
+    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::CHANGED, self::OPINIONS, self::LATE, self::CERTIFICATE, self::DECIDE, self::FRESH, self::ASKED];
 
     /** Nobody reads through more than this; the ordinary inbox has them all. */
     private const MOST = 200;
@@ -73,6 +75,8 @@ final class GuidedReviewList
         private readonly RouteRecipientRepository $recipients,
         private readonly FormFieldRepository $fields,
         ?ReviewSettled $settled = null,
+        /** @var (\Closure(): string)|null The time in UTC, `Y-m-d H:i:s`. */
+        private readonly ?\Closure $now = null,
     ) {
         $this->opinionRows = new RouteOpinionRepository($db);
         $this->settled = $settled ?? new ReviewSettled($db, $this->opinionRows, new RouteEventRepository($db), new RouteSubjectVersionRepository($db));
@@ -113,7 +117,7 @@ final class GuidedReviewList
         foreach ($byRoute as $routeId => $row) {
             $formId = (int) $row['form_id'];
             $fields[$formId] ??= $this->fields->listForForm($tenantId, $formId);
-            $asked = $opinions[$routeId] ?? ['undecided' => 0, 'waiting' => 0, 'last' => ''];
+            $asked = $opinions[$routeId] ?? ['undecided' => 0, 'waiting' => 0, 'late' => 0, 'last' => ''];
             $holder = (int) $row['profile_id'];
             $state = match (true) {
                 isset($row['due_at']) => self::GIVE_OPINION,
@@ -135,6 +139,8 @@ final class GuidedReviewList
                 'from' => $row['actor_profile_id'] !== null ? ($names[(int) $row['actor_profile_id']] ?? null) : null,
                 'due_at' => isset($row['due_at']) ? substr((string) $row['due_at'], 0, 19) : null,
                 'opinions' => ['undecided' => $asked['undecided'], 'waiting' => $asked['waiting']],
+                // Who it waits for, and when the first is due.
+                'with_reviewers' => $state === self::ASKED || $state === self::LATE ? ($this->opinionRows->waitedFor($tenantId, [$routeId])[$routeId] ?? null) : null,
                 // What the one who asked wants looked at.
                 'message' => $row['message'] ?? null,
                 'answers' => $state === self::OPINIONS ? $this->answers($tenantId, $routeId, (int) $row['step_id'], $fields[$formId], $row['sections'] ?? null) : null,
@@ -153,15 +159,18 @@ final class GuidedReviewList
 
     /**
      * @param array<string, mixed> $row
-     * @param array{undecided: int, waiting: int, last: string} $opinions
+     * @param array{undecided: int, waiting: int, late: int, last: string} $opinions
      */
     private static function state(array $row, array $opinions): string
     {
         return match (true) {
+            // The Inbox's rule ({@see RouteRecipientRepository::withReviewers()}): theirs again once
+            // everybody asked has answered, or one is late.
+            $opinions['waiting'] > 0 && $opinions['late'] === 0 => self::ASKED,
             // A question that came back leads, over opinions from before it.
             $opinions['undecided'] > 0
                 && ($row['arrived_by'] !== RouteAction::RETURNED || $opinions['last'] >= (string) $row['created_at']) => self::OPINIONS,
-            $opinions['waiting'] > 0 => self::ASKED,
+            $opinions['waiting'] > 0 => self::LATE,
             $row['arrived_by'] === RouteAction::RETURNED => self::RETURNED,
             $row['arrived_by'] === RouteAction::RESUBMITTED => self::CHANGED,
             DbBool::of($row['decision']) => self::DECIDE,
@@ -266,7 +275,7 @@ final class GuidedReviewList
      * edited or removed, and still waited for.
      *
      * @param array<int, array<string, mixed>> $rows by route
-     * @return array<int, array{undecided: int, waiting: int, last: string}>
+     * @return array<int, array{undecided: int, waiting: int, late: int, last: string}>
      */
     private function opinions(int $tenantId, array $rows): array
     {
@@ -277,6 +286,7 @@ final class GuidedReviewList
         $stmt = $this->db->prepare(
             "SELECT o.route_id, o.step_id, MAX(o.answered_at) AS last_answer,
                     SUM(CASE WHEN o.closed_at IS NULL THEN 1 ELSE 0 END) AS waiting,
+                    SUM(CASE WHEN o.closed_at IS NULL AND o.due_at <= ? THEN 1 ELSE 0 END) AS late,
                     SUM(CASE WHEN o.answered_at IS NOT NULL AND o.used_event_id IS NULL AND EXISTS (
                         SELECT 1 FROM route_opinion_notes n
                          WHERE n.opinion_id = o.id AND n.tenant_id = o.tenant_id AND n.kind = ? AND NOT EXISTS (
@@ -287,12 +297,13 @@ final class GuidedReviewList
               WHERE o.tenant_id = ? AND o.route_id IN ({$marks})
               GROUP BY o.route_id, o.step_id"
         );
-        $stmt->execute([RouteOpinionRepository::NOTE_ORIGINAL, RouteOpinionRepository::NOTE_ORIGINAL, $tenantId, ...array_keys($rows)]);
+        $now = $this->now !== null ? ($this->now)() : gmdate('Y-m-d H:i:s');
+        $stmt->execute([$now, RouteOpinionRepository::NOTE_ORIGINAL, RouteOpinionRepository::NOTE_ORIGINAL, $tenantId, ...array_keys($rows)]);
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $routeId = (int) $row['route_id'];
             if ((int) $rows[$routeId]['step_id'] === (int) $row['step_id']) {
-                $out[$routeId] = ['undecided' => (int) $row['undecided'], 'waiting' => (int) $row['waiting'], 'last' => (string) $row['last_answer']];
+                $out[$routeId] = ['undecided' => (int) $row['undecided'], 'waiting' => (int) $row['waiting'], 'late' => (int) $row['late'], 'last' => (string) $row['last_answer']];
             }
         }
 

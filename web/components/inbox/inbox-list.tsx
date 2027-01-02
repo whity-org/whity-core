@@ -83,6 +83,29 @@ export function InboxList({ list, search, done, onAllTypes, beside = null }: { l
   if (list.loading) {
     return <LoadingRows label={t('inbox.notices.loading', 'Loading')} headers={[t('inbox.notices.what', 'What'), t('inbox.notices.when', 'When')]} rows={6} />;
   }
+  const common = { narrow: beside !== null, source: list.source, order: list.order, locked: busy !== null, onShown: () => void list.refetch() };
+  // Theirs, but somebody else's turn: after what is to do, and in no number (WHIT-2355).
+  const withReviewers = !done && search.others.length > 0 && (
+    <section data-testid="inbox-with-reviewers" className="border-t border-border">
+      <h2 className="bg-muted/50 px-4 py-2 text-sm font-semibold">
+        {t('withReviewer.group', 'With a reviewer')} <span className="font-normal text-muted-foreground tabular-nums">{search.others.length}</span>
+      </h2>
+      <ul className="divide-y divide-border border-t border-border" aria-label={t('withReviewer.group', 'With a reviewer')}>
+        {search.others.map(({ row, words }) => (
+          <Row key={row.key} {...common} open={false} row={row} words={words} busy={false} onAnswer={() => undefined} onTakeBack={() => undefined} />
+        ))}
+      </ul>
+    </section>
+  );
+  if (rows.length === 0 && list.others.length > 0 && !list.incomplete) {
+    return (
+      <div ref={box} tabIndex={-1} onKeyDown={move} data-page-search-results="" className="outline-none">
+        <PageSearchNote className="border-b border-border px-4 py-1" />
+        <p className="px-4 py-4 text-muted-foreground">{t('withReviewer.nothing', 'Nothing is waiting for you. What is with a reviewer comes back here once they answer, or when they are late.')}</p>
+        {withReviewers}
+      </div>
+    );
+  }
   if (rows.length === 0) {
     // Nothing read is not nothing waiting.
     if (list.incomplete) {
@@ -112,7 +135,7 @@ export function InboxList({ list, search, done, onAllTypes, beside = null }: { l
         {shown.length > 0 && (
           <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
             {shown.map(({ row, words }, index) => (
-              <Row key={row.key} narrow={beside !== null} open={beside !== null && row.question?.id === beside} source={list.source} row={row} words={words} order={list.order} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} onTakeBack={(routeId) => void bringBack(row, routeId)} />
+              <Row key={row.key} {...common} open={beside !== null && row.question?.id === beside} row={row} words={words} busy={busy === row.key} onAnswer={(verdict) => void answer(index, verdict)} onTakeBack={(routeId) => void bringBack(row, routeId)} />
             ))}
           </ul>
         )}
@@ -137,6 +160,7 @@ export function InboxList({ list, search, done, onAllTypes, beside = null }: { l
             </Button>
           </p>
         )}
+        {withReviewers}
       </div>
     </>
   );

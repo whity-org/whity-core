@@ -81,7 +81,26 @@ function waiting(ar: boolean, many: boolean): Entry[] {
   ];
 }
 
-export async function showSampleInbox(page: Page, { arabic = false, many = false, questions = false } = {}): Promise<void> {
+/** WHIT-2355: two applications that wait for a reviewer, shown in a group of their own. */
+function withReviewers(ar: boolean): Row[] {
+  const L = (en: string, arabic: string) => (ar ? arabic : en);
+  const one = (id: number, headline: string, applicant: string, ago: number, people: string[], answered: number, days: number): Row => ({
+    key: `document_routing:r${id}`, kind: 'inbox', source: 'document_routing', at: at(ago),
+    item: {
+      id: `r${id}`, title: headline, subtitle: 'Research application', status: 'waiting', resource_type: null, resource_id: null, timestamp: at(ago), sender: { kind: 'person', profile_id: 20 + id, name: applicant },
+      meta: {
+        names: { en: 'Research application', ar: 'طلب بحث' }, headline, reference: null, route_id: 40 + id, step_id: 6, document_id: null, subject_type: 'form_submission', subject_id: 40 + id, open: true,
+        arrived_by: 'issued', decision: false, document_withdrawn: false, with_reviewers: { people, answered, due_at: at(-days * 1440) },
+      },
+    },
+  });
+  return [
+    one(1, L('Sleep and studying at night', 'النوم والدراسة ليلًا'), L('Dina Karam', 'دينا كرم'), 2900, [L('Emad Nasser', 'عماد ناصر')], 0, 3),
+    one(2, L('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), L('Yousef Adel', 'يوسف عادل'), 4300, [L('Ahmad Khalil', 'أحمد خليل')], 1, 5),
+  ];
+}
+
+export async function showSampleInbox(page: Page, { arabic = false, many = false, questions = false, reviewers = false } = {}): Promise<void> {
   const L = (en: string, ar: string) => (arabic ? ar : en);
   const gone = new Set<string>();
   const asked = questions ? sampleQuestions(arabic) : [];
@@ -108,6 +127,7 @@ export async function showSampleInbox(page: Page, { arabic = false, many = false
         })),
         counts: { inbox: open().length - proposals - asking, proposals, questions: asking, total: open().length },
         types: [...new Set(rows.map((row) => row.source))].map((name) => ({ key: name, label: name, count: rows.filter((row) => row.source === name).length })),
+        with_others: reviewers && q.get('state') !== 'done' && start === 0 ? withReviewers(arabic) : [],
         next_cursor: end < listed.length ? String(end) : null,
         unavailable: [],
         truncated: [],

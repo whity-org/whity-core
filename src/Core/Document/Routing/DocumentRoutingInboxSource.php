@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Routing;
 
+use Closure;
+use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Identity\PersonName;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Core\Inbox\InboxSourceInterface;
+use Whity\Core\Inbox\WaitsForOthers;
 use Whity\Core\RBAC\ResourceTypeRegistry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -63,8 +66,11 @@ use Whity\Core\Settings\SettingsService;
  * over its life, and acting needs to name WHICH item), while `resource_id` is the
  * document. Keeping them separate is what lets both questions be answered.
  */
-final class DocumentRoutingInboxSource implements InboxSourceInterface
+final class DocumentRoutingInboxSource implements InboxSourceInterface, WaitsForOthers
 {
+    /** As many as the aggregate reads of one source; a person holds far fewer. */
+    private const MOST = 1000;
+
     public function __construct(
         private readonly RouteRecipientRepository $recipients,
         // WHIT-920: whether the person who sent a form may see who reviewed it
@@ -72,6 +78,10 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         private readonly ?SettingsService $settings = null,
         /** WHIT-1869: the form's name in the reader's language. */
         private readonly ?SubmissionNames $submissions = null,
+        /** WHIT-2355: who an item waits for, for the group of those with a reviewer. */
+        private readonly ?RouteOpinionRepository $opinions = null,
+        /** @var (Closure(): string)|null The time in UTC, `Y-m-d H:i:s`. */
+        private readonly ?Closure $now = null,
     ) {
     }
 
@@ -88,18 +98,18 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         $showReviewers = $this->showsReviewerNames($tenantId);
         $covered = $this->recipients->coveredBy($tenantId, $profileId);
         if ($covered === []) {
-            $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit, $offset);
+            $rows = $this->held($tenantId, $profileId, $openOnly, $limit, $offset);
 
             return $this->items($tenantId, $profileId, $rows, $showReviewers);
         }
 
         // Merge map A2: while people who named this person are away, their open
         // items wait here too, each saying whom it is for. Merged newest first.
-        $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit + $offset, 0);
+        $rows = $this->held($tenantId, $profileId, $openOnly, $limit + $offset, 0);
         foreach ($covered as $awayId) {
             // Not the ones at a step that leaves this person out.
             $not = $this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId);
-            foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset + count($not), 0) as $row) {
+            foreach ($this->held($tenantId, $awayId, true, $limit + $offset + count($not), 0) as $row) {
                 if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP
                     && !in_array((int) $row['id'], $not, true)) {
                     $rows[] = $row;
@@ -112,13 +122,69 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
     }
 
     /**
+     * One person's items without the ones that wait for a reviewer, which are
+     * nobody's to do for now (WHIT-2355).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function held(int $tenantId, int $holder, bool $openOnly, int $limit, int $offset): array
+    {
+        $elsewhere = $this->elsewhere($tenantId, $holder);
+        if ($elsewhere === []) {
+            return $this->recipients->listForProfile($tenantId, $holder, $openOnly, $limit, $offset);
+        }
+        $rows = $this->recipients->listForProfile($tenantId, $holder, $openOnly, $limit + $offset + count($elsewhere), 0);
+
+        return array_slice(array_values(array_filter($rows, static fn (array $row): bool => !isset($elsewhere[(int) $row['id']]))), $offset, $limit);
+    }
+
+    /** @return array<int, int> {@see RouteRecipientRepository::withReviewers()} */
+    private function elsewhere(int $tenantId, int $holder): array
+    {
+        return $this->recipients->withReviewers($tenantId, $this->now !== null ? ($this->now)() : gmdate('Y-m-d H:i:s'), $holder);
+    }
+
+    /** @return list<InboxItem> */
+    public function withOthers(int $tenantId, int $profileId, int $limit): array
+    {
+        if ($this->opinions === null) {
+            return [];
+        }
+        $rows = [];
+        foreach ([$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)] as $holder) {
+            $elsewhere = $this->elsewhere($tenantId, $holder);
+            if ($holder !== $profileId && $elsewhere !== []) {
+                $elsewhere = array_diff_key($elsewhere, array_flip($this->recipients->itemsLeavingOut($tenantId, $holder, $profileId)));
+            }
+            if ($elsewhere === []) {
+                continue;
+            }
+            foreach ($this->recipients->listForProfile($tenantId, $holder, true, self::MOST, 0) as $row) {
+                // Their own first, when they also hold the same one for somebody away.
+                if (isset($elsewhere[(int) $row['id']]) && ($row['document_withdrawn'] ?? false) !== true) {
+                    $rows[(int) $row['route_id']] ??= $row;
+                }
+            }
+        }
+        if ($rows === []) {
+            return [];
+        }
+        $waited = $this->opinions->waitedFor($tenantId, array_keys($rows));
+        $rows = array_filter($rows, static fn (array $row): bool => isset($waited[(int) $row['route_id']]));
+        usort($rows, static fn (array $a, array $b): int => [$waited[(int) $a['route_id']]['due_at'], (int) $a['id']] <=> [$waited[(int) $b['route_id']]['due_at'], (int) $b['id']]);
+
+        return $this->items($tenantId, $profileId, array_slice($rows, 0, $limit), $this->showsReviewerNames($tenantId), $waited);
+    }
+
+    /**
      * WHIT-1856: an item the reader dealt with also says where it is now, and
      * whether they can still take it back. Asked once for the whole page.
      *
      * @param array<array-key, array<string, mixed>> $rows
+     * @param array<int, array{people: list<string>, answered: int, due_at: string}> $waited by route, for those with a reviewer
      * @return list<InboxItem>
      */
-    private function items(int $tenantId, int $profileId, array $rows, bool $showReviewers): array
+    private function items(int $tenantId, int $profileId, array $rows, bool $showReviewers, array $waited = []): array
     {
         $dealtWith = array_filter($rows, self::isDealtWith(...));
         $routeIds = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['route_id'], $dealtWith)));
@@ -134,6 +200,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         $formIds = array_map(static fn (array $row): int => (int) $row['subject_id'], array_values(array_filter($rows, $isForm)));
         $forms = $this->submissions?->forms($tenantId, $formIds) ?? [];
         $sent = $this->submissions?->sentAt($tenantId, $formIds) ?? [];
+        $about = $this->submissions?->about($tenantId, $formIds) ?? [];
 
         $for = [];
         $items = [];
@@ -153,7 +220,8 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
                 'names' => $isForm($row) ? ($forms[(int) $row['subject_id']] ?? []) : [],
                 // WHIT-2151: when the form was first sent, which is what "Oldest first" goes by.
                 'sent_at' => $isForm($row) ? ($sent[(int) $row['subject_id']] ?? null) : null,
-            ]);
+                'with_reviewers' => $waited[$routeId] ?? null,
+            ], $isForm($row) ? ($about[(int) $row['subject_id']] ?? null) : null);
         }
 
         return $items;
@@ -180,10 +248,10 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
 
     public function count(int $tenantId, int $profileId, bool $openOnly): int
     {
-        $count = $this->recipients->countForProfile($tenantId, $profileId, $openOnly);
+        $count = $this->recipients->countForProfile($tenantId, $profileId, $openOnly) - count($this->elsewhere($tenantId, $profileId));
         foreach ($this->recipients->coveredBy($tenantId, $profileId) as $awayId) {
-            $count += $this->recipients->countOpenStepItems($tenantId, $awayId)
-                - count($this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId));
+            $not = array_flip($this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId)) + $this->elsewhere($tenantId, $awayId);
+            $count += $this->recipients->countOpenStepItems($tenantId, $awayId) - count($not);
         }
 
         return $count;
@@ -195,9 +263,10 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
      * @param array<string, mixed> $row A row from {@see RouteRecipientRepository::listForProfile()}.
      * @param array{profile_id: int, name: string}|null $for Merge map A2: the
      *        person who is away, when the reader decides this item for them.
-     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string, names: array<string, string>, sent_at: ?string} $after
+     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string, names: array<string, string>, sent_at: ?string, with_reviewers: array{people: list<string>, answered: int, due_at: string}|null} $after
+     * @param array{headline: ?string, reference: ?string, applicant_id: ?int, applicant: ?string}|null $about of a form
      */
-    private static function toItem(array $row, bool $showReviewers, ?array $for, array $after): InboxItem
+    private static function toItem(array $row, bool $showReviewers, ?array $for, array $after, ?array $about): InboxItem
     {
         // WHIT-920 (A9): an item sent back to the person who SENT a form, on a
         // route with no document, comes from a reviewer the applicant does not
@@ -221,6 +290,19 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
             : null;
 
         $arrivedBy = (string) ($row['arrived_by'] ?? RouteAction::ISSUED);
+        // WHIT-2355: nobody sent it on, so it is from whoever filled it in.
+        if ($sender === null && $about !== null && !$toApplicant && $arrivedBy === RouteAction::ISSUED) {
+            $sender = match (true) {
+                $about['applicant_id'] === null => ['kind' => 'public'],
+                $about['applicant'] !== null => ['kind' => 'person', 'profile_id' => $about['applicant_id'], 'name' => $about['applicant']],
+                default => null,
+            };
+        }
+        // What the form is about, in place of a name all of them share; a title
+        // somebody chose for the route stays.
+        $named = in_array((string) $row['document_title'], $after['names'], true);
+        $headline = $named ? ($about['headline'] ?? null) : null;
+        $reference = $named && $headline === null ? ($about['reference'] ?? null) : null;
         $decision = ($row['step_decision'] ?? false) === true;
         $delivery = RouteSatisfaction::isDelivery($row['step_satisfied_by'] ?? null);
 
@@ -229,12 +311,12 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
             // ids are not integers, and a source that emits an int today would
             // force a widening later on the one field every client keys on.
             id: (string) $row['id'],
-            title: (string) $row['document_title'],
+            title: $headline ?? trim($row['document_title'] . ($reference !== null ? ' · ' . $reference : '')),
             // The template it came from, which is the most useful single line of
             // context available without a second query: "Purchase order" tells a
             // person what KIND of thing is waiting, where the title tells them
             // which one.
-            subtitle: (string) $row['document_template_name'],
+            subtitle: $headline !== null ? (string) $row['document_title'] : (string) $row['document_template_name'],
             timestamp: (string) $row['created_at'],
             status: ($row['document_withdrawn'] ?? false) === true
                 // First, because "Done" would tell a person they dealt with an item
@@ -245,7 +327,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
             // submission) has no resource to scope a grant to.
             resourceType: $row['document_id'] !== null ? ResourceTypeRegistry::TYPE_DOCUMENT : null,
             resourceId: $row['document_id'] !== null ? (string) $row['document_id'] : null,
-            meta: (in_array((string) $row['document_title'], $after['names'], true) ? ['names' => $after['names']] : []) + [
+            meta: ($named ? ['names' => $after['names'], 'headline' => $headline, 'reference' => $reference] : []) + [
                 // Enough for a client to offer the right actions without a
                 // second request: which route to act on, and whether the item is
                 // still open. `meta` deliberately, not named fields — these are

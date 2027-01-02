@@ -37740,8 +37740,11 @@ export interface components {
             applicant: string | null;
             sent_at: string;
             since: string;
-            /** @enum {string} */
-            state: "give_opinion" | "returned" | "opinions" | "changed" | "certificate" | "decide" | "new" | "asked";
+            /**
+             * @description `asked`: it waits for a reviewer, and is not the caller's to do until all have answered or one is `late`.
+             * @enum {string}
+             */
+            state: "give_opinion" | "returned" | "opinions" | "changed" | "certificate" | "decide" | "new" | "asked" | "late";
             /** @description Whose act brought it to the caller. */
             from: string | null;
             /** @description When their opinion is due, with `give_opinion` (UTC). */
@@ -37750,6 +37753,12 @@ export interface components {
                 undecided: number;
                 waiting: number;
             };
+            /** @description Who it waits for, while `asked` or `late`: who has not answered, how many have, and the first day an answer is due (UTC). */
+            with_reviewers: {
+                people: string[];
+                answered: number;
+                due_at: string;
+            } | null;
             on_behalf_of: {
                 profile_id: number;
                 name: string;
@@ -51688,6 +51697,8 @@ export interface components {
                 label: string;
                 count: number;
             }[];
+            /** @description What the caller holds but waits for a reviewer for now, the first to be due first. Counted nowhere, and only with the first page of what is open (WHIT-2355). */
+            with_others?: components["schemas"]["WaitingRow"][];
             next_cursor?: string | null;
             truncated?: string[];
         };

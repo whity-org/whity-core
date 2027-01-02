@@ -7,7 +7,7 @@
  * searches, the parts not loaded yet are read.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { plain } from '@/lib/plain-text';
 import { useRowWords, type InboxRow, type RowWords } from './inbox-kinds';
 import type { useInboxList } from './use-inbox-list';
@@ -17,6 +17,8 @@ const SEARCH_MOST = 1000;
 
 export interface InboxSearch {
   shown: { row: InboxRow; words: RowWords }[];
+  /** Those that wait for a reviewer (WHIT-2355). */
+  others: { row: InboxRow; words: RowWords }[];
   /** Still reading the rest of the list, so nothing can be said to be missing. */
   searching: boolean;
   /** How many match; null until the whole list was looked through. */
@@ -36,10 +38,13 @@ export function useInboxSearch(list: ReturnType<typeof useInboxList>, done: bool
     [rows, rowWords, done, types]
   );
   const wanted = plain(query.trim());
-  const shown = useMemo(
-    () => (wanted === '' ? written : written.filter(({ words }) => plain([words.title, words.state, words.detail, words.from].join(' ')).includes(wanted))),
-    [written, wanted]
+  const matching = useCallback(
+    (all: InboxSearch['shown']) => (wanted === '' ? all : all.filter(({ words }) => plain([words.title, words.state, words.detail, words.from].join(' ')).includes(wanted))),
+    [wanted]
   );
+  const shown = useMemo(() => matching(written), [matching, written]);
+  const waiting = list.others;
+  const others = useMemo(() => matching(waiting.map((row) => ({ row, words: rowWords(row, done) }))), [matching, waiting, rowWords, done]);
 
   const searching = wanted !== '' && hasMore && !moreFailed && rows.length < SEARCH_MOST;
   useEffect(() => {
@@ -48,5 +53,5 @@ export function useInboxSearch(list: ReturnType<typeof useInboxList>, done: bool
 
   // A list that couldn't be read in full can't say that nothing matches.
   const whole = !list.loading && list.error === null && !searching && !(moreFailed && shown.length === 0);
-  return { shown, searching, found: whole ? shown.length : null };
+  return { shown, others, searching, found: whole ? shown.length + others.length : null };
 }

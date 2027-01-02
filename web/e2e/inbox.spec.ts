@@ -54,6 +54,18 @@ test.describe('The Inbox', () => {
     await expect(rows(page)).toHaveCount(9);
   });
 
+  test('what waits for a reviewer is in a group of its own and in no number (WHIT-2355)', async ({ page }) => {
+    await showSampleInbox(page, { reviewers: true });
+    await openInbox(page);
+    await expect(page.getByTestId('inbox-tab-todo')).toContainText('9');
+    const group = page.getByTestId('inbox-with-reviewers');
+    await expect(group.locator('[data-row]')).toHaveCount(2);
+    await expect(group.locator('[data-row]').first()).toContainText(/Sleep and studying at night.*With Emad Nasser, due/);
+    await expect(group.locator('[data-row]').nth(1)).toContainText('1 of 2 answered');
+    await field(page).fill('canteen');
+    await expect(rows(page)).toHaveCount(1);
+  });
+
   test('the search reaches items that are not loaded yet', async ({ page }) => {
     await showSampleInbox(page, { many: true });
     await openInbox(page);
@@ -153,6 +165,17 @@ test.describe('Pictures of the Inbox', { tag: '@pictures' }, () => {
       await expect(waiting).toBeVisible();
       await waiting.scrollIntoViewIfNeeded();
       await shot('5-home');
+
+      // WHIT-2355: what waits for a reviewer.
+      await page.unrouteAll();
+      await showSampleInbox(page, { arabic: language === 'ar', reviewers: true });
+      await openInbox(page, language);
+      const group = page.getByTestId('inbox-with-reviewers');
+      await expect(group.locator('[data-row]')).toHaveCount(2);
+      await shot('6-to-do');
+      await group.scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 2000);
+      await shot('7-with-reviewer');
     });
   });
 

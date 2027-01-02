@@ -17,6 +17,7 @@ use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
 use Whity\Core\Inbox\OldestFirst;
 use Whity\Core\Inbox\VisibleInboxSources;
+use Whity\Core\Inbox\WaitsForOthers;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -221,6 +222,22 @@ final class MeWaitingApiHandler
             }
         }
 
+        // What they hold but waits for somebody else, once, with the first page (WHIT-2355).
+        $others = [];
+        foreach (!$done && $rawCursor === '' ? $all : [] as $key => $source) {
+            if (!$source instanceof WaitsForOthers || ($only !== '' && $only !== $key)) {
+                continue;
+            }
+            try {
+                foreach ($source->withOthers($tenantId, $profile, self::MAX_LIMIT) as $item) {
+                    $others[] = self::inboxRow($key, $item);
+                }
+            } catch (Throwable $e) {
+                ScrubbedErrorLog::failure("[MeWaitingApiHandler] inbox source {$key} failed", $e);
+                $failed[] = $key;
+            }
+        }
+
         $aggregate = new InboxAggregate($only !== '' ? [$only => $all[$only]] : $all);
         $page = $order === ListOrders::OLDEST
             ? $aggregate->oldest($tenantId, $profile, $place, $limit)
@@ -251,6 +268,7 @@ final class MeWaitingApiHandler
             ),
             'counts'      => ['inbox' => $total - $asked - $questioned, 'proposals' => $asked, 'questions' => $questioned, 'total' => $total],
             'types'       => $types,
+            'with_others' => $others,
             'order'       => $order,
             'next_cursor' => $page['next'],
             'unavailable' => array_values(array_unique([...$failed, ...$page['unavailable']])),
