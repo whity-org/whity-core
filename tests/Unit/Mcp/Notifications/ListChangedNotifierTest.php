@@ -369,12 +369,12 @@ final class ListChangedNotifierTest extends TestCase
     private function explodingStore(): SharedStoreInterface
     {
         return new class implements SharedStoreInterface {
-            public function increment(string $key, int $ttlSeconds): int
+            public function increment(string $key, int $ttlSeconds, int $by = 1): int
             {
                 throw new \RuntimeException('shared store unavailable');
             }
 
-            public function decrement(string $key): int
+            public function decrement(string $key, int $by = 1): int
             {
                 throw new \RuntimeException('shared store unavailable');
             }

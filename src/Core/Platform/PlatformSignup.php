@@ -104,6 +104,12 @@ final class PlatformSignup
         $this->lifecycle->apply($ownerTenantId, $tenantId, $profileId, $answers, $submission);
     }
 
+    /** How many files the platform's own form takes, 0 when it asks for none. */
+    public function filesAsked(int $ownerTenantId): int
+    {
+        return \Whity\Core\Form\FormFieldRepository::filesAsked($this->form($this->live($ownerTenantId))['fields'] ?? []);
+    }
+
     /**
      * Keep a file for a question of the form that asks for one.
      *

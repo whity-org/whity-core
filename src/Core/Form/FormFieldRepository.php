@@ -510,6 +510,25 @@ final class FormFieldRepository
         return $map === [] ? new \stdClass() : $map;
     }
 
+    /**
+     * How many files these questions take together: what an honest person may have to
+     * upload for one answer to the form.
+     *
+     * @param list<array<string, mixed>> $fields As {@see self::listForForm()} returns them.
+     */
+    public static function filesAsked(array $fields): int
+    {
+        $asked = 0;
+        foreach ($fields as $field) {
+            if (($field['field_type'] ?? null) === FieldType::FILE) {
+                $max = ((array) ($field['validation'] ?? []))['maxFiles'] ?? 1;
+                $asked += is_int($max) ? max(1, $max) : 1;
+            }
+        }
+
+        return $asked;
+    }
+
     private static function allowsSeveralFiles(string $type, mixed $validation): bool
     {
         if ($type !== FieldType::FILE) {

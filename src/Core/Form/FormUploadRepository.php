@@ -10,7 +10,7 @@ use PDO;
  * Data-access for `form_uploads` (migration 133) — the staging record for a file
  * attached to a `file` answer.
  *
- * THREE OPERATIONS, AND THE MIDDLE ONE IS THE SECURITY BOUNDARY
+ * THREE MAIN OPERATIONS, AND THE MIDDLE ONE IS THE SECURITY BOUNDARY
  * -------------------------------------------------------------
  *   {@see self::record()} — an upload happened; here is where the bytes went.
  *   {@see self::claim()}  — this submission is spending that upload. THE CHECK.
@@ -257,6 +257,39 @@ final class FormUploadRepository
         }
 
         return $found;
+    }
+
+    /**
+     * The unclaimed upload with this id, for a request that is the same one sent again
+     * ({@see UploadRetries}): same workspace, form, uploader and bytes, or nothing.
+     *
+     * @return array{storage_key: string, content_type: string, byte_size: int, checksum_sha256: string, filename: ?string}|null
+     */
+    public function sentAgain(int $tenantId, int $formId, ?int $profileId, int $id, string $checksum): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT f.storage_key, f.content_type, f.byte_size, f.checksum_sha256, f.filename
+               FROM form_uploads u
+               JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
+              WHERE u.tenant_id = :tenant_id
+                AND u.form_id = :form_id
+                AND u.id = :id
+                AND ' . ($profileId === null ? 'u.uploaded_by_profile_id IS NULL' : 'u.uploaded_by_profile_id = :profile_id') . '
+                AND u.claimed_at IS NULL
+                AND f.checksum_sha256 = :checksum'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':form_id' => $formId, ':id' => $id, ':checksum' => $checksum]
+            + ($profileId === null ? [] : [':profile_id' => $profileId]));
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return !is_array($row) ? null : [
+            'storage_key' => (string) $row['storage_key'],
+            'content_type' => (string) $row['content_type'],
+            'byte_size' => (int) $row['byte_size'],
+            'checksum_sha256' => (string) $row['checksum_sha256'],
+            'filename' => $row['filename'] !== null ? (string) $row['filename'] : null,
+        ];
     }
 
     /** How many failures in a row end a pass. */

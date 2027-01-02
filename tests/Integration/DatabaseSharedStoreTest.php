@@ -47,6 +47,16 @@ final class DatabaseSharedStoreTest extends TestCase
         self::assertSame(1, $this->store->increment('k1', 60));
     }
 
+    public function testAnAmountCountsInOneStepAndIsGivenBack(): void
+    {
+        self::assertSame(300, $this->store->increment('size', 60, 300));
+        self::assertSame(1024, $this->store->increment('size', 60, 724));
+        self::assertSame(1000, $this->store->decrement('size', 24));
+        self::assertSame(0, $this->store->decrement('size', 5000), 'never under nothing');
+        $this->store->increment('old', -1, 50);
+        self::assertSame(7, $this->store->increment('old', 60, 7), 'a new window starts at the amount');
+    }
+
     public function testRelaxedCommitsCountExactlyLikeStrictOnes(): void
     {
         // WHIT-1229: relaxed only changes when the commit waits for the WAL, never

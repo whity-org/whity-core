@@ -95,15 +95,15 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             /** @var array<string, int> */
             private array $counts = [];
 
-            public function increment(string $key, int $ttlSeconds): int
+            public function increment(string $key, int $ttlSeconds, int $by = 1): int
             {
-                $this->counts[$key] = ($this->counts[$key] ?? 0) + 1;
+                $this->counts[$key] = ($this->counts[$key] ?? 0) + $by;
                 return $this->counts[$key];
             }
 
-            public function decrement(string $key): int
+            public function decrement(string $key, int $by = 1): int
             {
-                $this->counts[$key] = max(0, ($this->counts[$key] ?? 0) - 1);
+                $this->counts[$key] = max(0, ($this->counts[$key] ?? 0) - $by);
                 return $this->counts[$key];
             }
 

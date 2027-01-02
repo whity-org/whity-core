@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormStatus;
 use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadStore;
+use Whity\Core\Form\UploadRetries;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -86,6 +86,8 @@ final class FormUploadsApiHandler
         private readonly FormFieldRepository $fields,
         private readonly FormUploadStore $store,
         private readonly SharedStoreInterface $rateStore,
+        // WHIT-2078: an upload whose answer was lost, sent again. Null: every one is new.
+        private readonly ?UploadRetries $retries = null,
     ) {
     }
 
@@ -113,12 +115,13 @@ final class FormUploadsApiHandler
                 return Response::error('This form is not accepting submissions right now', 422);
             }
 
-            if (!self::asksForAFile($this->fields->listForForm($tenantId, $formId))) {
+            $filesAsked = FormFieldRepository::filesAsked($this->fields->listForForm($tenantId, $formId));
+            if ($filesAsked === 0) {
                 return Response::error('This form does not ask for a file', 422);
             }
 
             $actorProfileId = self::actorProfileId($request);
-            $throttled = $this->throttle($actorProfileId, $tenantId);
+            $throttled = $this->throttle($actorProfileId, $tenantId, $formId, $filesAsked);
             if ($throttled instanceof Response) {
                 return $throttled;
             }
@@ -131,14 +134,18 @@ final class FormUploadsApiHandler
                 FormUploadPolicy::MAX_BYTES,
             );
 
-            $stored = $this->store->put(
-                $tenantId,
-                $formId,
-                $part['bytes'],
-                $contentType,
-                $part['filename'],
-                $actorProfileId,
-            );
+            $stored = $this->retries?->earlier($request, $tenantId, $formId, $actorProfileId, $part['bytes']);
+            if ($stored === null) {
+                $stored = $this->store->put(
+                    $tenantId,
+                    $formId,
+                    $part['bytes'],
+                    $contentType,
+                    $part['filename'],
+                    $actorProfileId,
+                );
+                $this->retries?->remember($request, $tenantId, $formId, $actorProfileId, $stored['id']);
+            }
 
             return Response::json([
                 'data' => [
@@ -178,37 +185,21 @@ final class FormUploadsApiHandler
     }
 
     /**
-     * Whether any of the form's fields is a `file` field.
-     *
-     * @param list<array<string, mixed>> $fields
-     */
-    private static function asksForAFile(array $fields): bool
-    {
-        foreach ($fields as $field) {
-            if ((string) ($field['field_type'] ?? '') === FieldType::FILE) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * Fixed-window counters per caller, checked then incremented — the same
      * construction as every other throttle in this subsystem
      * ({@see \Whity\Core\RateLimit\RateLimits::formUploadsPerPerson()}).
      *
      * Sized against the storage bill one credential can run up before anybody
-     * notices. A person gets enough for a long checklist in one sitting (120 an
-     * hour), and no more than 400 a day: at the 10 MiB ceiling that bounds one
-     * person to about 4 GiB a day.
+     * notices. A person gets enough for what the form asks in one sitting (each
+     * file twice, from 120 up to 300 an hour), and no more than 400 a day: at the
+     * 10 MiB ceiling that bounds one person to about 4 GiB a day.
      *
      * A caller with no profile (a service principal) is bucketed on the TENANT
      * instead of being let through unbounded, at the stricter 20 an hour.
      * Failing open on the one caller shape that is scripted by definition would
      * be exactly backwards.
      */
-    private function throttle(?int $actorProfileId, int $tenantId): ?Response
+    private function throttle(?int $actorProfileId, int $tenantId, int $formId, int $filesAsked): ?Response
     {
         if ($actorProfileId === null) {
             return RateLimits::formUploadsPerPrincipal()->take($this->rateStore, 'formupload:tenant:' . $tenantId);
@@ -216,9 +207,12 @@ final class FormUploadsApiHandler
 
         $bucket = 'formupload:profile:' . $actorProfileId;
         $daily = RateLimits::formUploadsPerPersonDaily();
+        $hourly = RateLimits::formUploadsPerPerson();
         $refused = $daily->blocked($this->rateStore, $bucket . ':day')
-            ?? RateLimits::formUploadsPerPerson()->take($this->rateStore, $bucket);
+            ?? $hourly->blocked($this->rateStore, $bucket)
+            ?? RateLimits::formUploadsPerPersonAndForm($filesAsked)->take($this->rateStore, $bucket . ':form:' . $tenantId . ':' . $formId);
         if ($refused === null) {
+            $hourly->record($this->rateStore, $bucket);
             $daily->record($this->rateStore, $bucket . ':day');
         }
 

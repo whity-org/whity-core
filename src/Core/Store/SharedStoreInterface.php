@@ -29,17 +29,19 @@ interface SharedStoreInterface
      * TTL of $ttlSeconds from now. If the key exists and has NOT expired,
      * the counter is incremented by 1 and the existing expiry is kept. If
      * the key exists but HAS expired, it is reset to counter = 1 with a
-     * fresh TTL.
+     * fresh TTL. With `$by`, all of that counts `$by` instead of 1, in the same
+     * single step: a file's size against a ceiling on bytes.
      *
      * @param int $ttlSeconds Window length in seconds. A value ≤ 0 creates a
      *                        key that is immediately considered expired (useful
      *                        in tests to simulate an elapsed window).
+     * @param int $by         How much to count (≥ 1).
      * @return int The new counter value after incrementing (always ≥ 1).
      */
-    public function increment(string $key, int $ttlSeconds): int;
+    public function increment(string $key, int $ttlSeconds, int $by = 1): int;
 
     /**
-     * Atomically release ONE unit previously counted against $key.
+     * Atomically release what was counted against $key before: one unit, or `$by`.
      *
      * The mirror of {@see increment()} for a caller that has to count an event
      * BEFORE it knows whether the event was chargeable — a rate limiter whose
@@ -52,9 +54,10 @@ interface SharedStoreInterface
      * more than was counted must never leave a negative budget that a later
      * increment has to climb out of.
      *
+     * @param int $by How much to give back (≥ 1).
      * @return int The counter value after the release (0 when missing/expired).
      */
-    public function decrement(string $key): int;
+    public function decrement(string $key, int $by = 1): int;
 
     /**
      * Return the current counter value for $key.

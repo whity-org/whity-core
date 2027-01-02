@@ -39,14 +39,14 @@ final class DatabaseSharedStore implements SharedStoreInterface
     ) {
     }
 
-    public function increment(string $key, int $ttlSeconds): int
+    public function increment(string $key, int $ttlSeconds, int $by = 1): int
     {
         $expiresAt = date('Y-m-d H:i:s', time() + $ttlSeconds);
 
         // Single atomic UPSERT:
-        //   • New key → insert with counter = 1 and the supplied TTL.
-        //   • Existing key, not expired → increment counter, keep original expiry.
-        //   • Existing key, expired → reset counter to 1, apply fresh TTL.
+        //   • New key → insert with counter = $by and the supplied TTL.
+        //   • Existing key, not expired → add $by, keep original expiry.
+        //   • Existing key, expired → reset counter to $by, apply fresh TTL.
         // Relaxed: the same upsert, fed from a CTE that turns off the WAL-flush
         // wait for THIS statement's implicit transaction only (set_config(...,
         // true) is transaction-local, so nothing leaks into the session). Only
@@ -58,17 +58,17 @@ final class DatabaseSharedStore implements SharedStoreInterface
         $values = $relaxed
             ? "WITH relax AS (SELECT set_config('synchronous_commit', 'off', true))
             INSERT INTO shared_store (store_key, counter, expires_at, updated_at)
-            SELECT :key, 1, CAST(:expires_at AS TIMESTAMP), CURRENT_TIMESTAMP FROM relax"
+            SELECT :key, CAST(:by AS BIGINT), CAST(:expires_at AS TIMESTAMP), CURRENT_TIMESTAMP FROM relax"
             : "INSERT INTO shared_store (store_key, counter, expires_at, updated_at)
-            VALUES (:key, 1, :expires_at, CURRENT_TIMESTAMP)";
+            VALUES (:key, CAST(:by AS BIGINT), :expires_at, CURRENT_TIMESTAMP)";
 
         $stmt = $this->pdo->prepare($values . "
             ON CONFLICT (store_key) DO UPDATE SET
                 counter    = CASE
                                  WHEN shared_store.expires_at IS NOT NULL
                                   AND shared_store.expires_at <= CURRENT_TIMESTAMP
-                                 THEN 1
-                                 ELSE shared_store.counter + 1
+                                 THEN EXCLUDED.counter
+                                 ELSE shared_store.counter + EXCLUDED.counter
                              END,
                 expires_at = CASE
                                  WHEN shared_store.expires_at IS NOT NULL
@@ -79,13 +79,13 @@ final class DatabaseSharedStore implements SharedStoreInterface
                 updated_at = CURRENT_TIMESTAMP
             RETURNING counter
         ");
-        $stmt->execute([':key' => $key, ':expires_at' => $expiresAt]);
+        $stmt->execute([':key' => $key, ':by' => $by, ':expires_at' => $expiresAt]);
 
         $row = $stmt->fetch(PDO::FETCH_NUM);
-        return (int) ($row[0] ?? 1);
+        return (int) ($row[0] ?? $by);
     }
 
-    public function decrement(string $key): int
+    public function decrement(string $key, int $by = 1): int
     {
         // Single atomic statement, like increment(): the CASE floors the counter
         // at zero in the same round trip, so two concurrent releases can never
@@ -93,13 +93,13 @@ final class DatabaseSharedStore implements SharedStoreInterface
         // a refund belongs to the window that charged the unit.
         $stmt = $this->pdo->prepare("
             UPDATE shared_store
-               SET counter    = CASE WHEN counter > 0 THEN counter - 1 ELSE 0 END,
+               SET counter    = CASE WHEN counter > CAST(:floor AS BIGINT) THEN counter - CAST(:by AS BIGINT) ELSE 0 END,
                    updated_at = CURRENT_TIMESTAMP
              WHERE store_key = :key
                AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
             RETURNING counter
         ");
-        $stmt->execute([':key' => $key]);
+        $stmt->execute([':key' => $key, ':floor' => $by, ':by' => $by]);
 
         $row = $stmt->fetch(PDO::FETCH_NUM);
 
