@@ -84,7 +84,7 @@ final class WithReviewersRealEngineTest extends TestCase
         $first = $this->inbox(query: ['limit' => '1']);
         $next = $this->inbox(query: ['limit' => '1', 'cursor' => $first['next_cursor']]);
         self::assertSame([1, 1, 0], [count($first['with_others']), count($next['data']), count($next['with_others'])]);
-        self::assertNotContains($waits, $this->ids([...$first['data'], ...$next['data']]));
+        self::assertNotContains($waits, [...$this->ids($first['data']), ...$this->ids($next['data'])]);
     }
 
     public function testOnlyWhoHoldsItSeesWhoReadsIt(): void
