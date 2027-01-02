@@ -5,11 +5,20 @@
  */
 
 import React, { Suspense } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import FillFormPage from '@/app/(protected)/forms/[id]/page';
 
 jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/fetch-like-api').fetchLikeClient());
+let mockUploads = 0;
+jest.mock('@/lib/files/upload', () => ({
+  ...jest.requireActual('@/lib/files/upload'),
+  sendFile: async (_: string, file: File) => ({
+    status: 201,
+    body: { data: { reference: `ref/${++mockUploads}`, filename: file.name, content_type: file.type, byte_size: file.size, checksum_sha256: 'a' } },
+    header: () => null,
+  }),
+}));
 jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => false, loading: false }) }));
 let query = '';
@@ -245,6 +254,47 @@ it('brings back a file taken out, and one that stays beside a new one, from chan
   } finally {
     delete rendered.fields[2].validation;
   }
+});
+
+const STAYS = 'The earlier file stays with what you sent before. Reviewers can still open it.';
+const choose = (name: string) => fireEvent.change(screen.getByTestId('field-paper-input'), { target: { files: [new File(['%PDF-1.4\n%%EOF'], name, { type: 'application/pdf' })] } });
+
+it('says which sent file a new one replaces, also when it was replaced twice, and once that the earlier one stays', async () => {
+  mockUploads = 0;
+  await open('edit=9');
+  expect(screen.queryByText(STAYS)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Replace plan.pdf' }));
+  choose('plan two.pdf');
+  await userEvent.click(await screen.findByRole('button', { name: 'Replace plan two.pdf' }));
+  choose('plan three.pdf');
+  await screen.findByRole('button', { name: 'Replace plan three.pdf' });
+  expect(screen.getAllByText(STAYS)).toHaveLength(1);
+  await screen.findByText(/^Saved at /, undefined, saved);
+  expect(kept?.data).toMatchObject({ paper: { files: [{ file: 'ref/2', replaces: 12 }] } });
+  await again();
+  await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+  expect(sentBody().paper).toEqual({ files: [{ file: 'ref/2', replaces: 12 }] });
+});
+
+it('a file let go over the one that is there is not called a replacement', async () => {
+  mockUploads = 0;
+  await open('edit=9');
+  const files = [new File(['%PDF-1.4\n%%EOF'], 'other.pdf', { type: 'application/pdf' })];
+  fireEvent.drop(screen.getByTestId('field-paper-files'), { dataTransfer: { files, types: ['Files'] } });
+  await screen.findByRole('button', { name: 'Replace other.pdf' });
+  expect(screen.getByText(STAYS)).toBeTruthy();
+  await again();
+  await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+  expect(sentBody().paper).toEqual({ files: ['ref/1'] });
+});
+
+it('what was replaced comes back from changes not sent yet', async () => {
+  kept = { ...theirs, data: { supplier: 'Northwind', crew: [{ person: 'Sam' }], paper: { files: [{ file: 'ref/new', replaces: 12 }] } } };
+  await open('edit=9');
+  expect(screen.getByText(STAYS)).toBeTruthy();
+  await again();
+  await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+  expect(sentBody().paper).toEqual({ files: [{ file: 'ref/new', replaces: 12 }] });
 });
 
 it('a required file taken out has to be given again before it is sent', async () => {

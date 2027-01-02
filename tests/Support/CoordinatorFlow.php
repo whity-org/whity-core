@@ -7,6 +7,7 @@ namespace Tests\Support;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use Whity\Api\FormSubmissionsApiHandler;
 use Whity\Api\RouteOpinionsApiHandler;
 use Whity\Api\RoutesApiHandler;
 use Whity\Auth\RoleChecker;
@@ -281,7 +282,7 @@ final class CoordinatorFlow
         return $this->recipients->findOpenForProfile(self::TENANT, (int) $route['id'], $profileId) !== null;
     }
 
-    public function routesApi(bool $readsForms = false, ?RoleChecker $roles = null, ?PDO $pdo = null): RoutesApiHandler
+    public function routesApi(bool $readsForms = false, ?RoleChecker $roles = null, ?PDO $pdo = null, ?FormSubmissionsApiHandler $submissions = null): RoutesApiHandler
     {
         return new RoutesApiHandler(
             $pdo ?? $this->pdo,
@@ -297,6 +298,7 @@ final class CoordinatorFlow
             // Only document subjects ask it, and these are submissions.
             (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
             $roles ?? self::roles($readsForms),
+            $submissions,
             opinions: $this->opinions,
             guided: new GuidedReview($this->templates),
         );

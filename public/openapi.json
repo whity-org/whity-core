@@ -261083,6 +261083,10 @@
                                                             "type": "integer",
                                                             "nullable": true
                                                         },
+                                                        "seen_at": {
+                                                            "type": "string",
+                                                            "description": "On a form, when something changed: when `seen_version` was sent (UTC)."
+                                                        },
                                                         "current_version": {
                                                             "type": "integer",
                                                             "nullable": true
@@ -261110,10 +261114,77 @@
                                                                         ]
                                                                     },
                                                                     "before": {
-                                                                        "nullable": true
+                                                                        "nullable": true,
+                                                                        "description": "For a file question, the names of its files."
                                                                     },
                                                                     "after": {
                                                                         "nullable": true
+                                                                    },
+                                                                    "files": {
+                                                                        "type": "array",
+                                                                        "description": "On a file question of a form: its files now, then the ones taken out. Each opens at `/api/v1/routes/{routeId}/files/{fileId}`.",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "status": {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                        "new",
+                                                                                        "replaced",
+                                                                                        "removed",
+                                                                                        "unchanged"
+                                                                                    ],
+                                                                                    "description": "`replaced` only when the applicant chose to replace a file; otherwise one is removed and one is new."
+                                                                                },
+                                                                                "id": {
+                                                                                    "type": "integer"
+                                                                                },
+                                                                                "filename": {
+                                                                                    "type": "string",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "content_type": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "byte_size": {
+                                                                                    "type": "integer"
+                                                                                },
+                                                                                "earlier": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "id": {
+                                                                                            "type": "integer"
+                                                                                        },
+                                                                                        "filename": {
+                                                                                            "type": "string",
+                                                                                            "nullable": true
+                                                                                        },
+                                                                                        "content_type": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "byte_size": {
+                                                                                            "type": "integer"
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "id",
+                                                                                        "filename",
+                                                                                        "content_type",
+                                                                                        "byte_size"
+                                                                                    ],
+                                                                                    "nullable": true,
+                                                                                    "description": "The file it took the place of, as in `seen_version`."
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "status",
+                                                                                "id",
+                                                                                "filename",
+                                                                                "content_type",
+                                                                                "byte_size",
+                                                                                "earlier"
+                                                                            ]
+                                                                        }
                                                                     }
                                                                 },
                                                                 "required": [

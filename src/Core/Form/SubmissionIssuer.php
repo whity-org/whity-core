@@ -217,6 +217,8 @@ final class SubmissionIssuer
      * @param array<string, mixed>       $data       The RAW new answers.
      * @param array{page: string, seen: string|null}|null $place The open page they come from (WHIT-2110):
      *        refused when another page kept changes this one never showed.
+     * @param array<string, int> $replaced New files that took an earlier one's place ({@see EarlierFiles::replacements()}).
+     *        Kept beside the files: the answers, and so the version reviewers approve, never say it.
      *
      * @return array{submission: array<string, mixed>, ignored: list<string>}
      *
@@ -231,6 +233,7 @@ final class SubmissionIssuer
         array $data,
         ?string $note,
         ?array $place = null,
+        array $replaced = [],
     ): array {
         $submissionId = (int) $submission['id'];
         $route = $this->sentBackRoute($tenantId, $submissionId, $authorProfileId);
@@ -275,6 +278,9 @@ final class SubmissionIssuer
                 throw new FormRejectedException('These changes were also edited on another open page', '', null, 'changed_elsewhere');
             }
             $this->attach($tenantId, $authorProfileId, (int) $submission['form_id'], $submissionId, $fields, $values, $kept);
+            foreach ($replaced as $reference => $earlierId) {
+                $this->uploads->tookThePlaceOf($tenantId, $submissionId, (string) $reference, $earlierId);
+            }
             $this->submissions->replaceValues($tenantId, $submissionId, $values);
 
             try {

@@ -9,7 +9,8 @@ namespace Whity\Core\Form;
  *
  * `{"files": [{"keep": 12}, "<reference of a new upload>"]}` says everything that
  * question holds from now on: which earlier files stay, by their id, and which new
- * ones join them. An empty list is the one way to say that the earlier files go.
+ * ones join them. `{"file": "<reference>", "replaces": 13}` is a new one too, chosen with
+ * Replace on the earlier file 13 (WHIT-2337). An empty list is the one way to say that the earlier files go.
  *
  * Nothing else removes a file. Any other shape is an answer as it always was: a
  * missing, empty or `true` one keeps what is there, and one or more references
@@ -33,8 +34,9 @@ final class EarlierFiles
     {
         $new = [];
         foreach ($answer['files'] as $file) {
-            if (is_string($file) && trim($file) !== '') {
-                $new[] = trim($file);
+            $reference = self::newReference($file);
+            if ($reference !== null) {
+                $new[] = $reference;
             } elseif (self::keptId($file) === null) {
                 return null;
             }
@@ -63,7 +65,7 @@ final class EarlierFiles
         $references = [];
         foreach ($answer['files'] as $file) {
             $id = self::keptId($file);
-            $reference = $id === null ? trim((string) $file) : ($held[$id] ?? null);
+            $reference = $id === null ? self::newReference($file) : ($held[$id] ?? null);
             if ($reference === null || ($id === null && in_array($reference, $own, true))) {
                 return false;
             }
@@ -79,7 +81,37 @@ final class EarlierFiles
     }
 
     /**
+     * Which earlier file each new one took the place of, where the person said so and it
+     * is true: this question held that file until now and doesn't any more. A claim that
+     * isn't is left out, and the new file is simply new.
+     *
+     * @param mixed $answer one that {@see resolve()} took
+     * @param mixed $before the question's newest answer
+     * @param list<array{id: int, storage_key: string, ...}> $uploads the submission's own files
+     * @return array<string, int> storage reference of the new file => id of the earlier one
+     */
+    public static function replacements(mixed $answer, mixed $before, array $uploads): array
+    {
+        $gone = self::held($before, $uploads);
+        foreach ($answer['files'] as $file) {
+            unset($gone[self::keptId($file) ?? 0]);
+        }
+        $replaced = [];
+        foreach ($answer['files'] as $file) {
+            $id = is_array($file) ? ($file['replaces'] ?? 0) : 0;
+            $reference = self::newReference($file);
+            if ($reference !== null && isset($gone[$id]) && !isset($replaced[$reference])) {
+                $replaced[$reference] = $id;
+                unset($gone[$id]);
+            }
+        }
+
+        return $replaced;
+    }
+
+    /**
      * The answer with only the files that are still there, for a page that reads it back.
+     * Where an upload that was to take an earlier file's place is gone, that file stays.
      * When nothing is left although files were named, the earlier ones stay (`true`):
      * an upload that was cleaned up must not become a removal.
      *
@@ -88,7 +120,16 @@ final class EarlierFiles
      */
     public static function stillThere(mixed $answer, \Closure $isThere): array|bool
     {
-        $left = array_values(array_filter($answer['files'], static fn (mixed $file): bool => !is_string($file) || $isThere($file)));
+        $left = [];
+        foreach ($answer['files'] as $file) {
+            $reference = self::newReference($file);
+            if ($reference !== null && !$isThere($reference)) {
+                $file = is_array($file) ? ['keep' => $file['replaces']] : null;
+            }
+            if ($file !== null && !in_array($file, $left, true)) {
+                $left[] = $file;
+            }
+        }
 
         return $left === [] && $answer['files'] !== [] ? true : ['files' => $left];
     }
@@ -108,6 +149,16 @@ final class EarlierFiles
         }
 
         return $held;
+    }
+
+    /** The upload an entry adds, whether or not it takes an earlier file's place; null when it adds none. */
+    private static function newReference(mixed $file): ?string
+    {
+        if (is_array($file) && count($file) === 2 && is_int($file['replaces'] ?? null)) {
+            $file = $file['file'] ?? null;
+        }
+
+        return is_string($file) && trim($file) !== '' ? trim($file) : null;
     }
 
     private static function keptId(mixed $file): ?int

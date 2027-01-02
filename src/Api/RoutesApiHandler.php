@@ -65,7 +65,7 @@ use Whity\Sdk\Routing\ResolvedRecipient;
  *   GET  /api/v1/routes/{routeId}/move-to              who a step nobody can answer may go to (WHIT-2118)
  *   POST /api/v1/routes/{routeId}/move-to              an administrator gives it to one of them
  *   POST /api/v1/routes/{routeId}/end                  or ends what was sent back to somebody who is gone (WHIT-2132)
- *   GET  /api/v1/routes/{routeId}/files/{fileId}       a file on the subject
+ *   GET  /api/v1/routes/{routeId}/files/{fileId}       a file on the subject, now or in an earlier version
  *   GET  /api/v1/routes/{routeId}/final-document       the PDF its finalise step made (WHIT-921)
  *   POST /api/v1/routes/{routeId}/final-document/retry another try at it
  *
@@ -357,14 +357,21 @@ final class RoutesApiHandler
 
     /**
      * What changed since the version the caller last acted on. A subject whose
-     * content is read as a sheet answers with the sheet's own rows and lines.
+     * content is read as a sheet answers with the sheet's own rows and lines, and a
+     * form's file questions with what happened to each file (WHIT-2337).
      *
      * @param array<string, mixed> $route
-     * @return array{seen_version: ?int, current_version: ?int, changes: list<array<string, mixed>>}
+     * @return array{seen_version: ?int, seen_at?: string, current_version: ?int, changes: list<array<string, mixed>>}
      */
     private function changedSince(RouteSubjectChanges $changes, int $tenantId, string $type, int $subjectId, array $route, int $callerId, bool $showsValue): array
     {
         $since = $changes->since($tenantId, $route, $callerId);
+        if ($type === FormSubmissionRouteSubject::TYPE && $this->submissions !== null && $since['changes'] !== []) {
+            return [
+                'seen_at' => $this->versions->recordedAt($tenantId, $type, $subjectId, (int) $since['seen_version']),
+                'changes' => $this->submissions->changesForReviewer($tenantId, $subjectId, $since['changes'], $this->sentAnswers($tenantId, $subjectId)),
+            ] + $since;
+        }
         if (!$this->subjects->get($type) instanceof RouteSubjectContentInterface) {
             return $since;
         }
@@ -864,9 +871,19 @@ final class RoutesApiHandler
         ];
     }
 
+    /** @return list<array<mixed>> the answers of each recorded version of a submission, oldest first */
+    private function sentAnswers(int $tenantId, int $submissionId): array
+    {
+        return array_map(
+            static fn (array $version): array => is_array($version['data']) && is_array($version['data']['values'] ?? null) ? $version['data']['values'] : [],
+            $this->versions->listForSubject($tenantId, FormSubmissionRouteSubject::TYPE, $submissionId),
+        );
+    }
+
     /**
      * GET /api/v1/routes/{routeId}/files/{fileId} — a file attached to the
-     * form submission a route travels on, for a reviewer who may read it.
+     * form submission a route travels on, for a reviewer who may read it. Also
+     * one that an earlier version of it names (WHIT-2337), by the same rule.
      *
      * @param array<string, string> $params
      */
@@ -882,7 +899,7 @@ final class RoutesApiHandler
             return Response::error('File not found', 404);
         }
 
-        return $this->submissions->fileForReviewer($tenantId, (int) $route['subject_id'], (int) ($params['fileId'] ?? 0));
+        return $this->submissions->fileForReviewer($tenantId, (int) $route['subject_id'], (int) ($params['fileId'] ?? 0), $this->sentAnswers($tenantId, (int) $route['subject_id']));
     }
 
     /**

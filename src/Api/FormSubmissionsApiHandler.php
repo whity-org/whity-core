@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Form\FieldCondition;
+use Whity\Core\Form\ChangedFiles;
 use Whity\Core\Form\EarlierFiles;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
@@ -358,6 +359,7 @@ final class FormSubmissionsApiHandler
                 }
             }
             $uploads = null;
+            $replaced = [];
             foreach ($fields as $field) {
                 $key = (string) $field['field_key'];
                 $given = $answers[$key] ?? null;
@@ -367,6 +369,7 @@ final class FormSubmissionsApiHandler
                     if ($files === false) {
                         throw SubmissionIssuer::fileNotFound($field, $tenantId);
                     }
+                    $replaced += EarlierFiles::replacements($given, $before[$key] ?? null, $uploads);
                     $answers[$key] = $files;
                     continue;
                 }
@@ -385,6 +388,7 @@ final class FormSubmissionsApiHandler
                 $answers,
                 is_string($note) && trim($note) !== '' ? trim($note) : null,
                 $place,
+                $replaced,
             );
 
             return Response::json([
@@ -405,9 +409,12 @@ final class FormSubmissionsApiHandler
     /**
      * One file on a submission, for a reviewer the route reached (WHIT-920).
      * The caller has already decided they may read the submission; this only
-     * finds the file among the answers and sends it.
+     * finds the file among the answers and sends it: the answers as they are now, or
+     * those of a version sent before (WHIT-2337). A file that was never sent isn't there.
+     *
+     * @param list<array<mixed>> $versions the answers of this submission's recorded versions
      */
-    public function fileForReviewer(int $tenantId, int $submissionId, int $fileId): Response
+    public function fileForReviewer(int $tenantId, int $submissionId, int $fileId, array $versions = []): Response
     {
         try {
             $submission = $this->submissions->find($tenantId, $submissionId);
@@ -416,12 +423,33 @@ final class FormSubmissionsApiHandler
             }
             $fields = $this->fields->listForForm($tenantId, (int) $submission['form_id']);
 
-            return $this->sendFile($this->filesOf($tenantId, $submissionId, $fields, $submission['data'] ?? null), $fileId);
+            return $this->sendFile($this->filesOf($tenantId, $submissionId, $fields, $submission['data'] ?? null, ...$versions), $fileId);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] fileForReviewer failed: ' . $e->getMessage());
 
             return Response::error('Failed to fetch the file', 500);
         }
+    }
+
+    /**
+     * What changed since a version, as a reviewer may read it (WHIT-2337): each file
+     * question says what happened to its files, and no answer names a stored file.
+     *
+     * @param list<array{key: string, before: mixed, after: mixed}> $changes
+     * @param list<array<mixed>> $versions the answers of every recorded version, oldest first
+     * @return list<array<string, mixed>>
+     */
+    public function changesForReviewer(int $tenantId, int $submissionId, array $changes, array $versions): array
+    {
+        $questions = [];
+        $formId = (int) ($this->submissions->find($tenantId, $submissionId)['form_id'] ?? 0);
+        foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
+            if (($field['field_type'] ?? null) === FieldType::FILE) {
+                $questions[] = (string) $field['field_key'];
+            }
+        }
+
+        return (new ChangedFiles($this->uploads->forSubmission($tenantId, $submissionId)))->in($questions, $changes, $versions);
     }
 
     /**
@@ -569,11 +597,11 @@ final class FormSubmissionsApiHandler
      * and an upload id is never a capability by itself.
      *
      * @param list<array<string, mixed>> $fields
+     * @param mixed ...$data the answers, and those of earlier versions when they count too
      * @return list<array{id: int, field_key: string, storage_key: string, content_type: string, byte_size: int, filename: ?string}>
      */
-    private function filesOf(int $tenantId, int $submissionId, array $fields, mixed $data): array
+    private function filesOf(int $tenantId, int $submissionId, array $fields, mixed ...$data): array
     {
-        $answers = is_array($data) ? $data : [];
         $uploads = [];
         foreach ($this->uploads->forSubmission($tenantId, $submissionId) as $upload) {
             $uploads[$upload['storage_key']] = $upload;
@@ -585,8 +613,12 @@ final class FormSubmissionsApiHandler
                 continue;
             }
             $key = (string) $field['field_key'];
-            $answer = $answers[$key] ?? null;
-            foreach (is_array($answer) ? $answer : [$answer] as $reference) {
+            $references = [];
+            foreach ($data as $answers) {
+                $answer = is_array($answers) ? ($answers[$key] ?? null) : null;
+                array_push($references, ...(is_array($answer) ? array_values($answer) : [$answer]));
+            }
+            foreach ($references as $reference) {
                 if (!is_string($reference) || !isset($uploads[$reference])) {
                     continue;
                 }

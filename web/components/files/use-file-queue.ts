@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FileRules } from '@/lib/files/check-file';
-import { FileQueue, waitingIn, type AddTo, type QueueState, type SendOne } from '@/lib/files/file-queue';
+import { FileQueue, waitingIn, type AddTo, type Arrived, type QueueState, type SendOne } from '@/lib/files/file-queue';
 
 /** What the page knows of a file already attached: its name, its size and, when it was sent before, where to read it. */
 export interface KnownAttachment {
@@ -12,6 +12,8 @@ export interface KnownAttachment {
   byte_size: number;
   /** A protected address of this app. Only who may see the submission gets the file. */
   address?: string;
+  /** The questions it was sent under, for a file of a submission that came back. */
+  sentUnder?: readonly string[];
 }
 
 export interface PageFiles {
@@ -44,8 +46,6 @@ export function placeOn(page: () => Pick<PageFiles, 'known' | 'all' | 'rules'>, 
     elsewhere: () => page().all,
   };
 }
-
-type Arrived = (slot: string, reference: string, replaces: string | undefined) => void;
 
 export function useFileQueue(send: SendOne | undefined, arrived: Arrived): { queue: FileQueue; state: QueueState } {
   const [queue] = useState(() => new FileQueue());

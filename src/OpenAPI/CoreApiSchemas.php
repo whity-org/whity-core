@@ -13144,13 +13144,27 @@ final class CoreApiSchemas
                             'recipients' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteRecipient')],
                             'changes' => self::object([
                                 'seen_version' => self::int(true),
+                                'seen_at' => self::str() + ['description' => 'On a form, when something changed: when `seen_version` was sent (UTC).'],
                                 'current_version' => self::int(true),
                                 'changes' => ['type' => 'array', 'items' => self::object([
                                     'key' => self::str(),
                                     'label' => self::str() + ['description' => 'On anything but a form: what the value is called, in the caller\'s language'],
                                     'kind' => ['type' => 'string', 'enum' => ['text', 'number', 'money', 'date', 'time']],
-                                    'before' => ['nullable' => true],
+                                    'before' => ['nullable' => true, 'description' => 'For a file question, the names of its files.'],
                                     'after' => ['nullable' => true],
+                                    'files' => ['type' => 'array', 'description' => 'On a file question of a form: its files now, then the ones taken out. Each opens at `/api/v1/routes/{routeId}/files/{fileId}`.', 'items' => self::object([
+                                        'status' => ['type' => 'string', 'enum' => ['new', 'replaced', 'removed', 'unchanged'], 'description' => '`replaced` only when the applicant chose to replace a file; otherwise one is removed and one is new.'],
+                                        'id' => self::int(),
+                                        'filename' => self::str(true),
+                                        'content_type' => self::str(),
+                                        'byte_size' => self::int(),
+                                        'earlier' => self::object([
+                                            'id' => self::int(),
+                                            'filename' => self::str(true),
+                                            'content_type' => self::str(),
+                                            'byte_size' => self::int(),
+                                        ], ['id', 'filename', 'content_type', 'byte_size']) + ['nullable' => true, 'description' => 'The file it took the place of, as in `seen_version`.'],
+                                    ], ['status', 'id', 'filename', 'content_type', 'byte_size', 'earlier'])],
                                 ], ['key'])],
                             ], ['seen_version', 'current_version', 'changes']),
                             'can_send_back' => self::bool(),

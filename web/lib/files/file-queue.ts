@@ -34,6 +34,8 @@ export interface PendingFile {
   noLine?: boolean;
   /** The reference of the file it takes the place of, once it has arrived. */
   replaces?: string;
+  /** They pressed Replace on that file; otherwise another was let go where only one fits. */
+  pressed?: boolean;
   warn?: Warning;
   url?: string;
 }
@@ -83,7 +85,11 @@ export interface AddTo {
   elsewhere?: () => ReadonlyArray<{ slot: string; reference: string }>;
   rules: FileRules;
   replaces?: string;
+  pressed?: boolean;
 }
+
+/** A file is in: the question it is under, its reference, and the one it takes the place of. `pressed` when they chose Replace on it. */
+export type Arrived = (slot: string, reference: string, replaces: string | undefined, pressed: boolean) => void;
 
 const AT_ONCE = 2;
 /** How long to wait before each new try by itself, when the server answered but couldn't take the file now. */
@@ -114,12 +120,12 @@ export class FileQueue {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private going = true;
   private send: SendOne | undefined;
-  private arrived: (slot: string, reference: string, replaces: string | undefined) => void = () => undefined;
+  private arrived: Arrived = () => undefined;
 
   constructor(private readonly reachable: () => Promise<boolean> = serverAnswers) {}
 
   /** What the page does with a file, as it is now. Set after each draw. */
-  use(send: SendOne | undefined, arrived: (slot: string, reference: string, replaces: string | undefined) => void): void {
+  use(send: SendOne | undefined, arrived: Arrived): void {
     this.send = send;
     this.arrived = arrived;
   }
@@ -174,7 +180,7 @@ export class FileQueue {
       }
       const other = to.elsewhere?.().find((one) => one.slot !== to.slot && same(known(one.reference)))?.slot
         ?? this.state.files.find((one) => one.slot !== to.slot && pending(one))?.slot;
-      const entry: PendingFile = { id: this.nextId++, slot: to.slot, file, state: 'checking', share: 0, ...(to.replaces !== undefined ? { replaces: to.replaces } : {}) };
+      const entry: PendingFile = { id: this.nextId++, slot: to.slot, file, state: 'checking', share: 0, ...(to.replaces !== undefined ? { replaces: to.replaces, pressed: to.pressed === true } : {}) };
       this.set({ files: [...this.state.files, entry] });
       this.note(to.slot, { said: { what: 'added', name: file.name } });
       const found = await checkFile(file, to.rules);
@@ -350,7 +356,7 @@ export class FileQueue {
       this.forget(entry.id);
       if (now === undefined || !this.going) return;
       // In one go, so no draw shows the file twice or not at all.
-      this.arrived(entry.slot, stored.reference, entry.replaces);
+      this.arrived(entry.slot, stored.reference, entry.replaces, entry.pressed === true);
       this.set({
         files: this.state.files.filter((one) => one.id !== entry.id),
         known: { ...this.state.known, [stored.reference]: { name: stored.filename ?? entry.file.name, size: stored.byte_size, url: now.url, warn: now.warn } },

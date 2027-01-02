@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, renderHook } from '@testing-library/react';
 import { useUploadPass } from '@/components/files/use-upload-pass';
-import { earlierAnswers, fromEarlier, withEarlier, withFile } from '@/lib/files/answer';
+import { alsoReplaced, earlierAnswers, fromEarlier, replacedIn, withEarlier, withFile } from '@/lib/files/answer';
 import { PUBLIC_RULES, SIGNED_IN_RULES } from '@/lib/files/check-file';
 import { problemOf, sendFile, STALLED_MS, storedIn, type Answered } from '@/lib/files/upload';
 import { refreshSession } from '@/lib/session-refresh';
@@ -211,6 +211,23 @@ describe('the files of a submission that came back', () => {
     expect(fromEarlier({ papers: { files: [] } }, earlier, five)).toEqual({ papers: [] });
     for (const before of [true, '', []]) expect(fromEarlier({ papers: before }, earlier, five)).toEqual({ papers: ['keep:1', 'keep:2'] });
     expect(fromEarlier({ papers: 'ref/new' }, { papers: 'keep:1' }, one)).toEqual({ papers: 'ref/new' });
+  });
+
+  it('says which sent file a new one took the place of, only where that is so (WHIT-2337)', () => {
+    const once = alsoReplaced({}, 'keep:1', 'ref/b');
+    // Replaced again before it was sent: still the file that was sent.
+    const twice = alsoReplaced(once, 'ref/b', 'ref/c');
+    expect(withEarlier({ papers: ['ref/c', 'keep:2'] }, earlier, twice)).toEqual({ papers: { files: [{ file: 'ref/c', replaces: 1 }, { keep: 2 }] } });
+    // Put back, or used under another question: just a new file.
+    expect(withEarlier({ papers: ['keep:1', 'ref/c', 'keep:2'] }, earlier, twice)).toEqual({ papers: { files: [{ keep: 1 }, 'ref/c', { keep: 2 }] } });
+    expect(withEarlier({ letter: ['ref/c'] }, { ...earlier, letter: ['keep:9'] }, twice)).toEqual({ letter: { files: ['ref/c'] } });
+    // A file that was never sent, and one nothing more is known of.
+    expect(alsoReplaced({}, 'ref/a', 'ref/b')).toEqual({});
+    expect(alsoReplaced({}, 'kept', 'ref/b')).toEqual({});
+
+    const saved = { papers: { files: [{ file: 'ref/c', replaces: 1 }, { keep: 2 }, 'ref/new'] }, other: 'x', none: null };
+    expect(fromEarlier(saved, earlier, five)).toMatchObject({ papers: ['ref/c', 'keep:2', 'ref/new'] });
+    expect(replacedIn(saved)).toEqual({ 'ref/c': 1 });
   });
 
   it('a new file takes the place of the one it replaces, or joins at the end when that one has gone', () => {

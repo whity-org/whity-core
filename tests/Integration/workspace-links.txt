@@ -200,6 +200,7 @@ form_submissions.contact_id -> contacts SET NULL
 form_submissions.document_id -> documents SET NULL
 form_submissions.form_id -> forms CASCADE
 form_uploads.form_id -> forms CASCADE
+form_uploads.replaces_id -> form_uploads SET NULL
 form_uploads.stored_file_id -> stored_files SET NULL
 form_uploads.submission_id -> form_submissions SET NULL
 forms.final_template_id -> document_sources SET NULL

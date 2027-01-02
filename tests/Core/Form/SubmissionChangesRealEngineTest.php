@@ -459,6 +459,32 @@ final class SubmissionChangesRealEngineTest extends TestCase
         self::assertTrue(self::data($this->show())['data']['papers'] ?? null);
     }
 
+    /** WHIT-2337: what Replace said is kept with the changes, and an upload that is gone leaves the earlier file. */
+    public function testAReplacementIsKeptWithUnsentChanges(): void
+    {
+        $papers = $this->sentWithPapers();
+        $three = $this->upload($this->uploads(), 'three.pdf', Flow::APPLICANT);
+        $foreign = $this->upload($this->uploads(), 'foreign.pdf', Flow::COORDINATOR);
+        $second = $this->idOf($papers[1]);
+        $change = static fn (mixed $file, mixed $replaces): array => ['files' => [['file' => $file, 'replaces' => $replaces], ['keep' => $second]]];
+
+        $version = self::version($this->save(self::LAPTOP, null, ['papers' => $change($three, $this->idOf($papers[0]))]));
+        $shown = self::data($this->show());
+        // PostgreSQL keeps the keys in an order of its own.
+        self::assertEquals($change($three, $this->idOf($papers[0])), $shown['data']['papers'] ?? null);
+        self::assertSame(['filename' => 'three.pdf', 'byte_size' => 9], $shown['files'][$three] ?? null);
+
+        foreach ([$change($foreign, 1), $change($papers[0], 1), $change($three, '1'), $change(true, 1), ['files' => [['file' => $three]]]] as $refused) {
+            self::assertSame([422, 'bad_file_reference'], self::refusal($this->save(self::LAPTOP, $version, ['papers' => $refused])));
+        }
+
+        $this->flow->pdo->exec('DELETE FROM form_uploads WHERE submission_id IS NULL');
+        self::assertSame(
+            ['files' => [['keep' => $this->idOf($papers[0])], ['keep' => $second]]],
+            self::data($this->show())['data']['papers'] ?? null,
+        );
+    }
+
     /**
      * Sent once more with two papers, and back with its sender.
      *

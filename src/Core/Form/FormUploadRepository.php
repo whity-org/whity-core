@@ -89,12 +89,12 @@ final class FormUploadRepository
      * submission id alone can't reach another workspace's files.
      *
      * @return list<array{id: int, storage_key: string, content_type: string,
-     *                    byte_size: int, client_filename: ?string}>
+     *                    byte_size: int, client_filename: ?string, replaces_id: ?int}>
      */
     public function forSubmission(int $tenantId, int $submissionId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT u.id, f.storage_key, f.content_type, f.byte_size, f.filename AS client_filename
+            'SELECT u.id, f.storage_key, f.content_type, f.byte_size, f.filename AS client_filename, u.replaces_id
                FROM form_uploads u
                JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
               WHERE u.tenant_id = :tenant_id AND u.submission_id = :submission_id
@@ -110,10 +110,40 @@ final class FormUploadRepository
                 'content_type' => (string) $row['content_type'],
                 'byte_size' => (int) $row['byte_size'],
                 'client_filename' => isset($row['client_filename']) ? (string) $row['client_filename'] : null,
+                'replaces_id' => $row['replaces_id'] === null ? null : (int) $row['replaces_id'],
             ];
         }
 
         return $files;
+    }
+
+    /**
+     * Note beside a file that it took the place of an earlier one of the same submission
+     * (WHIT-2337). The first note stands, and a file of another submission gets none.
+     */
+    public function tookThePlaceOf(int $tenantId, int $submissionId, string $storageKey, int $earlierId): void
+    {
+        $this->db->prepare(
+            'UPDATE form_uploads
+                SET replaces_id = :earlier
+              WHERE tenant_id = :tenant_id
+                AND submission_id = :submission_id
+                AND replaces_id IS NULL
+                AND id <> :not_itself
+                AND stored_file_id = (SELECT f.id FROM stored_files f WHERE f.tenant_id = :file_tenant AND f.storage_key = :storage_key)
+                AND EXISTS (SELECT 1 FROM form_uploads e
+                             WHERE e.id = :earlier_id AND e.tenant_id = :earlier_tenant AND e.submission_id = :earlier_submission)'
+        )->execute([
+            ':earlier' => $earlierId,
+            ':tenant_id' => $tenantId,
+            ':submission_id' => $submissionId,
+            ':not_itself' => $earlierId,
+            ':file_tenant' => $tenantId,
+            ':storage_key' => $storageKey,
+            ':earlier_id' => $earlierId,
+            ':earlier_tenant' => $tenantId,
+            ':earlier_submission' => $submissionId,
+        ]);
     }
 
     /**

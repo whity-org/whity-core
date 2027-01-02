@@ -15,6 +15,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { ChangedFiles } from '@/components/documents/changed-files';
 import { RouteStuck } from '@/components/documents/route-stuck';
 import { RouteNews, RouteWhereLine, useRouteWhere, useWhereText } from '@/components/documents/route-where';
 import { useRouteOpinions } from '@/components/documents/route-opinions';
@@ -457,20 +458,25 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
       <ContentDirection content={content} className="grid gap-4">
         {changes.map((change) => {
           const field = form.fields.find((one) => one.field_key === change.key);
+          const label = localizedText(field?.label ?? null, content.lang, 'en', change.key);
           const line = (value: unknown) => <AnswerText form={form} content={content} fieldKey={change.key} value={value as Answer | undefined} />;
           return (
             <section key={change.key} className="grid gap-4 rounded-card border border-border bg-card p-5 sm:p-6">
-              <h2 className="font-semibold">{localizedText(field?.label ?? null, content.lang, 'en', change.key)}</h2>
-              <dl className="grid gap-3.5">
-                <div className="grid">
-                  <dt className="text-sm font-medium">{t('easyReview.before', 'Before')}</dt>
-                  <dd data-private="" className="min-w-0 break-words whitespace-pre-line">{line(change.before)}</dd>
-                </div>
-                <div className="grid rounded-control bg-success-tint px-4 py-3.5">
-                  <dt className="text-sm font-medium">{t('easyReview.now', 'Now')}</dt>
-                  <dd data-private="" className="min-w-0 font-semibold break-words whitespace-pre-line">{line(change.after)}</dd>
-                </div>
-              </dl>
+              <h2 className="font-semibold">{label}</h2>
+              {change.files !== undefined ? (
+                <ChangedFiles label={label} files={change.files} address={`/api/v1/routes/${route.id}/files`} since={route.changes} />
+              ) : (
+                <dl className="grid gap-3.5">
+                  <div className="grid">
+                    <dt className="text-sm font-medium">{t('easyReview.before', 'Before')}</dt>
+                    <dd data-private="" className="min-w-0 break-words whitespace-pre-line">{line(change.before)}</dd>
+                  </div>
+                  <div className="grid rounded-control bg-success-tint px-4 py-3.5">
+                    <dt className="text-sm font-medium">{t('easyReview.now', 'Now')}</dt>
+                    <dd data-private="" className="min-w-0 font-semibold break-words whitespace-pre-line">{line(change.after)}</dd>
+                  </div>
+                </dl>
+              )}
             </section>
           );
         })}
