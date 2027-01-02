@@ -27219,15 +27219,15 @@ final class CoreApiSchemas
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     /** @return array<string, mixed> how much a form response says (WHIT-2354) */
     private static function submissionView(): array
     {
         return ['name' => 'view', 'in' => 'query', 'required' => false, 'description' => '`brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else.', 'schema' => ['type' => 'string', 'enum' => ['brief', 'full']]];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private static function queryParam(
         string $name,
         string $type,
