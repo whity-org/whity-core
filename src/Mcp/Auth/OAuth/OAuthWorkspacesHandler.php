@@ -122,7 +122,7 @@ final class OAuthWorkspacesHandler
             ->findGlobalByIssuerSubject($issuer, $subject);
 
         $email = $link === null && $this->match?->on() === true ? self::provenEmail($claims) : null;
-        $match = $email === null ? null : $this->match?->find($issuer, $email);
+        $match = $email === null ? null : $this->match->find($issuer, $email);
 
         $body = match (true) {
             $link === null && $match !== null => ['linked' => false, 'linkable' => true, 'workspaces' => self::workspacesOf($this->db, $match), 'several' => true],
