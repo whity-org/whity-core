@@ -260,6 +260,44 @@ test('a refusal from the provider round trip is explained on the form', async ()
   window.history.pushState({}, '', '/');
 });
 
+// WHIT-2344: several services, in the order the server sends, the first filled only without the email form.
+test.each([
+  [false, ['default', 'outline']],
+  [true, ['outline', 'outline']],
+])('two services with the email form %s are drawn %j, with the line and link', async (emailSignup, looks) => {
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    json(200, {
+      data: {
+        ...OPEN_INFO.data,
+        email_signup: emailSignup,
+        providers: [
+          { provider_key: 'whity_id', display_name: 'Orbit' },
+          { provider_key: 'google', display_name: 'Google' },
+        ],
+        sign_in_note: { en: 'Used Orbit before? Use it again.' },
+        sign_in_link: { url: '/f/help', text: { en: 'Get help' } },
+      },
+    })
+  );
+  await renderJoin();
+
+  const buttons = await screen.findAllByRole('link', { name: /^Continue with/ });
+  expect(buttons.map((b) => b.textContent)).toEqual(['Continue with Orbit', 'Continue with Google']);
+  expect(buttons.map((b) => b.getAttribute('data-variant'))).toEqual(looks);
+  expect(screen.getByTestId('sign-in-note')).toHaveTextContent('Used Orbit before? Use it again. Get help');
+  expect(screen.getByRole('link', { name: 'Get help' })).toHaveAttribute('href', '/f/help');
+});
+
+test('a refusal stays on the page but is not in the address for the next load', async () => {
+  window.history.pushState({}, '', '/join/example-bakery?sso=domain&add=1&next=/forms/5');
+  (global.fetch as jest.Mock).mockResolvedValueOnce(json(200, { data: { ...OPEN_INFO.data, providers: [] } }));
+  await renderJoin();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('uses an email address this workspace doesn’t accept');
+  expect(window.location.search).toBe('?next=%2Fforms%2F5');
+  window.history.pushState({}, '', '/');
+});
+
 // WHIT-1549: said only when the sign-in service can hold another address.
 test.each([
   ['sso=domain&add=1', true],

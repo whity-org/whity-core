@@ -916,4 +916,33 @@ final class SettingsRegistryTest extends TestCase
         self::assertNull(SettingsRegistry::validate('signup.customer_invites', 'true'));
         self::assertNotNull(SettingsRegistry::validate('signup.customer_invites', '1'));
     }
+
+    /** WHIT-2344: the order, line and link of the sign-in services. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('signInServiceValues')]
+    public function testTheSignInServiceSettingsTakeOnlyWhatAPageMayShow(string $key, string $value, bool $taken): void
+    {
+        self::assertSame($taken, SettingsRegistry::validate($key, $value) === null, $key . ' = ' . $value);
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function signInServiceValues(): iterable
+    {
+        yield 'no order' => ['auth.sign_in_order', '', true];
+        yield 'an order' => ['auth.sign_in_order', 'whity_id,google', true];
+        yield 'one twice' => ['auth.sign_in_order', 'google,google', false];
+        yield 'spaces' => ['auth.sign_in_order', 'google, whity_id', false];
+        yield 'a line' => ['auth.sign_in_note_en', str_repeat('a', 120), true];
+        yield 'an Arabic line' => ['auth.sign_in_note_ar', str_repeat('م', 120), true];
+        yield 'a long line' => ['auth.sign_in_note_ar', str_repeat('م', 121), false];
+        yield 'two lines' => ['auth.sign_in_note_en', "one\ntwo", false];
+        yield 'text that turns round' => ['auth.sign_in_note_en', "a\u{202E}b", false];
+        yield 'link words' => ['auth.sign_in_link_ar', str_repeat('م', 60), true];
+        yield 'long link words' => ['auth.sign_in_link_en', str_repeat('a', 61), false];
+        yield 'no link' => ['auth.sign_in_link_url', '', true];
+        yield 'a page here' => ['auth.sign_in_link_url', '/f/help?a=1', true];
+        yield 'an https address' => ['auth.sign_in_link_url', 'https://help.example.test/start', true];
+        foreach (['http://example.test', '//example.test', '/\\example.test', 'javascript:alert(1)', 'data:text/html,x', 'help', 'https://a:b@example.test', "/x\n", 'https://'] as $address) {
+            yield 'refused: ' . trim($address) => ['auth.sign_in_link_url', $address, false];
+        }
+    }
 }

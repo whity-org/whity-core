@@ -27,7 +27,7 @@ import { PublicOutcome } from '@/components/auth/public-outcome';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
-import { ProviderIcon, providerName, WHITY_ID_ADDRESSES_HREF, type SsoProvider } from '@/components/sso-login-buttons';
+import { readBeside, SignInServices, WHITY_ID_ADDRESSES_HREF, type BesideServices, type SsoProvider } from '@/components/sso-login-buttons';
 import { api } from '@/lib/api/client';
 import { friendCode } from '@/lib/loyalty/friend-code';
 import { formIdFromPath, formSignInHref, readFormSlug } from '@/lib/form-return';
@@ -43,6 +43,8 @@ interface SignupInfo {
   emailSignup: boolean;
   /** The instance's sign-in providers a visitor may join with. */
   providers: JoinProvider[];
+  /** The operator's line and link under them (WHIT-2344). */
+  beside: BesideServices;
   /** The workspace's logo and colour (WHIT-1044); null wears the host's. */
   brand: WorkspaceBrand | null;
 }
@@ -130,6 +132,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
             : null,
           emailSignup: body.data.email_signup !== false,
           providers: Array.isArray(body.data.providers) ? body.data.providers : [],
+          beside: readBeside(body.data),
           brand: body.data.brand ?? null,
         };
         const query = new URLSearchParams(window.location.search);
@@ -143,6 +146,13 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
           setSsoOutcome(outcome);
           setCanAddAddress(outcome === 'domain' && search.get('add') === '1');
           setPhase('form');
+          // WHIT-2344: the refusal stays on the page, and isn't there again after a reload.
+          if (outcome !== null) {
+            query.delete('sso');
+            query.delete('add');
+            const rest = query.toString();
+            window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`);
+          }
         }
       })
       .catch(() => {
@@ -384,20 +394,13 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
           {info.providers.length > 0 && (
             <div className="space-y-3" data-testid="join-providers">
-              {info.providers.map((provider) => (
-                <Button
-                  key={provider.provider_key}
-                  asChild
-                  variant="outline"
-                  className="w-full gap-2"
-                  data-testid={`join-provider-${provider.provider_key}`}
-                >
-                  <a href={joinStartUrl(provider.provider_key, workspace, from.form, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}>
-                    <ProviderIcon providerKey={provider.provider_key} iconUrl={provider.icon_url} />
-                    {t('sso.signInWith', 'Continue with {provider}', { provider: providerName(provider, currentLanguage ?? null) })}
-                  </a>
-                </Button>
-              ))}
+              <SignInServices
+                providers={info.providers}
+                href={(key) => joinStartUrl(key, workspace, from.form, ssoOutcome !== null && PICK_ANOTHER.includes(ssoOutcome))}
+                testId="join-provider"
+                onlyWay={!info.emailSignup}
+                beside={info.beside}
+              />
               {info.emailSignup && (
                 <div className="flex items-center gap-3">
                   <span className="h-px flex-1 bg-border" />

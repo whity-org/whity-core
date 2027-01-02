@@ -61,6 +61,9 @@ import { useHomePath } from '@/lib/branding-context';
  * The strings themselves are seeded in database/migrations/091_seed_auth_translations.php.
  */
 
+/** Signed in at a service, but the list of workspaces couldn't be read: sign in again to choose. */
+const CHOOSE_WORKSPACE = 'choose_workspace';
+
 /**
  * Which translation keys `ssoErrorMessage` below can actually produce.
  *
@@ -184,6 +187,11 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Stable, so a child that re-runs on its onLoaded prop does not loop.
   const [hasProviders, setHasProviders] = useState(false);
+  // WHIT-2344: how many of the services here make a newcomer's workspace; 0 unless all do.
+  const [creating, setCreating] = useState(0);
+  // Why the sign-in at a service didn't work, or what is left to do. On the page
+  // until the person does something, and gone after a reload.
+  const [ssoProblem, setSsoProblem] = useState<string | null>(null);
   // WHIT-1617: signing in with an emailed code, before or instead of a password.
   const [codeSignIn, setCodeSignIn] = useState<Pick<SsoSignInInfo, 'emailCode' | 'botCheck'>>({
     emailCode: false,
@@ -201,6 +209,7 @@ export default function LoginPage() {
     // has none to type.
     if (info.emailCode) setUsingCode(true);
     setHasProviders(info.providers.length > 0);
+    setCreating(info.createsWorkspace ? info.providers.length : 0);
     setPasswordSignIn(info.passwordSignIn);
     setSignUp(info.signUp);
     setInfoLoaded(true);
@@ -303,7 +312,7 @@ export default function LoginPage() {
 
   // Surface the SSO return markers the backend appends on a hosted-login bounce
   // (…/login?sso_error=<reason>, ?sso=select or ?sso=enroll), then strip them from the URL so
-  // a refresh or back-navigation does not re-toast. Runs once on mount.
+  // a refresh or back-navigation does not say it again. Runs once on mount.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ssoError = params.get('sso_error');
@@ -312,7 +321,7 @@ export default function LoginPage() {
       return;
     }
     if (ssoError) {
-      addToast(ssoErrorMessage(t, ssoError), 'error');
+      void Promise.resolve().then(() => setSsoProblem(ssoError));
     } else if (ssoFlow === 'enroll') {
       // Signed in at the provider, and the workspace requires a code app they don't have yet:
       // the same set-up a password sign-in opens. Its token is in a cookie.
@@ -325,11 +334,7 @@ export default function LoginPage() {
       // cookie and show the same picker a password sign-in gets. Not cancelled
       // on cleanup, because the marker is stripped below, so a Strict Mode
       // re-run would never fetch again.
-      const showBounce = () =>
-        addToast(
-          t('sso.multipleWorkspaces', 'Your account has multiple workspaces — sign in to choose one.'),
-          'info'
-        );
+      const showBounce = () => setSsoProblem(CHOOSE_WORKSPACE);
       api.GET('/api/v1/auth/select-tenant')
         .then(({ data, response }) => {
           const body = (response.ok ? data ?? null : null) as { data?: { memberships?: unknown } } | null;
@@ -346,7 +351,7 @@ export default function LoginPage() {
     params.delete('sso');
     const query = params.toString();
     window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
-  }, [addToast, t]);
+  }, []);
 
   const validateFields = (): boolean => {
     const errors: { email?: string; password?: string } = {};
@@ -395,6 +400,7 @@ export default function LoginPage() {
 
     setIsSubmitting(true);
     setLoginError(null);
+    setSsoProblem(null);
     try {
       // Check for 2FA requirement first
       enrolledBy.current = 'password';
@@ -755,7 +761,17 @@ export default function LoginPage() {
               <AlertDescription>{loginError}</AlertDescription>
             </Alert>
           )}
+          {ssoProblem !== null && loginError === null && (
+            <Alert variant={ssoProblem === CHOOSE_WORKSPACE ? 'info' : 'destructive'} data-testid="login-sso-problem">
+              <AlertDescription>
+                {ssoProblem === CHOOSE_WORKSPACE
+                  ? t('sso.multipleWorkspaces', 'Your account has multiple workspaces — sign in to choose one.')
+                  : ssoErrorMessage(t, ssoProblem)}
+              </AlertDescription>
+            </Alert>
+          )}
           <SsoLoginButtons
+            codeForm
             form={returnTo.form ?? undefined}
             next={returnTo.next ?? undefined}
             choose={returnTo.choose}
@@ -773,12 +789,11 @@ export default function LoginPage() {
               )}
             </p>
           )}
-          {!passwordSignIn && !codeSignIn.emailCode && returnTo.form === null && (
+          {!passwordSignIn && !codeSignIn.emailCode && returnTo.form === null && creating > 0 && (
             <p className="text-center text-sm text-muted-foreground" data-testid="provider-only-note">
-              {t(
-                'login.providerOnly.note',
-                'New here? The same button creates your account and your workspace.'
-              )}
+              {creating > 1
+                ? t('login.providerOnly.noteMany', 'New here? Each of these buttons creates your account and your workspace.')
+                : t('login.providerOnly.note', 'New here? The same button creates your account and your workspace.')}
             </p>
           )}
           {codeSignIn.emailCode && usingCode && (
@@ -796,7 +811,10 @@ export default function LoginPage() {
                 onStep={setCodeStep}
                 onPassword={passwordSignIn ? () => setUsingCode(false) : undefined}
                 initialEmail={email}
-                onEmailChange={setEmail}
+                onEmailChange={(value) => {
+                  setEmail(value);
+                  setSsoProblem(null);
+                }}
                 wide
                 onDone={handleEmailCode}
               />
@@ -848,6 +866,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
+                  setSsoProblem(null);
                   if (fieldErrors.email) {
                     setFieldErrors({ ...fieldErrors, email: undefined });
                   }
@@ -872,6 +891,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
+                  setSsoProblem(null);
                   if (fieldErrors.password) {
                     setFieldErrors({ ...fieldErrors, password: undefined });
                   }

@@ -104,6 +104,35 @@ export function IdentityLinkCard() {
 
   if (!loaded || (providers.length === 0 && linked.length === 0)) return null;
 
+  // WHIT-2344: with several services, say which one; with one, "the provider" is clear.
+  const several = new Set([...providers, ...addressProviders].map((p) => p.provider_key)).size > 1;
+  const about = several ? providers.find((p) => p.provider_key === searchParams.get('provider')) : undefined;
+  const provider = about ? providerName(about, language) : '';
+  const namedText: Record<string, string> = {
+    linked: linkOnly
+      ? t(
+          'identityLink.named.linkOnly',
+          '{provider} is linked. AI apps that sign in with it can now work for you here. You keep signing in to this site as you do now.',
+          { provider },
+        )
+      : t('identityLink.named.linked', '{provider} is linked. You can now sign in with it too.', { provider }),
+    taken: t(
+      'identityLink.named.taken',
+      'That {provider} account is already linked to someone else here. Sign in there with a different account and try again.',
+      { provider },
+    ),
+    already_linked: t(
+      'identityLink.named.alreadyLinked',
+      'You already have an account at {provider} linked. Remove it first to link a different one.',
+      { provider },
+    ),
+    provider_unavailable: t(
+      'identityLink.named.unavailable',
+      '{provider} can’t be reached right now. Try again in a few minutes.',
+      { provider },
+    ),
+    failed: t('identityLink.named.failed', '{provider} wasn’t linked. Try again.', { provider }),
+  };
   const outcomeText: Record<string, string> = {
     linked: linkOnly
       ? t(
@@ -128,6 +157,8 @@ export function IdentityLinkCard() {
   };
   const linkedKeys = new Set(linked.filter((row) => !row.from_workspace).map((row) => row.provider_key));
   const unlinkedProviders = providers.filter((p) => !linkedKeys.has(p.provider_key));
+  // The hint after a one-time link asks for Whity ID, so that is the main button then.
+  const mainKey = (fromOperatorLink && unlinkedProviders.find((p) => p.provider_key === 'whity_id') ? 'whity_id' : unlinkedProviders[0]?.provider_key) ?? null;
   const providerOf = (row: LinkedIdentity) =>
     (row.from_workspace ? addressProviders : [...providers, ...addressProviders]).find((p) => p.provider_key === row.provider_key);
   const nameOf = (row: LinkedIdentity) => {
@@ -156,7 +187,7 @@ export function IdentityLinkCard() {
       <CardContent className="space-y-4">
         {outcome && outcomeText[outcome] && (
           <Alert variant={outcome === 'linked' ? 'default' : 'destructive'} data-testid="identity-link-outcome">
-            <AlertDescription>{outcomeText[outcome]}</AlertDescription>
+            <AlertDescription>{(about && namedText[outcome]) || outcomeText[outcome]}</AlertDescription>
           </Alert>
         )}
         {fromOperatorLink && !linkOnly && !outcome && unlinkedProviders.length > 0 && (
@@ -197,11 +228,11 @@ export function IdentityLinkCard() {
           </ul>
         )}
 
-        {unlinkedProviders.map((p, index) => (
+        {unlinkedProviders.map((p) => (
           <Button
             key={p.provider_key}
             asChild
-            variant={index === 0 ? 'default' : 'outline'}
+            variant={p.provider_key === mainKey ? 'default' : 'outline'}
             className="w-full sm:w-auto"
           >
             <a href={`/api/v1/auth/sso/${encodeURIComponent(p.provider_key)}/start?link=1`}>

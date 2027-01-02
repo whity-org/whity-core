@@ -1047,6 +1047,132 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM external_identities'));
     }
 
+    // ── several services beside each other (WHIT-2344) ───────────────────────
+
+    /** A second provider of the operator's, `orbit` by name, at its own issuer. */
+    private function secondProvider(int $tenantId = 0): int
+    {
+        return (new IdentityProviderRepository($this->pdo))->insert($tenantId, [
+            'provider_key' => 'whity_id', 'display_name' => 'Orbit', 'client_id' => self::CLIENT_ID,
+            'client_secret_encrypted' => null, 'issuer' => 'https://orbit.example.test',
+            'discovery_url' => null, 'scopes' => 'openid email profile', 'enabled' => true,
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function signInPage(?string $host = null): array
+    {
+        $_GET = [];
+
+        return json_decode($this->handler->providers(new Request('GET', '/api/v1/auth/sso/providers', $host === null ? [] : ['Host' => $host], ''))->getBody(), true);
+    }
+
+    public function testTheOperatorsOrderHoldsOnEveryPageAndEmptyIsTheOrderThereWas(): void
+    {
+        $this->secondProvider();
+        $this->secondProvider($this->tenantId);
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        $keys = fn (?string $host = null): array => array_column($this->signInPage($host)['data'], 'provider_key');
+        $join = fn (): array => array_column((new \Whity\Core\Signup\JoinProviders(new IdentityProviderRepository($this->pdo), $this->settings))->list(), 'provider_key');
+
+        self::assertSame(['google', 'whity_id'], $keys());
+        self::assertSame(['google', 'whity_id'], $join());
+
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SIGN_IN_ORDER, 'whity_id,google');
+        self::assertSame(['whity_id', 'google'], $keys());
+        self::assertSame(['whity_id', 'google'], $join());
+        self::assertSame(['whity_id', 'google'], $keys('app.test'), 'a workspace with its own providers');
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+        self::assertSame(['Orbit', 'Google'], $this->offered('app.test'), 'My settings');
+
+        // One the order doesn't name comes last, and one that is gone changes nothing.
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SIGN_IN_ORDER, 'microsoft,whity_id');
+        self::assertSame(['whity_id', 'google'], $keys());
+    }
+
+    public function testTheLineAndTheLinkAreNullUntilTheOperatorWritesThem(): void
+    {
+        $page = $this->signInPage();
+        self::assertNull($page['sign_in_note']);
+        self::assertNull($page['sign_in_link']);
+
+        $this->settings->setGlobal('auth.sign_in_note_ar', 'استخدمت مدار من قبل؟');
+        $this->settings->setGlobal('auth.sign_in_link_url', '/f/help');
+        self::assertSame(['ar' => 'استخدمت مدار من قبل؟'], $this->signInPage()['sign_in_note']);
+        self::assertNull($this->signInPage()['sign_in_link'], 'an address without words');
+
+        $this->settings->setGlobal('auth.sign_in_link_en', 'Get help');
+        $link = ['url' => '/f/help', 'text' => ['en' => 'Get help']];
+        self::assertSame($link, $this->signInPage()['sign_in_link']);
+        self::assertSame(
+            ['sign_in_note' => ['ar' => 'استخدمت مدار من قبل؟'], 'sign_in_link' => $link],
+            (new \Whity\Core\Signup\JoinProviders(new IdentityProviderRepository($this->pdo), $this->settings))->beside(),
+        );
+    }
+
+    public function testAnAddressWrittenPastTheCheckIsNotShown(): void
+    {
+        $this->settings->setGlobal('auth.sign_in_link_en', 'Get help');
+        (new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo))->set('auth.sign_in_link_url', 'javascript:alert(1)');
+
+        self::assertNull($this->signInPage()['sign_in_link']);
+    }
+
+    public function testAServiceSaysItMakesAWorkspaceOnlyWhereItDoes(): void
+    {
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        self::assertSame([false], array_column($this->signInPage()['data'], 'creates_workspace'), 'nothing makes workspaces here');
+
+        $args = $this->handlerArgsWithReauth();
+        $this->handler = new SsoAuthHandler(...$args + ['workspaces' => new \Whity\Core\Tenant\FederatedWorkspaceProvisioner($this->pdo, $this->settings)]);
+        self::assertSame([false], array_column($this->signInPage()['data'], 'creates_workspace'), 'the operator keeps it off');
+
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_SELF_PROVISION_WORKSPACE, 'true');
+        self::assertSame([true], array_column($this->signInPage()['data'], 'creates_workspace'));
+        self::assertSame([false], array_column($this->signInPage('app.test')['data'], 'creates_workspace'), "a workspace's own provider never does");
+    }
+
+    public function testEachOfTwoServicesIsLinkedByItselfAndTheResultNamesIt(): void
+    {
+        $this->secondProvider();
+        $links = new ExternalIdentityRepository($this->pdo);
+        // The other service is linked already, for the same person.
+        $links->link($this->profileId, 'whity_id', 'https://orbit.example.test', 'orbit-1', 'alice@acme.test');
+
+        $this->primeLinkFlow();
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+
+        self::assertStringEndsWith('/settings/security?identity_link=linked&provider=google', $this->location($res));
+        self::assertSame(['google', 'whity_id'], $this->linkedKeys());
+
+        // A second account at the same service is refused, and both links stay.
+        $this->primeLinkFlow('wid-sub-2');
+        $again = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+        self::assertStringEndsWith('identity_link=already_linked&provider=google', $this->location($again));
+        self::assertSame(['google', 'whity_id'], $this->linkedKeys());
+    }
+
+    /** @return list<string> */
+    private function linkedKeys(): array
+    {
+        $keys = array_map(static fn (array $row): string => (string) $row['provider_key'], array_values((new ExternalIdentityRepository($this->pdo))->findByProfileId($this->profileId)));
+        sort($keys);
+
+        return $keys;
+    }
+
+    public function testALinkThatDoesNotStartNamesTheServiceAndTheNextRequestDoesNot(): void
+    {
+        $handler = $this->linkHandler();
+        $_GET = ['link' => '1'];
+        $res = $handler->start(new Request('GET', '/api/v1/auth/sso/google/start', [], ''), ['provider' => 'google']);
+        self::assertStringEndsWith('identity_link=sign_in_first&provider=google', $this->location($res));
+
+        $_GET = [];
+        $_COOKIE = [];
+        self::assertStringNotContainsString('provider=', $this->location($handler->callback(new Request('GET', '/x', [], ''), ['provider' => 'google'])));
+    }
+
     // ── headless frontend (WHIT-693) ──────────────────────────────────────────
 
     public function testHeadlessFrontendReceivesTheRedirectsWhileTheCallbackStaysOnTheBackend(): void

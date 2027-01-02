@@ -163,13 +163,16 @@ test.describe('SSO login button + return markers (unauthenticated)', () => {
     await expect(button).toHaveAttribute('href', '/api/v1/auth/sso/microsoft/start');
   });
 
-  test('surfaces an sso_error marker as a friendly toast and strips it from the URL', async ({
+  test('keeps an sso_error on the page in plain words and strips it from the URL', async ({
     page,
   }) => {
     await page.goto('/login?sso_error=denied');
     await expect(page.getByText('Sign-in was cancelled.')).toBeVisible();
-    // The marker is removed so a refresh/back does not re-toast.
+    // The marker is removed, so a reload does not say it again.
     await expect(page).toHaveURL(/\/login$/);
+    await page.reload();
+    await expect(page.getByTestId('sso-start-microsoft')).toBeVisible();
+    await expect(page.getByText('Sign-in was cancelled.')).toHaveCount(0);
   });
 
   test('the Next proxy RELAYS SSO redirects to the browser (does not follow them)', async ({
@@ -185,6 +188,50 @@ test.describe('SSO login button + return markers (unauthenticated)', () => {
     });
     expect(res.status(), 'proxy must relay the backend 302, not follow it').toBe(302);
     expect(res.headers()['location']).toContain('/login?sso_error=');
+  });
+});
+
+test.describe('The order of the sign-in services (WHIT-2344)', () => {
+  test.use({ storageState: systemStatePath });
+
+  const ours = ['microsoft', 'oidc'];
+  const clean = async (baseURL: string) => {
+    const api = await createAuthedApi(baseURL, SYSTEM_ADMIN);
+    for (const key of ours) await deleteProvidersByKey(api, key);
+    await api.patch('/api/v1/settings/global', { data: { settings: { 'auth.sign_in_order': '', 'auth.sign_in_note_en': '' } } });
+    return api;
+  };
+
+  test.beforeAll(async ({ baseURL }) => {
+    if (!baseURL) throw new Error('baseURL required');
+    const api = await clean(baseURL);
+    for (const key of ours) {
+      const res = await api.post('/api/v1/identity-providers', {
+        data: { provider_key: key, display_name: `E2E ${key}`, client_id: 'e2e', issuer: 'https://id.example.com', enabled: true },
+      });
+      expect(res.status()).toBe(201);
+    }
+    await api.dispose();
+  });
+  test.afterAll(async ({ baseURL }) => {
+    if (baseURL) await (await clean(baseURL)).dispose();
+  });
+
+  test('the operator moves one up with the keyboard, and the sign-in page follows', async ({ page, browser, baseURL }) => {
+    await page.goto('/admin/settings/sso');
+    await page.getByRole('button', { name: 'Move up: E2E oidc' }).press('Enter');
+    await page.getByLabel('Line under the buttons, in English').fill('Used this before? Use it again.');
+    const card = page.getByTestId('sign-in-services-card');
+    await card.getByRole('button', { name: 'Save' }).click();
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const login = await visitor.newPage();
+    await login.goto('/login');
+    await expect(login.getByTestId('sign-in-note')).toHaveText('Used this before? Use it again.');
+    const shown = await login.locator('[data-testid^="sso-start-"]').evaluateAll((all) => all.map((a) => a.getAttribute('data-testid')));
+    expect(shown.filter((id) => ours.some((key) => id === `sso-start-${key}`))).toEqual(['sso-start-oidc', 'sso-start-microsoft']);
+    await visitor.close();
   });
 });
 
