@@ -11515,6 +11515,26 @@ export interface paths {
         patch: operations["patch_api_v1_identity_providers_id"];
         trace?: never;
     };
+    "/api/v1/identity/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people the sign-in provider may know, a page at a time
+         * @description Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the system workspace, or a service account.
+         */
+        get: operations["get_api_v1_identity_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/from/{source}/{file}": {
         parameters: {
             query?: never;
@@ -17240,6 +17260,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a person who agreed at the sign-in provider, so their AI apps work here
+         * @description Called by the authorization server with `Authorization: Bearer <assertion>` and no body: a JWT as for the workspace list, with header `typ` `whity-link+jwt`, `aud` exactly APP_URL + /api/v1/oauth/link, `exp` at most 60 seconds after `iat`, a `jti` of at most 64 characters that works once, `sub`, `email` and `email_verified: true`. The account is linked when the address safely belongs to one person here. `linked: false` never says why. After a 503 call again with a new `jti`.
+         */
+        post: operations["post_api_v1_oauth_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/workspaces": {
         parameters: {
             query?: never;
@@ -17249,7 +17289,7 @@ export interface paths {
         };
         /**
          * List the workspaces of a person, for the consent screen of the OAuth authorization server
-         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
+         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. While the operator lets people be matched by email, the assertion may carry `email` with `email_verified: true`; an unlinked subject who can be matched is `linked: false` with `linkable: true` and their workspaces, and nothing is saved. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
          */
         get: operations["get_api_v1_oauth_workspaces"];
         put?: never;
@@ -23536,6 +23576,23 @@ export interface paths {
         patch: operations["patch_api_v1_settings"];
         trace?: never;
     };
+    "/api/v1/settings/ai-app-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only) */
+        get: operations["get_api_v1_settings_ai_app_match"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/customer-area": {
         parameters: {
             query?: never;
@@ -28487,6 +28544,27 @@ export interface components {
         AgentUnassignResponse: {
             data: {
                 revokedCredentials: number;
+            };
+        };
+        AiAppMatchCounts: {
+            /** @description People whose name, email address and language the provider could read. */
+            shared: number;
+            match: number;
+            linked: number;
+            by_hand: {
+                operator: number;
+                administrator: number;
+                two_step: number;
+                other_account: number;
+                address: number;
+            };
+        };
+        AiAppMatchCountsResponse: {
+            data: {
+                /** @description Whether AI apps sign in at a provider here at all. */
+                provider: boolean;
+                members: components["schemas"]["AiAppMatchCounts"];
+                members_customers: components["schemas"]["AiAppMatchCounts"];
             };
         };
         AiUsageCounts: {
@@ -37826,6 +37904,16 @@ export interface components {
                 purpose?: string | null;
             };
         };
+        IdentityPeopleResponse: {
+            people: components["schemas"]["IdentityPerson"][];
+            next: string | null;
+        };
+        IdentityPerson: {
+            id: string;
+            name: string;
+            email: string;
+            language: string | null;
+        };
         IdentityProvider: {
             id: number;
             tenant_id: number;
@@ -40407,6 +40495,8 @@ export interface components {
             linked_at: string;
             last_login_at?: string | null;
             from_workspace: boolean;
+            /** @description AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now. */
+            stopped: boolean;
         };
         MeIdentityListResponse: {
             data: components["schemas"]["MeIdentity"][];
@@ -41334,6 +41424,9 @@ export interface components {
             /** @enum {string} */
             push: "on" | "off" | "some";
         };
+        OAuthLinkResponse: {
+            linked: boolean;
+        };
         OAuthWorkspace: {
             id: number;
             name: string;
@@ -41343,6 +41436,8 @@ export interface components {
             linked: boolean;
             workspaces: components["schemas"]["OAuthWorkspace"][];
             several: boolean;
+            /** @description Only ever true, and only there, when the person can be matched by email: call the link route after they agree. */
+            linkable?: boolean;
         };
         OfferedProduct: {
             key: string;
@@ -113463,6 +113558,85 @@ export interface operations {
             };
         };
     };
+    get_api_v1_identity_people: {
+        parameters: {
+            query?: {
+                /** @description The `next` of the page before. */
+                after?: string;
+                /** @description People on a page, at most 200, which is also the default. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of people, in a steady order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityPeopleResponse"];
+                };
+            };
+            /** @description after or limit is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid or expired assertion */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description OAuth is not configured, or the operator does not match people by email */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_imports_from_source_file: {
         parameters: {
             query?: never;
@@ -144370,6 +144544,80 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_oauth_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the person is linked now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthLinkResponse"];
+                };
+            };
+            /** @description Missing, invalid, expired or used assertion */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description OAuth is not configured, or the operator does not match people by email */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing was saved; try again with a new assertion */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -177283,6 +177531,71 @@ export interface operations {
             };
             /** @description Validation failed (unknown key or invalid value) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_settings_ai_app_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts, without names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAppMatchCountsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

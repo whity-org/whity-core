@@ -101,6 +101,10 @@ final class McpExposureTest extends TestCase
             'DELETE /api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}',
             // WHIT-802: the authorization server's workspace lookup.
             'GET /api/oauth/workspaces',
+            // WHIT-2340: the sign-in provider's own calls, and the operator's counts.
+            'POST /api/oauth/link',
+            'GET /api/identity/people',
+            'GET /api/settings/ai-app-match',
             // WHIT-1519: only a person signs a workspace up to a platform, or takes it off one.
             'POST /api/platform/signup/{handle:[a-z0-9-]+}',
             'POST /api/platform/signup/{handle:[a-z0-9-]+}/uploads',

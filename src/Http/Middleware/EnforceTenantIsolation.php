@@ -221,6 +221,11 @@ class EnforceTenantIsolation
         // server to server BEFORE any tenant is chosen (choosing one is what it
         // is for); the handler verifies the issuer-signed assertion itself.
         '/api/v1/oauth/workspaces',
+        // WHIT-2340: the same server links a person who agreed there, and reads
+        // whom it may know. About a person in every workspace; each handler
+        // verifies the issuer-signed assertion itself, and is off by default.
+        '/api/v1/oauth/link',
+        '/api/v1/identity/people',
         // WHIT-1635: Whity ID pushes account events (closed, reopened,
         // deleted). Server to server, about a person in every workspace at
         // once; the handler verifies the issuer-signed event itself.

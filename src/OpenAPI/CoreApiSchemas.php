@@ -731,7 +731,9 @@ final class CoreApiSchemas
                     . 'APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the '
                     . 'person at the issuer. The person is found through their global single sign-on link. Only '
                     . 'active memberships are listed, never the system workspace, in workspace id order. An '
-                    . 'unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a '
+                    . 'unlinked subject is `linked: false` with no workspaces. While the operator lets people be matched by '
+                    . 'email, the assertion may carry `email` with `email_verified: true`; an unlinked subject who can be '
+                    . 'matched is `linked: false` with `linkable: true` and their workspaces, and nothing is saved. `several` is true: this instance keeps a '
                     . 'token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
@@ -739,6 +741,59 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Whether the subject is linked, and its active workspaces', 'OAuthWorkspacesResponse'),
                     401 => self::errorResponse('Missing, invalid or expired assertion'),
                     404 => self::errorResponse('OAuth is not configured on this instance'),
+                    429 => self::errorResponse('Too many requests'),
+                ],
+            ],
+        ];
+
+        // POST /api/oauth/link, GET /api/identity/people — OAuthPeopleHandler
+        // (WHIT-2340). The same machine caller and trust as the route above,
+        // while the operator lets people be matched by email.
+        $oauthLinkRoute = [
+            'method' => 'POST',
+            'path' => '/api/oauth/link',
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'Link a person who agreed at the sign-in provider, so their AI apps work here',
+                'description' => 'Called by the authorization server with `Authorization: Bearer <assertion>` and no body: a '
+                    . 'JWT as for the workspace list, with header `typ` `whity-link+jwt`, `aud` exactly APP_URL + '
+                    . '/api/v1/oauth/link, `exp` at most 60 seconds after `iat`, a `jti` of at most 64 characters that works '
+                    . 'once, `sub`, `email` and `email_verified: true`. The account is linked when the address safely belongs '
+                    . 'to one person here. `linked: false` never says why. After a 503 call again with a new `jti`.',
+                'tags' => ['auth'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('Whether the person is linked now', 'OAuthLinkResponse'),
+                    401 => self::errorResponse('Missing, invalid, expired or used assertion'),
+                    404 => self::errorResponse('OAuth is not configured, or the operator does not match people by email'),
+                    429 => self::errorResponse('Too many requests'),
+                    503 => self::errorResponse('Nothing was saved; try again with a new assertion'),
+                ],
+            ],
+        ];
+        $identityPeopleRoute = [
+            'method' => 'GET',
+            'path' => '/api/identity/people',
+            'requiredRole' => null,
+            'requiredPermission' => null,
+            'schema' => [
+                'summary' => 'List the people the sign-in provider may know, a page at a time',
+                'description' => 'Called by the authorization server with a JWT as for the workspace list, with header `typ` '
+                    . '`whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active '
+                    . 'people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the '
+                    . 'system workspace, or a service account.',
+                'tags' => ['auth'],
+                'mcp' => ['expose' => false],
+                'parameters' => [
+                    self::queryParam('after', 'string', 'The `next` of the page before.'),
+                    self::queryParam('limit', 'integer', 'People on a page, at most 200, which is also the default.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('A page of people, in a steady order', 'IdentityPeopleResponse'),
+                    400 => self::errorResponse('after or limit is not valid'),
+                    401 => self::errorResponse('Missing, invalid or expired assertion'),
+                    404 => self::errorResponse('OAuth is not configured, or the operator does not match people by email'),
                     429 => self::errorResponse('Too many requests'),
                 ],
             ],
@@ -762,6 +817,8 @@ final class CoreApiSchemas
             $regenerateCodesRoute,
             $statusRoute,
             $oauthWorkspacesRoute,
+            $oauthLinkRoute,
+            $identityPeopleRoute,
         ];
     }
 
@@ -4777,6 +4834,15 @@ final class CoreApiSchemas
                     409 => self::errorResponse('A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)'),
                 ] + self::authErrors(),
             ]),
+            // WHIT-2340: in numbers, what matching people by email for AI apps would do.
+            self::permissionRoute('GET', '/api/settings/ai-app-match', 'settings:manage', [
+                'summary' => 'Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only)',
+                'tags' => ['settings'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The counts, without names', 'AiAppMatchCountsResponse'),
+                ] + self::authErrors(),
+            ]),
             // No single required permission — each tab is individually RBAC-
             // filtered server-side, mirroring GET /api/navigation.
             [
@@ -6248,7 +6314,21 @@ final class CoreApiSchemas
                 'linked' => self::bool(),
                 'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('OAuthWorkspace')],
                 'several' => self::bool(),
+                'linkable' => ['type' => 'boolean', 'description' => 'Only ever true, and only there, when the person can be matched by email: call the link route after they agree.'],
             ], ['linked', 'workspaces', 'several']),
+
+            // POST /api/oauth/link, GET /api/identity/people (OAuthPeopleHandler, WHIT-2340)
+            'OAuthLinkResponse' => self::object(['linked' => self::bool()], ['linked']),
+            'IdentityPerson' => self::object([
+                'id' => self::str(),
+                'name' => self::str(),
+                'email' => self::str(),
+                'language' => self::str(true),
+            ], ['id', 'name', 'email', 'language']),
+            'IdentityPeopleResponse' => self::object([
+                'people' => ['type' => 'array', 'items' => SchemaBuilder::ref('IdentityPerson')],
+                'next' => self::str(true),
+            ], ['people', 'next']),
 
             // POST /api/auth/2fa/setup — 200 response (TwoFactorHandler::setup)
             'TwoFaSetupResponse' => self::object([
@@ -6703,7 +6783,8 @@ final class CoreApiSchemas
                 'last_login_at' => self::str(true),
                 // True for a workspace's own provider, false for the server's.
                 'from_workspace' => self::bool(),
-            ], ['id', 'provider_key', 'linked_at', 'from_workspace']),
+                'stopped' => ['type' => 'boolean', 'description' => 'AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now.'],
+            ], ['id', 'provider_key', 'linked_at', 'from_workspace', 'stopped']),
             'MeIdentityListResponse' => self::listEnvelope('MeIdentity'),
 
             // One of the caller's own email addresses (WC-54fb5c37).
@@ -15912,6 +15993,24 @@ final class CoreApiSchemas
                 'overridden' => ['type' => 'array', 'items' => self::str()],
                 'tenant_overridable' => self::bool(),
             ], ['effective', 'registry', 'overridden', 'tenant_overridable'])),
+            // GET /api/settings/ai-app-match (WHIT-2340)
+            'AiAppMatchCountsResponse' => self::dataEnvelope(self::object([
+                'provider' => ['type' => 'boolean', 'description' => 'Whether AI apps sign in at a provider here at all.'],
+                'members' => SchemaBuilder::ref('AiAppMatchCounts'),
+                'members_customers' => SchemaBuilder::ref('AiAppMatchCounts'),
+            ], ['provider', 'members', 'members_customers'])),
+            'AiAppMatchCounts' => self::object([
+                'shared' => ['type' => 'integer', 'description' => 'People whose name, email address and language the provider could read.'],
+                'match' => self::int(),
+                'linked' => self::int(),
+                'by_hand' => self::object([
+                    'operator' => self::int(),
+                    'administrator' => self::int(),
+                    'two_step' => self::int(),
+                    'other_account' => self::int(),
+                    'address' => self::int(),
+                ], ['operator', 'administrator', 'two_step', 'other_account', 'address']),
+            ], ['shared', 'match', 'linked', 'by_hand']),
             // GET /api/settings/global — the global defaults plus registry shape.
             'GlobalSettingsResponse' => self::dataEnvelope(self::object([
                 'global' => SchemaBuilder::ref('SettingsValueMap'),

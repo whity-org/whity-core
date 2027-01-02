@@ -9924,7 +9924,11 @@ $router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/owners/{profil
 // 13g. Authenticated "connected accounts" management (WC-f3b17bd2): the caller
 // lists / unlinks their own federated identities. Self-authenticating via the
 // access token (cookie or Bearer), scoped to the caller's profile.
-$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService, $auditLogger);
+// WHIT-2340: the operator may let the provider match people by email, for AI
+// apps. One rule for the question, the link, whether a made link still counts, and the
+// counts on the settings page.
+$aiAppMatch = new \Whity\Core\Identity\AiAppMatch($db->getPdo(), $roleChecker, $twoFactorPolicyResolver);
+$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService, $auditLogger, $aiAppMatch);
 $router->register('GET',    '/api/me/identities',            [$meIdentitiesHandler, 'list'],   null);
 $router->register('DELETE', '/api/me/identities/{id:\d+}',   [$meIdentitiesHandler, 'unlink'], null);
 
@@ -10689,6 +10693,7 @@ $mcpOAuthVerifier = \Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier::fromEnv(
     $db->getPdo(),
     $mcpWorkspaceChoices,
     $mcpOAuthIssuer,
+    $aiAppMatch,
 );
 // WHIT-802: the authorization server asks which workspaces a person belongs to,
 // for its consent screen, with an assertion signed by the same key. No RBAC:
@@ -10700,8 +10705,23 @@ $mcpOAuthWorkspacesHandler = \Whity\Mcp\Auth\OAuth\OAuthWorkspacesHandler::fromE
     $mcpOAuthJwks,
     $db->getPdo(),
     $mcpOAuthIssuer,
+    $aiAppMatch,
 );
 $router->register('GET', '/api/oauth/workspaces', [$mcpOAuthWorkspacesHandler, 'list']);
+$mcpOAuthPeopleHandler = \Whity\Mcp\Auth\OAuth\OAuthPeopleHandler::fromEnv(
+    $mcpProtectedResource,
+    (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
+    new \Whity\Core\Http\HttpFetcher(),
+    $mcpOAuthJwks,
+    $db->getPdo(),
+    $aiAppMatch,
+    $mcpOAuthIssuer,
+    $auditLogger,
+);
+$router->register('POST', '/api/oauth/link', [$mcpOAuthPeopleHandler, 'link']);
+$router->register('GET', '/api/identity/people', [$mcpOAuthPeopleHandler, 'people']);
+$aiAppMatchHandler = new \Whity\Api\AiAppMatchApiHandler($aiAppMatch, $roleChecker, $mcpOAuthIssuer);
+$router->register('GET', '/api/settings/ai-app-match', [$aiAppMatchHandler, 'counts'], null, null, CorePermissions::SETTINGS_MANAGE);
 // WHIT-1635: Whity ID pushes a signed event when a person closes, reopens or
 // deletes their account (RFC 8935). Closing ends their sessions here; deleting
 // removes the sign-in link. The issuer's key is the authorisation; 404 while
@@ -11178,7 +11198,7 @@ $walletIssuers->setWorkspaceGate($pluginLoader);
     $mcpOAuthIssuer,
 ));
 \Whity\register_service(\Whity\Sdk\Billing\PlanCatalogue::class, new \Whity\Core\Plan\HostPlanCatalogue($db->getPdo()));
-\Whity\register_service(\Whity\Sdk\Identity\LinkedPeople::class, new \Whity\Core\Identity\HostLinkedPeople($db->getPdo(), $roleChecker));
+\Whity\register_service(\Whity\Sdk\Identity\LinkedPeople::class, new \Whity\Core\Identity\HostLinkedPeople($db->getPdo(), $roleChecker, $aiAppMatch));
 // The one plugin that sells store licences (SDK 1.86, WHIT-1013). The store resolves
 // the host's object, never a plugin's, so no other plugin can answer in its place.
 $hostLicenceSales = new \Whity\Core\Billing\HostLicenceSales($logger);

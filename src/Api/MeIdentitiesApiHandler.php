@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Identity\AiAppMatch;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Request;
@@ -36,6 +37,8 @@ final class MeIdentitiesApiHandler
         private readonly ?\Whity\Core\Settings\SettingsService $settings = null,
         // WHIT-357: unlinking a sign-in account is on the trail. Null in tests.
         private readonly ?AuditLoggerInterface $audit = null,
+        // WHIT-2340: says which links AI apps can't use any more.
+        private readonly ?AiAppMatch $match = null,
     ) {
     }
 
@@ -47,7 +50,7 @@ final class MeIdentitiesApiHandler
         }
 
         $rows = array_map(
-            static fn(array $r): array => [
+            fn(array $r): array => [
                 'id'            => $r['id'],
                 'provider_key'  => $r['provider_key'],
                 'email'         => $r['email'],
@@ -56,6 +59,8 @@ final class MeIdentitiesApiHandler
                 // A workspace's own provider may share its key with the
                 // server's; only the server's can be linked from settings.
                 'from_workspace' => $r['provider_id'] !== null,
+                // Made because an address matched, and its person must link by hand now.
+                'stopped'        => $this->match !== null && !$this->match->holds($r),
             ],
             $this->identities->findByProfileId($profileId),
         );
