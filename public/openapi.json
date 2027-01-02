@@ -17135,6 +17135,20 @@
                 "tags": [
                     "sso"
                 ],
+                "parameters": [
+                    {
+                        "name": "link",
+                        "in": "query",
+                        "required": false,
+                        "description": "`1` lists what the signed-in person may link to their account from Settings: the server's own providers, whichever workspace owns the address. Empty without a session that may link. Left out, the providers of the sign-in page at this address.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1"
+                            ]
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "Enabled providers (empty when SSO is disabled)",
@@ -234413,12 +234427,16 @@
                     "last_login_at": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "from_workspace": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "id",
                     "provider_key",
-                    "linked_at"
+                    "linked_at",
+                    "from_workspace"
                 ]
             },
             "MeIdentityListResponse": {

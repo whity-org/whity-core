@@ -1242,7 +1242,8 @@ final class SsoAuthHandler
      * /start does) and returns only display-safe fields — provider_key,
      * display_name, and the provider's own brand (WHIT-1595): display_names
      * ({language: name}) and icon_url — NEVER client_id/secret/issuer. Returns an empty list when SSO
-     * is globally disabled, so the login UI shows no buttons.
+     * is globally disabled, so the login UI shows no buttons. With `?link=1` it
+     * lists what the signed-in person may link instead (see linkProviders()).
      */
     public function providers(Request $request): Response
     {
@@ -1267,8 +1268,31 @@ final class SsoAuthHandler
 
         return Response::json(['data' => array_map(
             static fn (array $provider): array => ['display_names' => (object) $provider['display_names']] + $provider,
-            $this->signInProviders($request)
+            $this->query('link') === '1' ? $this->linkProviders($request) : $this->signInProviders($request)
         )] + $rest);
+    }
+
+    /**
+     * What Settings › Security offers to link (`?link=1`): the operator's
+     * providers, whichever workspace owns the address, because `/start?link=1`
+     * uses only those. Nothing for somebody that flow would refuse, nor on a
+     * workspace's address other than the server's own: the provider sends the
+     * browser back to the server's address, where neither the signed flow
+     * cookie nor the session of this one exists, so linking could not finish.
+     *
+     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}>
+     */
+    private function linkProviders(Request $request): array
+    {
+        if (!$this->ssoEnabled() || $this->linkTarget() === null) {
+            return [];
+        }
+        $host = strtolower((string) preg_replace('/:\d+$/', '', \Whity\Core\Http\RequestHost::fromRequest($request)));
+        if ($this->resolveTenantId($request) !== 0 && $host !== strtolower((string) parse_url($this->appUrl, PHP_URL_HOST))) {
+            return [];
+        }
+
+        return $this->enabledProviders(0);
     }
 
     /** Whether a person may be signed in to an app on their device (WHIT-1406, WHIT-2175). */
@@ -1289,7 +1313,12 @@ final class SsoAuthHandler
             return [];
         }
 
-        $tenantId = $this->resolveTenantId($request);
+        return $this->enabledProviders($this->resolveTenantId($request));
+    }
+
+    /** @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}> */
+    private function enabledProviders(int $tenantId): array
+    {
         $out = [];
         foreach ($this->providers->listForTenant($tenantId) as $row) {
             if (($row['enabled'] ?? false) === true) {

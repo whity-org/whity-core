@@ -40404,6 +40404,7 @@ export interface components {
             email?: string | null;
             linked_at: string;
             last_login_at?: string | null;
+            from_workspace: boolean;
         };
         MeIdentityListResponse: {
             data: components["schemas"]["MeIdentity"][];
@@ -64998,7 +64999,10 @@ export interface operations {
     };
     get_api_v1_auth_sso_providers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `1` lists what the signed-in person may link to their account from Settings: the server's own providers, whichever workspace owns the address. Empty without a session that may link. Left out, the providers of the sign-in page at this address. */
+                link?: "1";
+            };
             header?: never;
             path?: never;
             cookie?: never;

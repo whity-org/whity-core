@@ -785,6 +785,52 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertStringContainsString('identity_link=sign_in_first', $this->location($res));
     }
 
+    /** @return list<string> the names offered */
+    private function offered(string $host, ?string $link = '1'): array
+    {
+        $_GET = $link === null ? [] : ['link' => $link];
+        $res = $this->linkHandler()->providers(new Request('GET', '/api/v1/auth/sso/providers', ['Host' => $host], ''));
+
+        return array_column(json_decode($res->getBody(), true)['data'], 'display_name');
+    }
+
+    public function testWhatMayBeLinkedIsTheOperatorsProviderOnAWorkspacesOwnAddressToo(): void
+    {
+        // WHIT-2339: the server's address belongs to a workspace, which has its
+        // own provider under the same key.
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+
+        self::assertSame(['Google'], $this->offered('app.test'));
+        self::assertSame(['Google'], $this->offered('app.test:443'));
+        self::assertSame(['Google'], $this->offered('elsewhere.test'), 'an address no workspace owns');
+
+        // The sign-in page at that address is as before, signed in or not.
+        self::assertSame(['Acme Google'], $this->offered('app.test', null));
+        $_COOKIE = [];
+        self::assertSame(['Acme Google'], $this->offered('app.test', null));
+    }
+
+    public function testNothingIsOfferedForLinkingWhereLinkingWouldBeRefused(): void
+    {
+        $this->exec("UPDATE tenants SET branding_host = 'app.test' WHERE id = {$this->tenantId}");
+        self::assertSame([], $this->offered('app.test'), 'nobody signed in');
+
+        $_COOKIE = ['access_token' => $this->sessionCookie([\Whity\Auth\TenantConfinement::CLAIM => $this->tenantId])];
+        self::assertSame([], $this->offered('app.test'), 'a session from the workspace\'s own provider');
+
+        $_COOKIE = ['access_token' => $this->sessionCookie()];
+        self::assertSame(['Google'], $this->offered('app.test'));
+        self::assertSame([], $this->offered('acme.example.test'), 'the provider never comes back to this address');
+
+        (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, ['enabled' => false]);
+        self::assertSame([], $this->offered('app.test'), 'the operator switched it off');
+
+        (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, ['enabled' => true]);
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        self::assertSame([], $this->offered('app.test'), 'sign-in providers are off');
+    }
+
     public function testLinkingAttachesTheProviderAccountWhateverItsAddressAndIsAudited(): void
     {
         $this->primeLinkFlow();
