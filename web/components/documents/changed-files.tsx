@@ -35,15 +35,14 @@ const TAG: Record<ChangedFile['status'], string> = {
 
 const ROW = 'grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]';
 
-export function ChangedFiles({ label, files, address, version, sentAt }: {
+export function ChangedFiles({ label, files, address, since }: {
   /** The question, for somebody who hears the list. */
   label: string;
   files: readonly ChangedFile[];
   /** Where this application's files are read from. */
   address: string;
   /** The version they last acted on, and when it was sent. */
-  version: number | null;
-  sentAt?: string | null;
+  since: { seen_version: number | null; seen_at?: string };
 }) {
   const t = useTranslation('documents');
   const { date } = useDateDisplay();
@@ -60,7 +59,8 @@ export function ChangedFiles({ label, files, address, version, sentAt }: {
     count('removed') > 0 && t('changedFiles.count.removed', '{count} removed', { count: count('removed') }),
     count('unchanged') > 0 && t('changedFiles.count.unchanged', '{count} unchanged', { count: count('unchanged') }),
   ].filter((one) => one !== false);
-  const sent = date(sentAt);
+  const version = since.seen_version;
+  const sent = date(since.seen_at);
 
   return (
     <div data-slot="changed-files" className="grid gap-3">

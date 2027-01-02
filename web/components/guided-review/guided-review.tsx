@@ -464,7 +464,7 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
             <section key={change.key} className="grid gap-4 rounded-card border border-border bg-card p-5 sm:p-6">
               <h2 className="font-semibold">{label}</h2>
               {change.files !== undefined ? (
-                <ChangedFiles label={label} files={change.files} address={`/api/v1/routes/${route.id}/files`} version={route.changes.seen_version} sentAt={route.changes.seen_at} />
+                <ChangedFiles label={label} files={change.files} address={`/api/v1/routes/${route.id}/files`} since={route.changes} />
               ) : (
                 <dl className="grid gap-3.5">
                   <div className="grid">

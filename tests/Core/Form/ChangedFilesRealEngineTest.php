@@ -151,41 +151,46 @@ final class ChangedFilesRealEngineTest extends TestCase
 
     public function testAnythingUnclearIsRemovedAndNewAndALoopEnds(): void
     {
-        /** @return array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string, replaces_id: ?int} */
-        $file = static fn (int $id, ?int $replaces = null): array => [
-            'id' => $id, 'storage_key' => 'k' . $id, 'content_type' => 'application/pdf', 'byte_size' => 1, 'client_filename' => 'f' . $id, 'replaces_id' => $replaces,
-        ];
-        /**
-         * @param list<array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string, replaces_id: ?int}> $uploads
-         * @param list<string> $q
-         * @param non-empty-list<array<string, string|list<string>>> $versions
-         * @return list<array{0: string, 1: string, 2: ?string}>
-         */
-        $read = static function (array $uploads, array $q, array $versions): array {
-            $last = count($versions) - 1;
-            $changes = (new ChangedFiles($uploads))->in($q, [['key' => 'q', 'before' => $versions[0]['q'] ?? null, 'after' => $versions[$last]['q'] ?? null]], $versions);
-
-            return $changes === [] ? [] : self::words($changes[0]['files'] ?? []);
-        };
-
         // 1 was replaced by 2 under another question only; here 3 came after 2 never was.
         self::assertSame(
             [['new', 'f3', null], ['removed', 'f1', null]],
-            $read([$file(1), $file(2, 1), $file(3, 2)], ['q'], [['q' => 'k1', 'other' => 'k1'], ['q' => 'k1', 'other' => 'k2'], ['q' => 'k3']]),
+            self::read([self::stored(1), self::stored(2, 1), self::stored(3, 2)], ['q'], [['q' => 'k1', 'other' => 'k1'], ['q' => 'k1', 'other' => 'k2'], ['q' => 'k3']]),
         );
         // Two say they took the same place: one of them did.
         self::assertSame(
             [['replaced', 'f2', 'f1'], ['new', 'f3', null]],
-            $read([$file(1), $file(2, 1), $file(3, 1)], ['q'], [['q' => 'k1'], ['q' => ['k2', 'k3']]]),
+            self::read([self::stored(1), self::stored(2, 1), self::stored(3, 1)], ['q'], [['q' => 'k1'], ['q' => ['k2', 'k3']]]),
         );
         // Around and around.
         self::assertSame(
             [['new', 'f2', null], ['removed', 'f1', null]],
-            $read([$file(1), $file(2, 3), $file(3, 2)], ['q'], [['q' => 'k1'], ['q' => 'k3'], ['q' => 'k2']]),
+            self::read([self::stored(1), self::stored(2, 3), self::stored(3, 2)], ['q'], [['q' => 'k1'], ['q' => 'k3'], ['q' => 'k2']]),
         );
         // The same files in another order are no change, and a question that is gone shows no file.
-        self::assertSame([], $read([$file(1), $file(2)], ['q'], [['q' => ['k1', 'k2']], ['q' => ['k2', 'k1']]]));
-        self::assertSame([], $read([$file(1), $file(2)], [], [['q' => 'k1'], ['q' => 'k2']]));
+        self::assertSame([], self::read([self::stored(1), self::stored(2)], ['q'], [['q' => ['k1', 'k2']], ['q' => ['k2', 'k1']]]));
+        self::assertSame([], self::read([self::stored(1), self::stored(2)], [], [['q' => 'k1'], ['q' => 'k2']]));
+    }
+
+    /** @return array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string|null, replaces_id: int|null} */
+    private static function stored(int $id, ?int $replaces = null): array
+    {
+        return ['id' => $id, 'storage_key' => 'k' . $id, 'content_type' => 'application/pdf', 'byte_size' => 1, 'client_filename' => 'f' . $id, 'replaces_id' => $replaces];
+    }
+
+    /**
+     * What happened to the files of question `q`.
+     *
+     * @param list<array{id: int, storage_key: string, content_type: string, byte_size: int, client_filename: string|null, replaces_id: int|null}> $uploads
+     * @param list<string> $questions
+     * @param non-empty-list<array<string, string|list<string>>> $versions
+     * @return list<array{0: string, 1: string, 2: string|null}>
+     */
+    private static function read(array $uploads, array $questions, array $versions): array
+    {
+        $change = ['key' => 'q', 'before' => $versions[0]['q'] ?? null, 'after' => $versions[count($versions) - 1]['q'] ?? null];
+        $changes = (new ChangedFiles($uploads))->in($questions, [$change], $versions);
+
+        return $changes === [] ? [] : self::words($changes[0]['files'] ?? []);
     }
 
     public function testAnEarlierFileOpensForThoseWhoOpenTheFilesNowAndNobodyElse(): void
@@ -202,8 +207,12 @@ final class ChangedFilesRealEngineTest extends TestCase
         $now = $this->open(Flow::HEAD, $better);
         $earlier = $this->open(Flow::HEAD, $a);
         self::assertSame([200, 'bytes of ' . $this->key('a')], [$earlier->getStatusCode(), $earlier->getBody()]);
-        self::assertSame($now->getHeaders()['Content-Security-Policy'], $earlier->getHeaders()['Content-Security-Policy']);
-        self::assertSame(array_keys($now->getHeaders()), array_keys($earlier->getHeaders()));
+        // The same headers, but for the name and the size.
+        $headers = static fn (Response $answer): array => array_map(
+            static fn (mixed $value): mixed => is_string($value) ? str_replace(['better', 'a.pdf'], ['x', 'x.pdf'], $value) : $value,
+            array_diff_key($answer->getHeaders(), ['Content-Length' => 1]),
+        );
+        self::assertSame($headers($now), $headers($earlier));
         self::assertSame(200, $this->open(Flow::COORDINATOR, $a)->getStatusCode());
 
         $unknown = $this->open(Flow::HEAD, 999999);
@@ -251,27 +260,26 @@ final class ChangedFilesRealEngineTest extends TestCase
         $this->sentWith(['papers' => ['a']]);
         $pdo = $this->flow->pdo;
         $db = Database::withFactory(static fn (): PDO => $pdo);
-        $there = function () use ($pdo): bool {
-            $pdo->exec('SAVEPOINT looking');
+        $there = static function () use ($pdo): bool {
             try {
                 $pdo->query('SELECT replaces_id FROM form_uploads');
 
                 return true;
             } catch (\PDOException) {
-                $pdo->exec('ROLLBACK TO SAVEPOINT looking');
-
                 return false;
             }
         };
-        $pdo->beginTransaction();
-        AddFormUploadReplaces::down($db);
-        self::assertFalse($there());
-        AddFormUploadReplaces::down($db);
-        AddFormUploadReplaces::up($db);
+        // Not in a transaction, as migrations run: the index is built beside the table's work.
+        try {
+            AddFormUploadReplaces::down($db);
+            self::assertFalse($there());
+            AddFormUploadReplaces::down($db);
+        } finally {
+            AddFormUploadReplaces::up($db);
+        }
         AddFormUploadReplaces::up($db);
         self::assertTrue($there());
         self::assertSame(1, $this->flow->count('SELECT COUNT(*) FROM form_uploads WHERE replaces_id IS NULL'), 'files from before stay, with no note');
-        $pdo->rollBack();
     }
 
     /**

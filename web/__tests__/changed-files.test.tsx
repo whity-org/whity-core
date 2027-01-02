@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('the files of one question', () => {
-  const show = () => render(<ChangedFiles label="Papers" files={FILES} address="/api/v1/routes/5/files" version={1} sentAt="2026-12-12 08:00:00" />);
+  const show = () => render(<ChangedFiles label="Papers" files={FILES} address="/api/v1/routes/5/files" since={{ seen_version: 1, seen_at: '2026-12-12 08:00:00' }} />);
 
   it('says what each one is, with the earlier one under its replacement', () => {
     show();

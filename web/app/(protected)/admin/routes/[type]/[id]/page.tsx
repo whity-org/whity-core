@@ -376,7 +376,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     change.files !== undefined && (
                       <div key={change.key} className="space-y-1 pt-1 text-sm max-sm:text-base">
                         <h4 className="font-medium">{labelOf(change.key)}</h4>
-                        <ChangedFiles label={labelOf(change.key)} files={change.files} address={`/api/v1/routes/${route.id}/files`} version={route.changes.seen_version} sentAt={route.changes.seen_at} />
+                        <ChangedFiles label={labelOf(change.key)} files={change.files} address={`/api/v1/routes/${route.id}/files`} since={route.changes} />
                       </div>
                     )
                 )}
