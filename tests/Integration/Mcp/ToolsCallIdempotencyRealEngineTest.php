@@ -438,7 +438,7 @@ final class ToolsCallIdempotencyRealEngineTest extends TestCase
         $insert->execute(['old', gmdate('Y-m-d H:i:s', time() - McpCallKeys::LIFETIME_SECONDS - 60)]);
         $insert->execute(['new', gmdate('Y-m-d H:i:s', time() - 60)]);
 
-        self::assertSame(['pruned' => 1], (new McpCallKeysPruneJob($this->keys))->handle([]));
+        self::assertSame(['pruned' => 1, 'questions' => 0], (new McpCallKeysPruneJob($this->keys))->handle([]));
         self::assertNull($this->keyRow('old'));
         self::assertNotNull($this->keyRow('new'));
     }

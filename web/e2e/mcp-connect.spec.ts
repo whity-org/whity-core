@@ -86,21 +86,22 @@ test.describe('Connect an AI app', () => {
     await expect(dialog.getByText('Connected', { exact: true })).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Done' }).click();
 
-    await expect(page.getByRole('cell', { name: CONNECTION_NAME })).toBeVisible();
+    await expect(page.getByRole('cell', { name: CONNECTION_NAME }).first()).toBeVisible();
   });
 
   /**
-   * WHIT-1892: a new connection asks before it changes anything. On a phone,
+   * WHIT-1892: a new connection asks before it changes anything, in Whity when it
+   * can't show the question in its chat (WHIT-2352). On a phone,
    * in both languages: connect, let the app ask, approve, and only then is it done.
    */
   const WORDS = {
     en: {
-      connect: 'Connect an AI app', other: 'Another app', ask: /^Ask me before changing anything/, name: 'Name this connection',
-      create: 'Create connection', close: 'Done', approve: 'Approve', asks: 'Asks first', order: 'Default order',
+      connect: 'Connect an AI app', other: 'Another app', ask: /^Ask me in the app’s chat/, name: 'Name this connection',
+      create: 'Create connection', close: 'Done', approve: 'Approve', asks: 'Asks in its chat', order: 'Default order',
     },
     ar: {
-      connect: 'ربط تطبيق ذكاء اصطناعي', other: 'تطبيق آخر', ask: /^سؤالي قبل تغيير أي شيء/, name: 'سمِّ هذا الاتصال',
-      create: 'إنشاء الاتصال', close: 'تم', approve: 'موافقة', asks: 'يسأل أولاً', order: 'الترتيب الافتراضي',
+      connect: 'ربط تطبيق ذكاء اصطناعي', other: 'تطبيق آخر', ask: /^اسألني في محادثة التطبيق/, name: 'سمِّ هذا الاتصال',
+      create: 'إنشاء الاتصال', close: 'تم', approve: 'موافقة', asks: 'يسأل في محادثته', order: 'الترتيب الافتراضي',
     },
   };
 
@@ -127,7 +128,7 @@ test.describe('Connect an AI app', () => {
         await expect(ask).toBeChecked();
         // The circle stands where the line starts: on the right in Arabic.
         const circle = await ask.boundingBox();
-        const title = await dialog.locator('label[for="mcp-access-ask"] > span').boundingBox();
+        const title = await dialog.locator('label[for="mcp-asks-chat"] > span').boundingBox();
         expect(circle !== null && title !== null).toBe(true);
         expect((circle?.x ?? 0) > (title?.x ?? 0)).toBe(language === 'ar');
         await ask.scrollIntoViewIfNeeded();
@@ -156,6 +157,7 @@ test.describe('Connect an AI app', () => {
           proposal: { id: number; status: string };
         };
         expect(asked.message).toContain('Not done yet');
+        expect(asked.message).toContain('approved in Whity');
         expect(asked.proposal.status).toBe('waiting');
         expect(await forms()).toHaveLength(0);
 

@@ -89,7 +89,8 @@ final class ConnectedApps
                 return false;
             }
             // Its person connected it anew since: the app is back, unless it was removed again meanwhile.
-            // It comes back as a new connection, so it asks before it changes anything (WHIT-1892).
+            // It comes back as a new connection, so it asks before it changes anything
+            // (WHIT-1892), where its person last chose: in the chat or in Whity (WHIT-2352).
             $back = $this->db->prepare('
                 UPDATE mcp_connected_apps SET revoked_at = NULL, revoked_by = NULL, refused_at = NULL, last_used_at = ?, asks_first = TRUE, scope = ?, scope_issued_at = ?
                 WHERE id = ? AND tenant_id = ? AND revoked_at = ?
@@ -139,14 +140,14 @@ final class ConnectedApps
 
     /**
      * The workspace's apps, last used first: one person's ($profileId), or
-     * everyone's (null, for people who manage AI connections). `asksFirst` is the
-     * person's choice for an app that signs in; null for one whose key or grant says it.
+     * everyone's (null, for people who manage AI connections). `asks` and `asksFirst` are
+     * the person's choice for an app that signs in; null for one whose key or grant says it.
      *
-     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null, revokedBy: string|null, isKey: bool, asksFirst: bool|null}>
+     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null, revokedBy: string|null, isKey: bool, asksFirst: bool|null, asks: string|null}>
      */
     public function list(int $tenantId, ?int $profileId): array
     {
-        $sql    = 'SELECT id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, revoked_at, revoked_by, asks_first FROM mcp_connected_apps WHERE tenant_id = ?';
+        $sql    = 'SELECT id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, revoked_at, revoked_by, asks_first, asks_how FROM mcp_connected_apps WHERE tenant_id = ?';
         $params = [$tenantId];
         if ($profileId !== null) {
             $sql     .= ' AND profile_id = ?';
@@ -169,6 +170,7 @@ final class ConnectedApps
                 'revokedBy'   => $row['revoked_by'] === null ? null : (string) $row['revoked_by'],
                 'isKey'       => self::isKey((string) $row['app_key']),
                 'asksFirst'   => $row['kind'] === 'oauth' ? DbBool::of($row['asks_first']) : null,
+                'asks'        => $row['kind'] === 'oauth' ? AskFirst::modeOf($row['asks_first'], $row['asks_how']) : null,
             ];
         }
         return $apps;
@@ -230,7 +232,8 @@ final class ConnectedApps
             return self::NOT_YOURS;
         }
         // Only what was read above: a removal since then stands. It comes back as a
-        // new connection, so it asks before it changes anything (WHIT-1892).
+        // new connection, so it asks before it changes anything (WHIT-1892), where
+        // its person last chose (WHIT-2352).
         $allow = $this->db->prepare("
             UPDATE mcp_connected_apps SET revoked_at = NULL, revoked_by = NULL, refused_at = NULL, asks_first = TRUE
             WHERE id = ? AND tenant_id = ? AND revoked_at = ? AND COALESCE(revoked_by, '') = ?
@@ -244,23 +247,30 @@ final class ConnectedApps
     }
 
     /**
-     * Sets whether a person's app that signs in asks before it changes anything
-     * (WHIT-1892). Null when they have no such app here.
+     * Sets whether, and where, a person's app that signs in asks before it changes
+     * anything (WHIT-1892, WHIT-2352). Null when they have no such app here.
      *
-     * @return array{name: string, before: bool}|null
+     * @param AskFirst::CHAT|AskFirst::WHITY|AskFirst::NEVER $mode
+     * @return array{name: string, before: string}|null
      */
-    public function setAsksFirst(int $id, int $tenantId, int $profileId, bool $asksFirst): ?array
+    public function setAsks(int $id, int $tenantId, int $profileId, string $mode): ?array
     {
-        $found = $this->db->prepare("SELECT name, asks_first FROM mcp_connected_apps WHERE id = ? AND tenant_id = ? AND profile_id = ? AND kind = 'oauth' AND revoked_at IS NULL");
+        $found = $this->db->prepare("SELECT name, asks_first, asks_how FROM mcp_connected_apps WHERE id = ? AND tenant_id = ? AND profile_id = ? AND kind = 'oauth' AND revoked_at IS NULL");
         $found->execute([$id, $tenantId, $profileId]);
         $row = $found->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;
         }
-        $this->db->prepare('UPDATE mcp_connected_apps SET asks_first = ' . ($asksFirst ? 'TRUE' : 'FALSE') . ' WHERE id = ? AND tenant_id = ? AND profile_id = ?')
-            ->execute([$id, $tenantId, $profileId]);
+        // Not asking leaves where it asked, for when it asks again.
+        if ($mode === AskFirst::NEVER) {
+            $this->db->prepare('UPDATE mcp_connected_apps SET asks_first = FALSE WHERE id = ? AND tenant_id = ? AND profile_id = ?')
+                ->execute([$id, $tenantId, $profileId]);
+        } else {
+            $this->db->prepare('UPDATE mcp_connected_apps SET asks_first = TRUE, asks_how = ? WHERE id = ? AND tenant_id = ? AND profile_id = ?')
+                ->execute([$mode, $id, $tenantId, $profileId]);
+        }
 
-        return ['name' => (string) $row['name'], 'before' => DbBool::of($row['asks_first'])];
+        return ['name' => (string) $row['name'], 'before' => AskFirst::modeOf($row['asks_first'], $row['asks_how'])];
     }
 
     /**

@@ -1510,6 +1510,23 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
 | EZ.20 | Apps' places on Home | Core's actions first; where core has enough to fill the four, two are for apps, in load order | Proposed |
 
+## AI apps asking in their own chat (owner, 2 January 2027)
+
+The owner on 2 January 2027: "Make an option to give AI apps to only ask for approval in their chat not separatly in the UI", then "make it the default for normal accounts", and the same day, narrowing it: "we don't need to remove approval from key actions that don't affect day to day question to exam cyle". This changes the default of 25 December 2026 (WHIT-1892), where every change of an app waited in Whity (WHIT-2352).
+
+**Decided** is the owner's. **Working choice** is how it was built, which he can change.
+
+| # | Decision | Choice | Status |
+| --- | --- | --- | --- |
+| AK.1 | Three choices for each app | Ask me in the app's chat, Ask me in Whity, or Change things without asking me. The person chooses for their own apps, when connecting and later on Connected AI apps | Decided |
+| AK.2 | The default | The chat, for normal accounts. An app whose person chose before keeps that choice; where it can't be known, it keeps asking in Whity | Decided; what counts as known is a working choice |
+| AK.3 | What the chat settles | Everyday work only: changes that can be undone and touch nothing sensitive, and what a product marks as its own everyday work. Key actions are approved in Whity, also when the app can show the question | Decided |
+| AK.4 | What can never be marked | What a person confirms with their identity, deleting, signing, exporting, money and its documents (invoices, bills, prices), people's accounts, settings, keys, access, members, sharing, links, webhooks, connections, secrets and private answers | Working choice |
+| AK.5 | The workspace's rule | "AI apps must be approved in Whity" beats every person's choice and every mark. Workspaces that already required asking keep it | Decided |
+| AK.6 | How it asks | Whity's own question, shown by the app, in one plain paragraph that holds everything that will change. An app that can't show it asks in Whity, and the page says so | Working choice |
+| AK.7 | After a yes | The change runs at once, with Undo, and the activity log says it was approved in the chat. Nothing waits under Approvals and nobody is notified. After a no nothing happens | Working choice |
+| AK.8 | Agents | Unchanged: an agent's changes follow its grant and are approved in Whity | Working choice |
+
 ## Carried forward, to be re-confirmed in their own stage
 
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

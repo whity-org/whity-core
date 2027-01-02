@@ -88,7 +88,7 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
             {t('aiPrincipals.connect.signIn.workspacesHelp', 'Choose “All my workspaces” to use every workspace you belong to through this one connection, or pick the ones you want. {app} works as you: it can do what you can, and nothing more.', { app })}
           </p>
           <p className="text-sm text-muted-foreground">
-            {t('aiPrincipals.connect.signIn.asksFirst', 'It asks you before it changes anything. You can change that later on the Connected AI apps page.')}
+            {t('aiPrincipals.connect.signIn.asksFirst', 'It asks you before it changes anything. You choose where it asks, in its chat or in {product}, on the Connected AI apps page.')}
           </p>
         </Step>
       </ol>

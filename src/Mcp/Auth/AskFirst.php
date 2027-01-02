@@ -6,6 +6,7 @@ namespace Whity\Mcp\Auth;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Plan\PlanService;
 use Whity\Core\Settings\TenantSettingsRepository;
 
 /**
@@ -16,6 +17,10 @@ use Whity\Core\Settings\TenantSettingsRepository;
  * signs in on its `mcp_connected_apps` row. A connection with no row asks. An
  * agent follows its own grant ({@see AgentScopeGrant}). A workspace may require
  * asking, which covers every connection and every agent, whatever they chose.
+ *
+ * Where it asks is the person's choice too (WHIT-2352): in the app's chat, which is
+ * the default, or in Whity. In the chat covers everyday changes only, and only an app
+ * that can show Whity's own question ({@see \Whity\Mcp\Tools\Chat\ChatChanges}).
  *
  * Only a signed-in person changes any of it ({@see SignedInPerson}).
  *
@@ -28,6 +33,15 @@ final class AskFirst
      * general settings route, which AI apps and API keys may use, can't change it.
      */
     public const REQUIRED = 'mcp.ask_first_required';
+
+    /** Whity asks in the app's chat, where that is allowed; everything else waits in Whity. */
+    public const CHAT  = 'chat';
+    /** Everything waits in Whity. */
+    public const WHITY = 'whity';
+    /** The app changes things without asking. */
+    public const NEVER = 'never';
+
+    public const MODES = [self::CHAT, self::WHITY, self::NEVER];
 
     public function __construct(private readonly PDO $db)
     {
@@ -55,17 +69,62 @@ final class AskFirst
      */
     public function asks(McpPrincipal $principal): bool
     {
+        return $this->modeFor($principal) !== self::NEVER;
+    }
+
+    /**
+     * Where this caller's changes are asked about, as it stands now. The
+     * workspace's rule beats the person's choice. An agent's own grant is not
+     * looked at here: it answers `never` unless the workspace requires asking.
+     *
+     * @return self::CHAT|self::WHITY|self::NEVER
+     */
+    public function modeFor(McpPrincipal $principal): string
+    {
         if ($principal->principalKind === 'session') {
-            return false;
+            return self::NEVER;
         }
         if ($this->required($principal->tenantId)) {
-            return true;
+            return self::WHITY;
         }
         if (AgentScopeGrant::appliesTo($principal)) {
-            return false;
+            return self::NEVER;
         }
 
-        return $this->connectionAsks($principal);
+        return $this->connectionMode($principal);
+    }
+
+    /**
+     * What a stored row means: null in `asks_how` is a person who never chose.
+     *
+     * @return self::CHAT|self::WHITY|self::NEVER
+     */
+    public static function modeOf(mixed $asksFirst, mixed $asksHow): string
+    {
+        if (!DbBool::of($asksFirst)) {
+            return self::NEVER;
+        }
+
+        return $asksHow === null || $asksHow === self::CHAT ? self::CHAT : self::WHITY;
+    }
+
+    /**
+     * The choice in a request's body: `asks`, or the older `asksFirst`, which only
+     * knew Whity. Null when it says neither; false when what it says is not one.
+     *
+     * @param array<array-key, mixed> $body
+     * @return self::CHAT|self::WHITY|self::NEVER|null|false
+     */
+    public static function chosenIn(array $body): string|null|false
+    {
+        if (array_key_exists('asks', $body)) {
+            return in_array($body['asks'], self::MODES, true) ? $body['asks'] : false;
+        }
+        if (!array_key_exists('asksFirst', $body)) {
+            return null;
+        }
+
+        return is_bool($body['asksFirst']) ? ($body['asksFirst'] ? self::WHITY : self::NEVER) : false;
     }
 
     /**
@@ -80,17 +139,25 @@ final class AskFirst
         return !(is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true);
     }
 
-    private function connectionAsks(McpPrincipal $principal): bool
+    /** @return self::CHAT|self::WHITY|self::NEVER */
+    private function connectionMode(McpPrincipal $principal): string
     {
         if ($principal->principalKind === 'user') {
-            $statement = $this->db->prepare('SELECT asks_first FROM mcp_tokens WHERE jti = ? AND profile_id = ? AND tenant_id = ?');
+            $statement = $this->db->prepare('SELECT asks_first, asks_how FROM mcp_tokens WHERE jti = ? AND profile_id = ? AND tenant_id = ?');
             $statement->execute([$principal->jti, $principal->profileId, $principal->tenantId]);
         } else {
-            $statement = $this->db->prepare('SELECT asks_first FROM mcp_connected_apps WHERE app_key = ? AND profile_id = ? AND tenant_id = ?');
+            $statement = $this->db->prepare('SELECT asks_first, asks_how FROM mcp_connected_apps WHERE app_key = ? AND profile_id = ? AND tenant_id = ?');
             $statement->execute([ConnectedApps::keyOf($principal) ?? '', $principal->profileId, $principal->tenantId]);
         }
         $row = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return !is_array($row) || DbBool::of($row['asks_first']);
+        $mode = is_array($row) ? self::modeOf($row['asks_first'], $row['asks_how']) : self::WHITY;
+        // In the chat is for a person's own app that says which one it is, in an
+        // ordinary workspace; anything else goes on waiting in Whity.
+        $chat = in_array($principal->principalKind, ['user', 'oauth'], true)
+            && ConnectedApps::namedKeyOf($principal) !== null
+            && $principal->tenantId !== PlanService::systemTenantId();
+
+        return $mode === self::CHAT && !$chat ? self::WHITY : $mode;
     }
 }

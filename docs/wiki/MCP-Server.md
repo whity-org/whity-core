@@ -261,7 +261,7 @@ Whity can't wake an assistant: it sees the answer the next time it looks.
 
 ### A person's own app asks first (WHIT-1892)
 
-An app connected in a person's own name, with a key from the wizard or by signing in, asks before it changes anything. The call becomes a proposal like an agent's, in that person's Approvals. Reading never asks. `AskFirst` decides:
+An app connected in a person's own name, with a key from the wizard or by signing in, asks before it changes anything. The call becomes a proposal like an agent's, in that person's Approvals, or is asked in the app's chat (next section). Reading never asks. `AskFirst` decides:
 
 | Who calls | Does a change ask? |
 | --- | --- |
@@ -271,13 +271,29 @@ An app connected in a person's own name, with a key from the wizard or by signin
 | Agent (`ai-agent`) | As its grant says |
 | Any app or agent, when the workspace requires it | Yes |
 
-- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 522 don't ask until their person turns it on.
+- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asks": "chat"|"whity"|"never"}` (the older `{"asksFirst": bool}` still works: true is `whity`, false is `never`). It applies from the next call. Connections made before migration 522 don't ask until their person turns it on.
 - An app that signs in again after its access was removed is a new connection, so it asks. So does one that was removed and is allowed again, whatever its person chose before, and one that enters another workspace for the first time.
 - People with `mcp:tokens:manage` can require it for every app and agent: `PUT /api/admin/mcp/ask-first` with `{"required": bool}`. While it is required, turning it off for one app answers 409.
 - Only a signed-in person approves, declines or changes any of this. An AI app, an agent or an API key gets 403, also when it is another app of the same person.
 - An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, its key was revoked or expired, the person left the workspace or they lost the permission. One that waits half an hour before it goes is checked the same way when it goes, and comes back to the person if it may not. An app that signs in may have signed in again with less since it asked: the smaller of the two scopes counts (`McpScope::narrower()`). Core knows the newer scope from the app's first call with it (`mcp_connected_apps.scope`).
 - A plugin's tool in an area with `writesNeedApproval` asks once, for the area, and runs as it did before. Its other tools follow the connection. A change is any tool that doesn't declare `readOnlyHint: true`, so a tool that only reads must say so. Core's own POST routes that only check or preview say it with `mcp_annotations`; a plugin's POST route can't.
 - For the same change to several items, an app asks once with `call_operation_for_list` (up to 50 items on one card, and the person can leave some out). Separate proposals for changes that can be undone can be approved together; the others are opened one by one.
+
+### Everyday changes are asked in the chat (WHIT-2352)
+
+Each connection has one of three choices (`AskFirst::modeFor()`): `chat`, the default, `whity` or `never`. `asks_how` is null for a person who never chose, which reads as `chat`. Coming back after its access was removed, an app asks again, where its person last had it ask.
+
+A change is settled in the chat only when all of this is true; otherwise it waits in Whity, and the answer says why in one line:
+
+- The person's choice is `chat`, and the workspace doesn't have AI apps approved in Whity (`mcp.ask_first_required`). Agents, the system workspace, a connection without a row, lists and areas with `writesNeedApproval` never use the chat.
+- `ChatChanges` lets it in: it can be undone and touches nothing sensitive (`ProposalTier::ORDINARY`), or its product marked it `everyday` ([Plugin development](Plugin-Development.md)). Deletes, operations without a permission of their own, tier 3, private answers, secrets, and anything about money, access, members, sharing, links, keys, webhooks, connections or settings are never in. `ChatChangesTest` walks core's real operations and names every one that is.
+- The call is on protocol 2026-07-28 and its own `_meta` declares form elicitation (`io.modelcontextprotocol/clientCapabilities`).
+- Everything it changes fits in the question: one plain paragraph under 4,000 characters.
+- The app asked fewer than 30 questions within the hour.
+
+The answer is `resultType: "input_required"` with one `elicitation/create` request without fields, and a `requestState`. The app repeats the same call with `inputResponses` and `requestState`. The state is a random code, kept only as a hash (`mcp_chat_questions`) with the person, app, workspace, operation, a hash of the exact arguments and the record's version. It works once, for ten minutes. On a yes every check runs again; when the record changed meanwhile, it asks again. On a no nothing happens and nothing waits. A retry key keeps the result, never the question.
+
+The app carries both the question and the answer, so an app that is wrong can answer by itself. That is why only everyday work is in. An app that can't show the question asks in Whity; there is no weaker way.
 
 The connect wizard hands out the plain `/mcp`. Loading every action at once (`?tools=full`) is an opt-in, and it warns when the access chosen exposes more tools than the app is reported to handle (40 for Cursor) or more than about 60 for any app.
 

@@ -162,6 +162,12 @@ final class ToolDeriver
                 }
             }
             $tool['_meta'] = $this->surfaceMeta($route, (string) $tool['name'], ($tool['annotations']['readOnlyHint'] ?? false) === true);
+            if (($schema['mcp']['everyday'] ?? false) !== false) {
+                $why = $this->whyNotEveryday($route, $tool);
+                if ($why !== null) {
+                    ($this->warn)("MCP lint: {$route['method']} {$route['path']} can't be marked everyday: {$why}; its changes wait in Whity.");
+                }
+            }
             $tools[] = $tool;
         }
 
@@ -327,6 +333,45 @@ final class ToolDeriver
         $mcp = $this->findDeclarationByName($toolName)['schema']['mcp'] ?? null;
 
         return is_array($mcp) && ($mcp['answersPrivately'] ?? false) === true;
+    }
+
+    /**
+     * Whether the route's `mcp` key marks it as its product's own everyday work,
+     * which an AI app may ask in its chat (WHIT-2352). Read from the route that
+     * runs, so nobody can mark another product's.
+     */
+    public function isEveryday(string $toolName): bool
+    {
+        $route = $this->findDeclarationByName($toolName);
+        $tool  = $route === null ? null : $this->toolFor($toolName);
+
+        return $tool !== null && ($route['schema']['mcp']['everyday'] ?? false) === true && $this->whyNotEveryday($route, $tool) === null;
+    }
+
+    /**
+     * Why a route can't be marked everyday, or null.
+     *
+     * @param array<string, mixed> $route
+     * @param array<string, mixed> $tool
+     */
+    private function whyNotEveryday(array $route, array $tool): ?string
+    {
+        $mcp = $route['schema']['mcp'];
+        if ($mcp['everyday'] !== true) {
+            return 'use true, or leave it out';
+        }
+        if (($tool['annotations']['readOnlyHint'] ?? false) === true) {
+            return 'it only reads';
+        }
+
+        return Chat\ChatChanges::never(
+            (string) $route['method'],
+            $route['path'] . ' ' . $tool['name'],
+            $this->buildAccessMap()[$tool['name']]['requiredPermission'] ?? null,
+            $tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null,
+            is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : [],
+            ($mcp['answersPrivately'] ?? false) === true,
+        );
     }
 
     /**

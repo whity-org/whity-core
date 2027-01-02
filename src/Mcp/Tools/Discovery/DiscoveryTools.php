@@ -18,6 +18,7 @@ use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
+use Whity\Mcp\Tools\Chat\ChatTurn;
 use Whity\Mcp\Tools\CoreToolsets;
 use Whity\Mcp\Tools\ToolAnnotations;
 use Whity\Mcp\Tools\ToolsCallHandler;
@@ -567,13 +568,13 @@ final class DiscoveryTools
             self::INIT            => $this->initSession($arguments, $bearerToken, $surface),
             self::GET_PROPOSAL    => $this->getProposal($arguments, $bearerToken),
             self::SEARCH          => $this->search($arguments, $bearerToken, $surface),
-            self::CALL            => $this->callThrough(self::str($arguments, 'operationId'), $arguments, $bearerToken, $surface),
+            self::CALL            => $this->callThrough(self::str($arguments, 'operationId'), $arguments, $bearerToken, $surface, $params),
             self::CALL_LIST       => $this->callForList($arguments, $bearerToken, $surface),
             QuestionTools::ASK, QuestionTools::READ => $this->question($name, $arguments, $bearerToken),
             // WHIT-707 names, for clients that remember them.
             self::LEGACY_SEARCH   => $this->search(['query' => $arguments['query'] ?? '', 'limit' => $arguments['limit'] ?? null], $bearerToken, $surface),
             self::LEGACY_DESCRIBE => $this->search(['operationId' => self::str($arguments, 'name')], $bearerToken, $surface),
-            self::LEGACY_CALL     => $this->callThrough(self::str($arguments, 'name'), $arguments, $bearerToken, $surface),
+            self::LEGACY_CALL     => $this->callThrough(self::str($arguments, 'name'), $arguments, $bearerToken, $surface, $params),
             // A real operation called by its own name: the real handler decides.
             default               => ($this->toolsCall)($params, $bearerToken),
         };
@@ -760,8 +761,11 @@ final class DiscoveryTools
         return self::error("No operation '{$operationId}' is available. Use search_operations to find one.");
     }
 
-    /** @param array<string, mixed> $arguments */
-    private function callThrough(string $operationId, array $arguments, ?string $bearerToken, ToolSurfaceRequest $surface): mixed
+    /**
+     * @param array<string, mixed>      $arguments
+     * @param array<string, mixed>|null $params the whole request's, for a question in the chat
+     */
+    private function callThrough(string $operationId, array $arguments, ?string $bearerToken, ToolSurfaceRequest $surface, ?array $params): mixed
     {
         if ($operationId === '') {
             return self::error('call_operation needs the operationId to call; find one with search_operations.');
@@ -783,12 +787,14 @@ final class DiscoveryTools
             ], $bearerToken);
         }
 
-        // The surface goes with it: on a split, the operation must be inside it.
+        // The surface goes with it: on a split, the operation must be inside it. So
+        // does what the app says about asking in its chat, and the answer (WHIT-2352).
+        $chat = ChatTurn::passOn($params);
         return self::forTheModel($operationId, fn (): mixed => ($this->toolsCall)([
             'name'      => $operationId,
             'arguments' => $toolArguments,
-            '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray(), ToolsCallHandler::META_DOUBTS => $arguments['doubts'] ?? null],
-        ], $bearerToken));
+            '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray(), ToolsCallHandler::META_DOUBTS => $arguments['doubts'] ?? null] + $chat['meta'],
+        ] + $chat['params'], $bearerToken));
     }
 
     /**

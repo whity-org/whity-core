@@ -44,7 +44,7 @@ phonePages('Administration lists', [
   },
   {
     name: 'connected-apps', path: '/admin/ai-principals', permissions: ['mcp:manage'], shows: 'Bakery helper',
-    answers: { 'mcp/tokens': whole({ tokens: [{ jti: 'a', name: 'Bakery helper', principal_kind: 'token', scope: [], expires_at: null, created_at: at, last_used_at: at, asks_first: true }], ask_first_required: false }) },
+    answers: { 'mcp/tokens': whole({ tokens: [{ jti: 'a', name: 'Bakery helper', principal_kind: 'token', scope: [], expires_at: null, created_at: at, last_used_at: at, asks: 'chat' }], ask_first_required: false }) },
   },
   {
     name: 'tasks', path: '/tasks', permissions: ['tasks:read', 'tasks:write'], shows: 'Order flour for the week',

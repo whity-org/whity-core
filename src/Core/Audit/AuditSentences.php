@@ -417,6 +417,7 @@ final class AuditSentences
      *   audit.sentence.kpi_calendar_updated = {actor} changed a calendar of KPI periods
      *   audit.sentence.mcp_app_ask_first_changed = {actor} changed whether a connected AI app asks before it changes anything
      *   audit.sentence.mcp_ask_first_required_changed = {actor} changed whether every AI app has to ask before it changes anything
+     *   audit.sentence.mcp_change_approved_in_chat = {actor} approved a change in the chat with AI app {target}
      *   audit.sentence.mcp_token_ask_first_changed = {actor} changed whether an AI app with a personal key asks before it changes anything
      *   audit.sentence.mcp_workspace_chosen = {actor} chose this workspace for a connected AI app
      *   audit.sentence.mcp_workspace_refused = A connected AI app was stopped because it meant another workspace
@@ -903,6 +904,7 @@ final class AuditSentences
         'kpi_calendar.updated' => '{actor} changed a calendar of KPI periods',
         'mcp.app.ask_first_changed' => '{actor} changed whether a connected AI app asks before it changes anything',
         'mcp.ask_first_required_changed' => '{actor} changed whether every AI app has to ask before it changes anything',
+        'mcp.change.approved_in_chat' => '{actor} approved a change in the chat with AI app {target}',
         'mcp.token.ask_first_changed' => '{actor} changed whether an AI app with a personal key asks before it changes anything',
         'mcp.workspace.chosen' => '{actor} chose this workspace for a connected AI app',
         'mcp.workspace.refused' => 'A connected AI app was stopped because it meant another workspace',

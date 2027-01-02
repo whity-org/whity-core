@@ -62,7 +62,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
      *     answersInFull: bool,
-     *     answersPrivately: bool
+     *     answersPrivately: bool,
+     *     everyday: bool
      * }>
      */
     private array $tools = [];
@@ -226,6 +227,19 @@ final class AuthoredToolRegistry implements HostWiredService
         if ($private && $answer !== null) {
             return "tool '{$name}' has both answersPrivately and resultAfterApproval; a private answer is not kept for the app, so choose one";
         }
+        // WHIT-2352: the plugin's own everyday work, asked in the app's chat. A mark that
+        // can't be is dropped with a warning: the tool works, and its changes wait in Whity.
+        $everyday = $descriptor['everyday'] ?? false;
+        $refused  = match (true) {
+            $everyday === false                                  => null,
+            $everyday !== true                                   => 'use true, or leave it out',
+            ($annotations['readOnlyHint'] ?? false) === true     => 'it only reads',
+            default => Chat\ChatChanges::never('', $name, $hasPermission ? $permission : null, $undo['windowSeconds'] ?? null, $schema, $private),
+        };
+        if ($refused !== null) {
+            $this->warnings[] = "tool '{$name}' can't be marked everyday: {$refused}; its changes wait in Whity";
+            $everyday = false;
+        }
         // SDK 1.249: the tool in plain words for the person, in both languages.
         $titles = [];
         foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
@@ -262,6 +276,7 @@ final class AuthoredToolRegistry implements HostWiredService
             'titles'             => $titles,
             'answersInFull'      => $answer !== null,
             'answersPrivately'   => $private,
+            'everyday'           => $everyday,
         ];
 
         return null;
@@ -287,6 +302,12 @@ final class AuthoredToolRegistry implements HostWiredService
     public function answersPrivately(string $name): bool
     {
         return $this->tools[$name]['answersPrivately'] ?? false;
+    }
+
+    /** Whether its plugin marked the tool as its own everyday work (WHIT-2352). */
+    public function isEveryday(string $name): bool
+    {
+        return $this->tools[$name]['everyday'] ?? false;
     }
 
     /**
@@ -658,7 +679,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
      *     answersInFull: bool,
-     *     answersPrivately: bool
+     *     answersPrivately: bool,
+     *     everyday: bool
      * }|null
      */
     public function get(string $name): ?array

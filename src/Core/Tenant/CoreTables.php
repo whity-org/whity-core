@@ -168,6 +168,8 @@ final class CoreTables
         'agent_questions' => '528_create_agent_questions.php',
         // MCP idempotency keys (WHIT-931).
         'mcp_call_keys' => '308_create_mcp_call_keys.php',
+        // What Whity asked in an AI app's chat (WHIT-2352).
+        'mcp_chat_questions' => '539_create_mcp_chat_questions.php',
         // Accounting (WHIT-1318, design section 32).
         'acc_accounts' => '344_create_accounting_chart.php',
         'acc_allocations' => '350_create_accounting_invoices.php',

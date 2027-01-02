@@ -10,7 +10,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { AsksFirst, StopAskingFirst, useAskFirst } from './ask-first';
+import { type Asks, AsksWhere, ChangeAsks } from './ask-first';
 
 /** One app of `GET /api/v1/mcp/apps` and `/api/v1/admin/mcp/apps` (ConnectedAppsApiHandler). */
 interface SignedInApp {
@@ -24,8 +24,8 @@ interface SignedInApp {
   isKey: boolean;
   /** Whether the reader may let it in again from this list. */
   canAllow: boolean;
-  /** Whether it asks before it changes anything (WHIT-1892). Null for an agent, which follows its grant. */
-  asksFirst?: boolean | null;
+  /** Where it asks before it changes anything (WHIT-2352). Null for an agent, which follows its grant. */
+  asks?: Asks | null;
 }
 
 /**
@@ -43,9 +43,9 @@ export function SignedInApps({
   whoFor: (personId: number) => string;
   /** Told how many there are, so the page doesn't say none are connected. */
   onCount: (count: number) => void;
-  /** The reader, who alone chooses whether their own apps ask first. */
+  /** The reader, who alone chooses where their own apps ask. */
   userId: number | null;
-  /** Whether the workspace makes every AI app ask first. */
+  /** Whether the workspace has every AI app approved in Whity. */
   required: boolean;
 }) {
   const t = useTranslation('admin');
@@ -53,9 +53,8 @@ export function SignedInApps({
   const { addToast } = useToast();
   const [removing, setRemoving] = useState<SignedInApp | null>(null);
   const [allowing, setAllowing] = useState<number | null>(null);
-  const saveAskFirst = useAskFirst();
-  /** The app about to stop asking first, once the person confirms. */
-  const [loosening, setLoosening] = useState<SignedInApp | null>(null);
+  /** The app whose way of asking is being changed. */
+  const [choosing, setChoosing] = useState<SignedInApp | null>(null);
   const base = view === 'mine' ? '/api/v1/mcp/apps' : '/api/v1/admin/mcp/apps';
 
   const { data, error, refetch } = useFetch(async () => {
@@ -111,15 +110,11 @@ export function SignedInApps({
       cell: (app: SignedInApp) => <span className="text-sm">{access(app)}</span>,
     },
     {
-      id: 'asksFirst',
+      id: 'asks',
       header: t('aiPrincipals.table.changes', 'Changes'),
       cell: (app: SignedInApp) =>
         app.revokedAt === null ? (
-          <AsksFirst
-            asksFirst={app.asksFirst}
-            required={required}
-            onAskFirst={isMine(app) ? async () => void ((await saveAskFirst(app.name, askPath(app), true)) && (await refetch())) : undefined}
-          />
+          <AsksWhere name={app.name} asks={app.asks} required={required} onChange={isMine(app) ? () => setChoosing(app) : undefined} />
         ) : null,
     },
     ...dates.dateColumns<SignedInApp>([
@@ -145,16 +140,9 @@ export function SignedInApps({
         rowActions={(app) => {
           if (app.revokedAt === null) {
             return (
-              <span className="flex flex-wrap items-center justify-end gap-2">
-                {isMine(app) && app.asksFirst === true && !required && (
-                  <Button variant="ghost" size="sm" onClick={() => setLoosening(app)}>
-                    {t('aiPrincipals.action.dontAsk', 'Stop asking me first')}
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={() => setRemoving(app)}>
-                  {t('aiPrincipals.signedIn.remove', 'Remove access')}
-                </Button>
-              </span>
+              <Button variant="outline" size="sm" onClick={() => setRemoving(app)}>
+                {t('aiPrincipals.signedIn.remove', 'Remove access')}
+              </Button>
             );
           }
           return app.canAllow ? (
@@ -164,12 +152,13 @@ export function SignedInApps({
           ) : null;
         }}
       />
-      {loosening !== null && (
-        <StopAskingFirst
-          name={loosening.name}
-          path={askPath(loosening)}
+      {choosing !== null && (
+        <ChangeAsks
+          name={choosing.name}
+          path={askPath(choosing)}
+          asks={choosing.asks ?? 'whity'}
           onClose={(saved) => {
-            setLoosening(null);
+            setChoosing(null);
             if (saved) void refetch();
           }}
         />

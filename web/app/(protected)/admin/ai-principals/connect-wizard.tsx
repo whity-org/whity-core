@@ -42,6 +42,7 @@ import {
 } from '@whity/features/mcp';
 import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 import { codedAnswer } from '@/lib/refused-text';
+import { AskChoices, type Asks } from './ask-first';
 import { ConnectSetup } from './connect-setup';
 import { ConnectSignIn, SignInConnected, useSignInConnection } from './connect-sign-in';
 import type { McpConnectInfo, McpPreviewTool, OwnMcpToken } from './types';
@@ -88,11 +89,11 @@ export function ConnectWizard({
   onConnected: () => void;
   /**
    * Renew an existing connection of the caller's: same name, scope and choice
-   * of asking first, a new token. The old token keeps working until the new one first connects, and
+   * of where to ask, a new token. The old token keeps working until the new one first connects, and
    * is revoked then — so the app is never left without a working key while
    * the user is still pasting the new setup.
    */
-  renew?: { jti: string; name: string; scope: string[]; asksFirst?: boolean } | null;
+  renew?: { jti: string; name: string; scope: string[]; asks?: Asks } | null;
   /** Open on this app's setup, for a link such as `?connect=gemini`. Only an app that signs in. */
   initialApp?: McpClientId | null;
 }) {
@@ -103,8 +104,8 @@ export function ConnectWizard({
   const [clientId, setClientId] = useState<McpClientId | null>(null);
   const [name, setName] = useState('');
   const [mode, setMode] = useState<AccessMode>('everything');
-  // Asking is where every new connection starts (WHIT-1892).
-  const [asksFirst, setAsksFirst] = useState(true);
+  // Every new connection asks, everyday changes in its chat (WHIT-2352).
+  const [asks, setAsks] = useState<Asks>('chat');
   const [levels, setLevels] = useState<Record<string, AreaLevel>>({});
   const [info, setInfo] = useState<McpConnectInfo | null>(null);
   const [infoError, setInfoError] = useState(false);
@@ -224,7 +225,7 @@ export function ConnectWizard({
     setClientId(null);
     setName('');
     setMode('everything');
-    setAsksFirst(true);
+    setAsks('chat');
     setLevels({});
     setPreview(null);
     setIssued(null);
@@ -248,7 +249,7 @@ export function ConnectWizard({
     }
     if (renew !== null) {
       // The access was chosen when the connection was made; renewing keeps it.
-      void create(id, renew.name, renew.scope, renew.asksFirst ?? true);
+      void create(id, renew.name, renew.scope, renew.asks ?? null);
       return;
     }
     setName(mcpClient(id).name);
@@ -260,14 +261,15 @@ export function ConnectWizard({
     id: McpClientId | null = clientId,
     issueName: string = name,
     issueScope: string[] | null = scope,
-    issueAsks: boolean = asksFirst
+    // Nothing is sent where the person was not asked, so a later rule still knows they never chose.
+    issueAsks: Asks | null = mode === 'readOnly' || info?.askFirstRequired === true ? null : asks
   ) => {
     if (issueScope === null || id === null) return;
     setSubmitting(true);
     try {
       const response = await apiFetch('/api/v1/mcp/tokens', {
         method: 'POST',
-        body: JSON.stringify({ name: issueName.trim() || mcpClient(id).name, scope: issueScope, asksFirst: issueAsks }),
+        body: JSON.stringify({ name: issueName.trim() || mcpClient(id).name, scope: issueScope, asks: issueAsks ?? undefined }),
       });
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
@@ -432,23 +434,12 @@ export function ConnectWizard({
             {mode !== 'readOnly' &&
               (info.askFirstRequired === true ? (
                 <p className="text-sm text-muted-foreground">
-                  {t('aiPrincipals.connect.ask.required', 'It asks you before it changes anything. This workspace requires that of every AI app.')}
+                  {t('aiPrincipals.connect.ask.required', 'It asks you in {product} before it changes anything. This workspace requires that of every AI app.')}
                 </p>
               ) : (
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">{t('aiPrincipals.connect.ask.legend', 'When it wants to change something')}</legend>
-                  <RadioGroup value={asksFirst ? 'ask' : 'direct'} onValueChange={(value) => setAsksFirst(value === 'ask')} className="space-y-2">
-                    <AccessOption
-                      value="ask"
-                      title={t('aiPrincipals.connect.ask.yes', 'Ask me before changing anything')}
-                      help={t('aiPrincipals.connect.ask.yesHelp', 'Each change waits under Approvals until you say yes. Looking things up never asks.')}
-                    />
-                    <AccessOption
-                      value="direct"
-                      title={t('aiPrincipals.connect.ask.no', 'Change things without asking me')}
-                      help={t('aiPrincipals.connect.ask.noHelp', 'It creates, changes and deletes at once, in your name. You can change this later.')}
-                    />
-                  </RadioGroup>
+                  <AskChoices idPrefix="mcp-asks" value={asks} onChange={setAsks} />
                 </fieldset>
               ))}
 
@@ -560,7 +551,7 @@ export function ConnectWizard({
   );
 }
 
-function AccessOption({ value, title, help }: { value: AccessMode | 'ask' | 'direct'; title: string; help: string }) {
+function AccessOption({ value, title, help }: { value: AccessMode; title: string; help: string }) {
   const id = `mcp-access-${value}`;
   return (
     <label htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-muted">
