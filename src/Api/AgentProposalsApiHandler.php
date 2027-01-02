@@ -814,6 +814,9 @@ final class AgentProposalsApiHandler
         // The operation's own words may repeat a secret it was given.
         $given  = ['asked' => $proposal['arguments'], 'ran' => $arguments ?? []];
         $result = SecretFields::without($result, $given, $proposal['secret_fields'] ?? []);
+        if ($proposal['item_list'] === null && $arguments === null && ($proposal['secret_fields'] ?? []) === [] && is_array($result) && ($result['isError'] ?? false) === true) {
+            $result = ApprovedResult::asAsked($result);
+        }
         $this->record($tenantId, $profileId, $proposal, $result, $arguments !== null, $identityCheck, $listed);
 
         return $result;

@@ -76142,7 +76142,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted \u2014 both ordinary states, not failures.",
+                "description": "Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted \u2014 both ordinary states, not failures. An AI app gets short rows with no answers, 20 at a time, and `total` and `next_offset`.",
                 "parameters": [
                     {
                         "name": "form_id",
@@ -76160,6 +76160,28 @@
                         "description": "Restrict to one submitter.",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "view",
+                        "in": "query",
+                        "required": false,
+                        "description": "`brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "brief",
+                                "full"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "answers",
+                        "in": "query",
+                        "required": false,
+                        "description": "In a short answer: also these answers of each response, by question key, separated by commas.",
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     {
@@ -76189,7 +76211,7 @@
                         "name": "limit",
                         "in": "query",
                         "required": false,
-                        "description": "Page size (default 50, max 200).",
+                        "description": "Page size (default 50, or 20 for short rows; max 200).",
                         "schema": {
                             "type": "integer"
                         }
@@ -76290,7 +76312,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "The fields travel with the submission because the two are useless apart \u2014 an answer of `41` means nothing without the field that says what was asked. They are TODAY's fields, and `form_version_now` is returned beside the submission's own `form_version` so a reader can SEE when the two do not line up and knows they are looking at drift rather than at a bug.",
+                "description": "The fields travel with the submission because the two are useless apart \u2014 an answer of `41` means nothing without the field that says what was asked. They are TODAY's fields, and `form_version_now` is returned beside the submission's own `form_version` so a reader can SEE when the two do not line up and knows they are looking at drift rather than at a bug. An AI app gets each question beside its answer instead, with long texts cut, and no question definitions or drawn signatures.",
                 "parameters": [
                     {
                         "name": "id",
@@ -76298,6 +76320,28 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "view",
+                        "in": "query",
+                        "required": false,
+                        "description": "`brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "brief",
+                                "full"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "answers",
+                        "in": "query",
+                        "required": false,
+                        "description": "In a short answer: only these, by question key, separated by commas, and in full.",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -76344,6 +76388,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "`answers` names a question the form does not have",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -222726,6 +222780,14 @@
                             "oldest"
                         ],
                         "description": "The order these are in (WHIT-2151)."
+                    },
+                    "total": {
+                        "type": "integer",
+                        "description": "With `view=brief`: how many match in all."
+                    },
+                    "next_offset": {
+                        "type": "integer",
+                        "description": "With `view=brief`: where the next page starts; absent on the last."
                     }
                 },
                 "required": [
