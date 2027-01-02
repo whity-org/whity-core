@@ -192,3 +192,21 @@ test('a new workspace starts on the clock and in the money of where it is', asyn
   ]);
   zone.mockRestore();
 });
+
+test('an older workspace keeps its clock and its money', async () => {
+  offerPicker = false;
+  const zone = jest.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'Asia/Amman' } as never);
+  const answer = global.fetch as jest.Mock;
+  const before = answer.getMockImplementation()!;
+  answer.mockImplementation(async (url: string, init: never) =>
+    url.endsWith('/v1/settings') ? { ok: true, status: 200, json: async () => ({ data: { effective: {}, schema: {}, overridden: [] } }) } : before(url, init)
+  );
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: /Bakery/ }));
+  await screen.findByRole('dialog', { name: 'Bakery' });
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalled());
+  expect(calls().map(([method]) => method)).toEqual(['POST']);
+  zone.mockRestore();
+});
