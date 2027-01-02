@@ -28206,7 +28206,7 @@ final class CoreApiSchemas
         $day = self::object(['wrote' => self::str(), 'printed' => self::str()], ['wrote', 'printed']) + ['nullable' => true];
 
         return self::object(['start' => $day, 'end' => $day], ['start', 'end'])
-            + ['nullable' => true, 'description' => 'The days the applicant wrote and the days the issued document shows, when they had passed by the approval. Null when it shows what they wrote.'];
+            + ['nullable' => true, 'description' => 'The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote.'];
     }
 
     /**

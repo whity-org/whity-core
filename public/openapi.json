@@ -259150,7 +259150,7 @@
                                     "end"
                                 ],
                                 "nullable": true,
-                                "description": "The days the applicant wrote and the days the issued document shows, when they had passed by the approval. Null when it shows what they wrote."
+                                "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                             }
                         },
                         "required": [
@@ -261137,7 +261137,7 @@
                                                                 "end"
                                                             ],
                                                             "nullable": true,
-                                                            "description": "The days the applicant wrote and the days the issued document shows, when they had passed by the approval. Null when it shows what they wrote."
+                                                            "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                                                         }
                                                     },
                                                     "required": [

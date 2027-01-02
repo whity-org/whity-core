@@ -70,14 +70,14 @@ final class ApprovalCertificateTest extends TestCase
      * @param array<string, mixed> $printed
      */
     #[DataProvider('startsAndEnds')]
-    public function testAStartThatHadPassedIsTheDayOfTheApproval(array $answers, array $printed): void
+    public function testAnApprovalStartsNoEarlierThanItWasIssuedAndEndsAYearAfter(array $answers, array $printed): void
     {
         $config = ApprovalCertificate::config(['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]);
         $labels = new \Whity\Core\Form\Print\FormPrintLabels('en', 'Asia/Amman');
 
-        self::assertSame($printed, ApprovalCertificate::startingWhenIssued($config, $answers, '2027-01-02 23:30:00', $labels));
-        self::assertSame($answers, ApprovalCertificate::startingWhenIssued([], $answers, '2027-01-02 23:30:00', $labels), 'only where the template asks for it');
-        self::assertSame($answers, ApprovalCertificate::startingWhenIssued($config, $answers, null, $labels), 'nothing is decided yet');
+        self::assertSame($printed, ApprovalCertificate::datesWhenIssued($config, $answers, '2027-01-02 23:30:00', $labels));
+        self::assertSame($answers, ApprovalCertificate::datesWhenIssued([], $answers, '2027-01-02 23:30:00', $labels), 'only where the template asks for it');
+        self::assertSame($answers, ApprovalCertificate::datesWhenIssued($config, $answers, null, $labels), 'nothing is decided yet');
     }
 
     public function testWhatWasChangedIsSaidForTheHistory(): void
@@ -92,12 +92,13 @@ final class ApprovalCertificateTest extends TestCase
     /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
     public static function startsAndEnds(): iterable
     {
-        yield 'passed, and the end is still ahead' => [['from' => '2026-12-01', 'until' => '2027-06-01'], ['from' => '2027-01-03', 'until' => '2027-06-01']];
+        yield 'passed, and the end is still ahead' => [['from' => '2026-12-01', 'until' => '2027-06-01'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
         yield 'both passed' => [['from' => '2026-10-01', 'until' => '2026-12-31'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
         yield 'it would end the day it starts' => [['from' => '2027-01-02', 'until' => '2027-01-03'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
-        yield 'the day itself' => [['from' => '2027-01-03', 'until' => '2027-02-01'], ['from' => '2027-01-03', 'until' => '2027-02-01']];
-        yield 'still ahead' => [['from' => '2027-03-01', 'until' => '2027-09-01'], ['from' => '2027-03-01', 'until' => '2027-09-01']];
-        yield 'not answered' => [['from' => '', 'until' => '2026-01-01'], ['from' => '', 'until' => '2026-01-01']];
+        yield 'the day itself' => [['from' => '2027-01-03', 'until' => '2027-02-01'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
+        yield 'starts later, and still ends a year from the issue' => [['from' => '2027-03-01', 'until' => '2028-06-01'], ['from' => '2027-03-01', 'until' => '2028-01-03']];
+        yield 'starts after the approval has ended' => [['from' => '2028-02-01', 'until' => '2028-09-01'], ['from' => '2028-02-01', 'until' => '2028-09-01']];
+        yield 'no start answered' => [['from' => '', 'until' => '2026-01-01'], ['from' => '', 'until' => '2028-01-03']];
         yield 'not asked' => [['title' => 'Bread'], ['title' => 'Bread']];
     }
 

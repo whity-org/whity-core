@@ -667,7 +667,7 @@
         "easyReview.check.titleNobody": "لا يمكن إرساله بعد",
         "easyReview.dates.end": "النهاية: كتب مقدم الطلب {wrote}، ويظهر في الوثيقة {printed}.",
         "easyReview.dates.start": "البداية: كتب مقدم الطلب {wrote}، ويظهر في الوثيقة {printed}.",
-        "easyReview.dates.title": "ضبط Whity هذه التواريخ عند الموافقة لأنها كانت قد مضت",
+        "easyReview.dates.title": "ضبط Whity هذه التواريخ عند الموافقة",
         "easyReview.days": "كم يومًا للرد؟",
         "easyReview.days.few": "{n} أيام",
         "easyReview.days.one": "يوم واحد",

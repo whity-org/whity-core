@@ -50,7 +50,7 @@ function DatesSet({ dates }: { dates: CertificateDates | null | undefined }) {
   const day = (iso: string) => date(iso) ?? iso;
   return (
     <div data-slot="certificate-dates" className="grid gap-0.5 text-sm">
-      <p className="font-medium">{t('easyReview.dates.title', 'Whity set these dates when it was approved, because they had passed')}</p>
+      <p className="font-medium">{t('easyReview.dates.title', 'Whity set these dates when it was approved')}</p>
       {dates.start !== null && <p>{t('easyReview.dates.start', 'Start: the applicant wrote {wrote}. The document shows {printed}.', { wrote: day(dates.start.wrote), printed: day(dates.start.printed) })}</p>}
       {dates.end !== null && <p>{t('easyReview.dates.end', 'End: the applicant wrote {wrote}. The document shows {printed}.', { wrote: day(dates.end.wrote), printed: day(dates.end.printed) })}</p>}
     </div>

@@ -77,7 +77,7 @@ final class ApprovalCertificate
      * - `valid_months`: how long the approval is valid, in whole months from the
      *   day it was decided; prints that period. Default none, and nothing prints.
      * - `dates`: `{start, end?}`, the questions that ask when the work starts and
-     *   ends ({@see self::startingWhenIssued()}); `end` needs `valid_months`.
+     *   ends ({@see self::datesWhenIssued()}); `end` needs `valid_months`.
      * - `signatures`: one or two people who sign the printed page by hand, each
      *   `{label, name?}`: the role ({en, ar} or a string) and, when known, the
      *   name. Each prints a blank line to sign on and one for the date; default none.
@@ -454,25 +454,29 @@ final class ApprovalCertificate
     /**
      * The answers as the issued document prints them (WHIT-2345). Nobody can start
      * before they are approved, so a start day that had passed by the day of the
-     * decision prints as that day. An end day that is then not after the start
-     * prints as the day the approval ends. What the person answered stays stored
-     * as they wrote it; only the document differs.
+     * decision prints as that day. Every approval ends `valid_months` after it was
+     * issued, whenever the work starts, so the end day prints as that day. Only a
+     * start that is later still leaves both as written. What the person answered
+     * stays stored; only the document differs.
      *
      * @param array<string, mixed> $config the options, as {@see self::config()} gives them
      * @param array<string, mixed> $answers
      * @return array<string, mixed>
      */
-    public static function startingWhenIssued(array $config, array $answers, ?string $decidedAt, FormPrintLabels $t): array
+    public static function datesWhenIssued(array $config, array $answers, ?string $decidedAt, FormPrintLabels $t): array
     {
         $start = $config['dates']['start'] ?? null;
         $issued = $t->day($decidedAt);
-        if ($start === null || $issued === null || !self::isDay($answers[$start] ?? null) || $answers[$start] >= $issued) {
+        if ($start === null || $issued === null) {
             return $answers;
         }
-        $answers[$start] = $issued;
+        $starts = self::isDay($answers[$start] ?? null) ? max((string) $answers[$start], $issued) : null;
+        if ($starts !== null) {
+            $answers[$start] = $starts;
+        }
         $end = $config['dates']['end'] ?? null;
         $ends = $t->day($decidedAt, (int) ($config['valid_months'] ?? 0));
-        if ($end !== null && $ends !== null && self::isDay($answers[$end] ?? null) && $answers[$end] <= $issued) {
+        if ($end !== null && $ends !== null && self::isDay($answers[$end] ?? null) && ($starts ?? $issued) < $ends) {
             $answers[$end] = $ends;
         }
 
@@ -480,7 +484,7 @@ final class ApprovalCertificate
     }
 
     /**
-     * What {@see self::startingWhenIssued()} changed, for the activity history:
+     * What {@see self::datesWhenIssued()} changed, for the activity history:
      * nobody should have to guess later why the document says another day than
      * the application does. Empty when it changed nothing.
      *

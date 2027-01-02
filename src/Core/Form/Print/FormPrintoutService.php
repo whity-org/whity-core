@@ -138,7 +138,7 @@ final class FormPrintoutService
         $certificate = ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null;
         if ($certificate !== null && $decision !== null && $decision['status'] === 'approved') {
             $wrote = $answers;
-            $answers = ApprovalCertificate::startingWhenIssued($certificate, $wrote, $decision['decidedAt'], $this->labels($tenantId, (string) $lang));
+            $answers = ApprovalCertificate::datesWhenIssued($certificate, $wrote, $decision['decidedAt'], $this->labels($tenantId, (string) $lang));
             if (isset($options['datesSet'])) {
                 $options['datesSet'](ApprovalCertificate::datesSet($certificate, $wrote, $answers));
             }

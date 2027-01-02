@@ -666,7 +666,7 @@
         "easyReview.check.titleNobody": "It can’t be sent yet",
         "easyReview.dates.end": "End: the applicant wrote {wrote}. The document shows {printed}.",
         "easyReview.dates.start": "Start: the applicant wrote {wrote}. The document shows {printed}.",
-        "easyReview.dates.title": "Whity set these dates when it was approved, because they had passed",
+        "easyReview.dates.title": "Whity set these dates when it was approved",
         "easyReview.days": "How long do they have?",
         "easyReview.days.few": "{n} days",
         "easyReview.days.one": "1 day",
