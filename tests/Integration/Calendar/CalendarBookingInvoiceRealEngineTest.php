@@ -228,6 +228,7 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
     public function testOnlyABookingGoingAheadWithACustomerIsInvoiced(): void
     {
         $noCustomer = $this->booking('2026-11-16T10:00:00+03:00', null);
+        $this->pdo->exec("UPDATE calendar_bookings SET customer_name = '' WHERE id = {$noCustomer}");
         $this->expectCode('no_customer', fn () => $this->bookingInvoices->make(1, $noCustomer, self::AMRO));
 
         $cancelled = $this->booking('2026-11-16T11:00:00+03:00');
@@ -243,6 +244,64 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
             self::assertStringContainsString('is not marked as a customer', $e->clientMessage);
             self::assertSame('not_customer', $e->extra['code']);
         }
+    }
+
+    public function testSomeoneWhoGaveOnlyANameBecomesACustomerAndIsInvoiced(): void
+    {
+        $id = $this->booking('2026-11-16T10:00:00+03:00', null);
+        $this->pdo->exec("UPDATE calendar_bookings SET customer_name = 'Example Visitor', customer_phone = '079 000 0001' WHERE id = {$id}");
+
+        $made = $this->bookingInvoices->make(1, $id, self::AMRO);
+
+        $contact = $this->contactOf($id);
+        self::assertSame('Example Visitor', $contact['name']);
+        self::assertSame('0790000001', $contact['mobile'], 'so they are found by it the next time');
+        self::assertSame((int) $contact['id'], $this->invoices->get(1, $made['invoice']['id'])['contact_id']);
+        self::assertTrue($this->bookingInvoices->make(1, $id, self::AMRO)['repeated']);
+        self::assertSame(3, $this->rows('contacts'), 'Made once');
+    }
+
+    public function testSomeoneLikeThemInContactsIsOfferedBeforeASecondIsMade(): void
+    {
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, mobile, is_customer) VALUES (43, 1, 'Example C.', '+962790000001', true)");
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'Example Salon', 'example-salon')");
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, mobile, is_customer) VALUES (44, 2, 'Example Cafe', '0790000001', true)");
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $id = $this->booking('2026-11-16T10:00:00+03:00', null);
+        $this->pdo->exec("UPDATE calendar_bookings SET customer_phone = '079 000 0001' WHERE id = {$id}");
+
+        try {
+            $this->bookingInvoices->make(1, $id, self::AMRO);
+            self::fail('A second contact was made without asking');
+        } catch (CalendarRejectedException $e) {
+            self::assertSame('contact_exists', $e->extra['code']);
+            self::assertSame([
+                ['id' => 43, 'name' => 'Example C.', 'phone_end' => '0001', 'same_phone' => true, 'is_customer' => true],
+                ['id' => self::CUSTOMER, 'name' => 'Example Cafe', 'phone_end' => '', 'same_phone' => false, 'is_customer' => true],
+            ], $e->extra['contacts'], 'The same phone first, never a whole number, never another workspace\'s');
+        }
+        self::assertSame(0, $this->rows('acc_invoices'));
+        $this->expectCode('not_offered', fn () => $this->bookingInvoices->make(1, $id, self::AMRO, 42));
+
+        $this->bookingInvoices->make(1, $id, self::AMRO, 43);
+        self::assertSame(43, (int) $this->contactOf($id)['id']);
+        self::assertSame(3, $this->rows('contacts'), 'None was added');
+
+        $other = $this->booking('2026-11-16T11:00:00+03:00', null);
+        $this->bookingInvoices->make(1, $other, self::AMRO, newContact: true);
+        self::assertNotSame(self::CUSTOMER, (int) $this->contactOf($other)['id'], 'Somebody else with the same name');
+        self::assertSame(4, $this->rows('contacts'));
+    }
+
+    /** @return array<string, mixed> */
+    private function contactOf(int $bookingId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT c.* FROM calendar_bookings b JOIN contacts c ON c.id = b.contact_id WHERE b.id = :id');
+        $stmt->execute([':id' => $bookingId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($row);
+
+        return $row;
     }
 
     public function testAnInvoiceNotMadeFromABookingIsLeftAlone(): void

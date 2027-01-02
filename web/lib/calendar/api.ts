@@ -26,6 +26,8 @@ export type CalendarServiceRequest = Schemas['CalendarServiceRequest'];
 export type CalendarSlot = Schemas['CalendarSlot'];
 export type CalendarBooking = Schemas['CalendarBooking'];
 /** WHIT-1449: what Make invoice made, and what happened to the deposit. */
+/** WHIT-2361: who a customer with only a name is, when Contacts has someone like them. */
+export type CalendarBookingInvoiceRequest = Schemas['CalendarBookingInvoiceRequest'];
 export type CalendarBookingInvoiceMade = Schemas['CalendarBookingInvoiceMade'];
 export type CalendarBookingCreateRequest = Schemas['CalendarBookingCreateRequest'];
 /** One service of a booking of several, and who does it (null: anyone). WHIT-1173. */
@@ -45,6 +47,8 @@ export type CalendarDeskDay = Schemas['CalendarDeskDay'];
 export type CalendarLatePlanStep = Schemas['CalendarLatePlanStep'];
 export type CalendarLateResult = Schemas['CalendarLateResult'];
 export type CalendarWalkin = Schemas['CalendarWalkin'];
+/** Someone who can serve a walk-in; `label` says whether they are free. */
+export type CalendarWalkinStaff = { profile_id: number; name: string; free: boolean; label: string };
 export type DeskStatus = 'expected' | 'arrived' | 'with_staff' | 'done';
 export type CalendarWaitlistEntry = Schemas['CalendarWaitlistEntry'];
 export type CalendarServiceForm = Schemas['CalendarServiceForm'];
@@ -481,9 +485,9 @@ export const calendarApi = {
     ),
 
   /** WHIT-1449 (AP.26, MO.1): Make invoice; made once, the applied deposit as its payment. */
-  makeInvoice: async (bookingId: number) =>
+  makeInvoice: async (bookingId: number, who: CalendarBookingInvoiceRequest = {}) =>
     send<CalendarBookingInvoiceMade>(
-      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } } }),
+      await api.POST('/api/v1/calendar/bookings/{id}/invoice', { params: { path: { id: bookingId } }, body: who }),
       'The invoice could not be made'
     ),
 
@@ -534,6 +538,12 @@ export const calendarApi = {
   walkins: async () => read<CalendarWalkin[]>(await api.GET('/api/v1/calendar/walkins'), 'The walk-ins could not be loaded'),
   addWalkin: async (body: Schemas['CalendarWalkinRequest']) =>
     send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins', { body }), 'The walk-in could not be added'),
+  /** Who can serve them, the free ones first. */
+  walkinStaff: async () => read<CalendarWalkinStaff[]>(await api.GET('/api/v1/calendar/walkins/staff'), 'The team could not be loaded'),
+  handOverWalkin: async (id: number, profileId: number) =>
+    send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins/assign', { body: { walkin_id: id, profile_id: profileId } }), 'They could not be handed over'),
+  walkinLeft: async (id: number) =>
+    send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins/{id}/left', { params: { path: { id } } }), 'That could not be saved'),
 
   /** WHIT-1440 (AP.16): branches with their own time zones. */
   branches: async () => {
