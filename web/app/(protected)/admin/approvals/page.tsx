@@ -62,6 +62,7 @@ import { proposalChanges } from '@/components/agents/proposal-changes';
 import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
+import { useNotRunReason } from '@/components/agents/not-run';
 import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SentInFull } from '@/components/agents/sent-in-full';
 import { SubjectParts } from '@/components/agents/proposal-subject';
@@ -282,6 +283,7 @@ function Approvals() {
     setCurrentId(next ? String(next.id) : undefined);
   };
 
+  const notRunReason = useNotRunReason();
   const decide = async (
     proposal: AgentProposal,
     verdict: 'approve' | 'decline',
@@ -339,10 +341,15 @@ function Approvals() {
           { label: t('approvals.toast.seeDecided', 'See them'), onClick: () => setTab('decided') },
         );
       } else if (verdict === 'approve' && result?.isError) {
+        const why = body?.data ? notRunReason(body.data) : null;
+        const said = plainSummary(proposal, words);
         addToast(
-          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', plainSummary(proposal, words)),
+          why === null
+            ? t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', () => said)
+            : t('approvals.toast.failedWhy', 'Approved, but it did not run: {summary}. {why}', { summary: said, why }),
           'error',
-          8000,
+          15000,
+          { label: t('approvals.toast.seeDecided', 'See them'), onClick: () => setTab('decided') },
         );
       } else {
         // 7.5c: ten seconds with Undo on the toast, then Undo stays on the card

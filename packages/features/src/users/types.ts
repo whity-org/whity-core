@@ -46,6 +46,8 @@ export interface UserRecord {
   status: string;
   /** The GLOBAL account switch (`profiles.status`): `active` | `inactive`. */
   accountStatus: string;
+  /** `customer` joined through the workspace's own page; a role alone does not make them staff. */
+  kind?: string;
   /** It is off and whoever runs the installation did that, so only they switch it on. */
   switchedOffByInstallation?: boolean;
   /** Latest session activity in this workspace. Null when there is none. */
@@ -198,6 +200,8 @@ export interface UserRecordScreenProps {
    * Left out, neither is offered.
    */
   standing?: { suspend: (person: UserRecord) => void; giveBack: (person: UserRecord) => void };
+  /** Makes a customer staff: the host asks for the role, does it and shows the page anew. Left out, it is not offered. */
+  makeStaff?: (person: UserRecord) => void;
   /** What the host settles together with a removal: shown in its window, and done once the person is removed. */
   removal?: { onOpenChange: (open: boolean) => void; content: ReactNode; afterwards: () => Promise<void> };
   className?: string;

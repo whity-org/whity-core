@@ -189,3 +189,30 @@ test.each([
   const { result } = renderHook(() => useInviteRefusal());
   expect(result.current({ error: 'English only', details: { code, field } }).text).toMatch(words);
 });
+
+test('somebody who is a customer here is made staff from the same window, with the role that was chosen (WHIT-2341)', async () => {
+  const onMadeStaff = jest.fn();
+  const next = { operation: 'post_api_users_id_make_staff', arguments: { id: 31, role_id: 2 } };
+  const send = jest.fn().mockResolvedValue({ error: { error: 'English only', details: { code: 'already_customer', next } }, response: { ok: false, status: 409 } });
+  const close = jest.fn();
+  render(
+    <InviteModal isOpen onOpenChange={close} roleOptions={[{ value: 'user', label: 'User' }]} initialEmail="sara@example.test" send={send} check={jest.fn()} onSuccess={jest.fn()} onMadeStaff={onMadeStaff} />
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: 'User' }));
+  await user.click(screen.getByRole('button', { name: 'Send invitation' }));
+  expect(await screen.findByText(/already here as a customer/)).toBeInTheDocument();
+  mockPost.mockResolvedValueOnce({ data: {}, response: { ok: true, status: 200 } });
+  await user.click(screen.getByRole('button', { name: 'Make staff as User' }));
+  await waitFor(() => expect(onMadeStaff).toHaveBeenCalled());
+  expect(mockPost).toHaveBeenLastCalledWith('/api/v1/users/{id}/make-staff', { params: { path: { id: 31 } }, body: { role_id: 2 } });
+  expect(close).toHaveBeenCalledWith(false);
+});
+
+test('a customer of another workspace gets words and no button, since nothing here makes them staff there', () => {
+  const { result } = renderHook(() => useInviteRefusal());
+  const refusal = result.current({ error: 'English only', details: { code: 'already_customer' } });
+  expect(refusal.staff).toBeUndefined();
+  expect(refusal.text).toMatch(/Open that workspace/);
+});

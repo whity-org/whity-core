@@ -1972,37 +1972,11 @@ class UsersApiHandler
     public function makeStaff(Request $request, array $params): Response
     {
         try {
-            $profileId = (int) ($params['id'] ?? 0);
-            if ($profileId <= 0) {
-                return Response::error('User ID is required', 400);
+            $asked = $this->staffAsked($request, $params);
+            if ($asked instanceof Response) {
+                return $asked;
             }
-            $currentTenantId = TenantContext::getTenantId();
-            if ($currentTenantId === null) {
-                return Response::error('Tenant context required', 400);
-            }
-
-            $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
-            if ($membership === null) {
-                return Response::error('User not found', 404, ['code' => 'person_gone']);
-            }
-            $ownerTenantId = (int) $membership['tenant_id'];
-
-            $body = JsonBody::parsed($request);
-            $roleRef = $body['role_id'] ?? $body['role'] ?? null;
-            if ($roleRef === null || $roleRef === '') {
-                return Response::error('role_id is required', 400);
-            }
-            $roleId = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
-            if ($roleId === null) {
-                return Response::error('Role not found', 404, ['code' => 'role_gone']);
-            }
-
-            if (!$this->isCustomerOnly($profileId, $ownerTenantId)) {
-                return Response::error('This person is already staff here', 409, ['code' => 'already_staff']);
-            }
-            if (($refused = $this->refuseRoleGrant($request, $roleId, $currentTenantId)) !== null) {
-                return $refused;
-            }
+            ['profileId' => $profileId, 'currentTenantId' => $currentTenantId, 'ownerTenantId' => $ownerTenantId, 'membership' => $membership, 'roleId' => $roleId] = $asked;
 
             $ownTx = !$this->db->inTransaction();
             if ($ownTx) {
@@ -2068,6 +2042,62 @@ class UsersApiHandler
             ]);
             return Response::error('Failed to make this person staff', 500);
         }
+    }
+
+    /**
+     * Why {@see self::makeStaff()} would refuse this now, or null (WHIT-2341).
+     * Nothing is written. Doing it checks everything again.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function makeStaffRefusal(Request $request, array $params): ?Response
+    {
+        $asked = $this->staffAsked($request, $params);
+
+        return $asked instanceof Response ? $asked : $this->seatRefusal($asked['ownerTenantId'], $asked['profileId']);
+    }
+
+    /**
+     * Who is to be made staff and with which role, once that makes sense and may be done.
+     *
+     * @param array<string, mixed> $params
+     * @return Response|array{profileId: int, currentTenantId: int, ownerTenantId: int, membership: array<string, mixed>, roleId: int}
+     */
+    private function staffAsked(Request $request, array $params): Response|array
+    {
+        $profileId = (int) ($params['id'] ?? 0);
+        if ($profileId <= 0) {
+            return Response::error('User ID is required', 400);
+        }
+        $currentTenantId = TenantContext::getTenantId();
+        if ($currentTenantId === null) {
+            return Response::error('Tenant context required', 400);
+        }
+
+        $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
+        if ($membership === null) {
+            return Response::error('User not found', 404, ['code' => 'person_gone']);
+        }
+        $ownerTenantId = (int) $membership['tenant_id'];
+
+        $body = JsonBody::parsed($request);
+        $roleRef = $body['role_id'] ?? $body['role'] ?? null;
+        if ($roleRef === null || $roleRef === '') {
+            return Response::error('role_id is required', 400);
+        }
+        $roleId = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
+        if ($roleId === null) {
+            return Response::error('Role not found', 404, ['code' => 'role_gone']);
+        }
+
+        if (!$this->isCustomerOnly($profileId, $ownerTenantId)) {
+            return Response::error('This person is already staff here', 409, ['code' => 'already_staff']);
+        }
+        if (($refused = $this->refuseRoleGrant($request, $roleId, $currentTenantId)) !== null) {
+            return $refused;
+        }
+
+        return ['profileId' => $profileId, 'currentTenantId' => $currentTenantId, 'ownerTenantId' => $ownerTenantId, 'membership' => $membership, 'roleId' => $roleId];
     }
 
     /**

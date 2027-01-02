@@ -91,7 +91,9 @@ export function ProposalCard({ proposal, place }: { proposal: ChatProposal; plac
         {proposal.status === 'waiting' ? (
           <Badge variant="warning">{t('msg.waiting', 'Waiting for {name}', { name: proposal.waiting_for.name.split(' ')[0] })}</Badge>
         ) : (
-          <Badge variant={proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(proposal.status, t)}</Badge>
+          <Badge variant={proposal.not_run ? 'destructive' : proposal.status === 'approved' ? 'success' : 'outline'}>
+            {proposal.not_run ? t('proposal.notRun', 'Approved, but it did not run') : proposalStatus(proposal.status, t)}
+          </Badge>
         )}
         {/* Approvals has it only for the person it waits for. */}
         {mine && (

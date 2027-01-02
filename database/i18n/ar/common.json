@@ -147,6 +147,8 @@
         "dashboard.waiting.incomplete": "تعذّر تحميل جزء مما ينتظرك.",
         "dashboard.waiting.loading": "جارٍ تحميل ما ينتظرك",
         "dashboard.waiting.more": "و{count} أخرى",
+        "dashboard.waiting.notRun": "تمت الموافقة لكنه لم يُنفَّذ: {summary}",
+        "dashboard.waiting.notRunWhy": "تمت الموافقة لكنه لم يُنفَّذ: {summary}. {why}",
         "dashboard.waiting.nothing": "لا شيء بانتظارك.",
         "dashboard.waiting.open": "افتح",
         "dashboard.waiting.openApprovals": "افتح الموافقات ({count})",

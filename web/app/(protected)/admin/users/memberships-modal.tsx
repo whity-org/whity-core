@@ -49,6 +49,8 @@ interface MembershipsModalProps {
   onOpenChange: (open: boolean) => void;
   user: User;
   canManage: boolean;
+  /** Given the way to make a customer staff instead of adding a role. */
+  onMakeStaff?: () => void;
 }
 
 /**
@@ -73,6 +75,7 @@ export function MembershipsModal({
   onOpenChange,
   user,
   canManage,
+  onMakeStaff,
 }: MembershipsModalProps) {
   const { user: actor } = useAuth();
   const { addToast } = useToast();
@@ -304,7 +307,22 @@ export function MembershipsModal({
             </ul>
           )}
 
-          {canManage && (
+          {/* One more role leaves a customer a customer, so the way to staff stands here instead (WHIT-2341). */}
+          {canManage && !isSystemAdmin && user.kind === 'customer' && (
+            <div className="space-y-3 rounded-lg border p-3">
+              <p className="text-sm text-foreground">
+                {t(
+                  'users.memberships.customer',
+                  'This person is a customer, and another role would not make them staff. To let them work here, make them staff and choose their role.'
+                )}
+              </p>
+              <Button type="button" data-testid="memberships-make-staff" onClick={onMakeStaff}>
+                {t('users.rowActions.makeStaff', 'Make staff')}
+              </Button>
+            </div>
+          )}
+
+          {canManage && (isSystemAdmin || user.kind !== 'customer') && (
             <div className="space-y-3 rounded-lg border p-3">
               <div className="text-sm font-medium text-foreground">
                 {isSystemAdmin

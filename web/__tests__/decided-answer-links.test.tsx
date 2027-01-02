@@ -81,3 +81,20 @@ it('says both for the items of a list', async () => {
   expect(within(second).getByText(/could not be passed on/)).toBeInTheDocument();
   expect(within(second).queryByText('Done')).not.toBeInTheDocument();
 });
+
+const refused = (body: unknown) => ({ isError: true, content: [{ type: 'text', text: JSON.stringify(body) }] });
+
+it('shows one that was approved and could not be done as what it is, with the reason (WHIT-2341)', () => {
+  show(decided({ tool: 'post_api_invitations', summary: 'Invite sara@example.test as Nurse', result: refused({ error: 'English only', details: { code: 'already_customer' } }) }));
+  const row = screen.getByText('Invite sara@example.test as Nurse').closest('li, tr, div[data-testid]') ?? document.body;
+  expect(row).toHaveTextContent('Didn’t run');
+  expect(screen.getByText(/Choose Make staff for them in Users/)).toBeInTheDocument();
+  expect(screen.queryByText('Approved')).not.toBeInTheDocument();
+  expect(screen.queryByText(/English only/)).not.toBeInTheDocument();
+});
+
+it('shows one that ran as approved', () => {
+  show(decided());
+  expect(screen.getAllByText('Approved').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Didn’t run')).not.toBeInTheDocument();
+});

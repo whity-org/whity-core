@@ -1318,6 +1318,25 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->assertSame('customer', $meta['previous_kind']);
     }
 
+    /** WHIT-2341: known before a person is asked to approve it, and nothing is changed by asking. */
+    public function testWhetherSomebodyCanBeMadeStaffIsKnownWithoutDoingIt(): void
+    {
+        $this->seedProfile(211, 'customer@example.com');
+        $this->seedMembership(211, 1, 2);
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 211");
+        $this->seedProfile(212, 'staff212@example.com');
+        $this->seedMembership(212, 1, 2);
+
+        $can = $this->handler()->makeStaffRefusal($this->authedRequest('POST', '/x', ['role_id' => 3]), ['id' => '211']);
+        $staff = $this->handler()->makeStaffRefusal($this->authedRequest('POST', '/x', ['role_id' => 3]), ['id' => '212']);
+
+        $this->assertNull($can);
+        $this->assertSame('customer', $this->scalar('SELECT kind FROM memberships WHERE profile_id = 211'));
+        $this->assertNotNull($staff);
+        $this->assertSame(409, $staff->getStatusCode());
+        $this->assertStringContainsString('already_staff', $staff->getBody());
+    }
+
     public function testMakeStaffRefusesSomebodyAlreadyStaff(): void
     {
         $this->seedProfile(201, 'staff@example.com');

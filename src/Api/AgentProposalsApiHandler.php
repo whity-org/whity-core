@@ -15,6 +15,7 @@ use Whity\Core\Agent\HeldRun;
 use Whity\Core\Agent\ProposalChecks;
 use Whity\Core\Agent\ProposalKind;
 use Whity\Core\Agent\ProposalList;
+use Whity\Core\Agent\ProposalSentences;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Audit\AuditLoggerInterface;
@@ -119,6 +120,8 @@ final class AgentProposalsApiHandler
         private readonly ?ActiveTenantMembershipGuard $membership = null,
         // WHIT-2200: a person who approves what "done" means for a task said it.
         private readonly ?TaskRulesSetBy $rulesSetBy = null,
+        // WHIT-2341: who and which role, in place of the operation's name.
+        private readonly ?ProposalSentences $sentences = null,
     ) {
     }
 
@@ -149,8 +152,8 @@ final class AgentProposalsApiHandler
         $subjects  = $this->subjects?->for($tenantId, $rows) ?? [];
 
         return Response::json(['data' => array_map(
-            fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null, $this->itemNames($tenantId, $row))
-                + ['toolInfo' => $catalogue[$row['tool']] ?? null] + $this->checked($row),
+            fn (array $row): array => $this->said($tenantId, $row, self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null, $this->itemNames($tenantId, $row))
+                + ['toolInfo' => $catalogue[$row['tool']] ?? null] + $this->checked($row)),
             $rows,
         )], 200);
     }
@@ -858,13 +861,23 @@ final class AgentProposalsApiHandler
     {
         $id = (int) $proposal['id'];
 
-        return self::present(
+        return $this->said($tenantId, $proposal, self::present(
             $proposal,
             $this->proposals->agentNames($tenantId, [(string) $proposal['agent_principal_id']]),
             $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
             subject: $this->subjects?->one($tenantId, $proposal),
             itemNames: $this->itemNames($tenantId, $proposal),
-        ) + $this->checked($proposal);
+        ) + $this->checked($proposal));
+    }
+
+    /**
+     * @param array<string, mixed> $proposal
+     * @param array<string, mixed> $card
+     * @return array<string, mixed>
+     */
+    private function said(int $tenantId, array $proposal, array $card): array
+    {
+        return $this->sentences?->onto($card, $tenantId, $proposal) ?? $card;
     }
 
     /**

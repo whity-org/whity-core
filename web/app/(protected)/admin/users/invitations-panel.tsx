@@ -439,6 +439,7 @@ export function InvitationsPanel({
         send={(body) => api.POST("/api/v1/invitations", { body })}
         check={(emails) => api.POST("/api/v1/invitations/check", { body: { emails } })}
         onListSent={refetch}
+        onMadeStaff={refetch}
         leftOut={leftOut}
         onSuccess={(sent) => {
           setIsInviteOpen(false);

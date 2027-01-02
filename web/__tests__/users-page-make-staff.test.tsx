@@ -115,6 +115,18 @@ describe('UsersPage Make staff', () => {
     expect(within(await openRowMenu('rahaf')).queryByText('Make staff')).not.toBeInTheDocument();
   });
 
+  it('leads from Workspaces and roles to Make staff, and offers a customer no extra role there', async () => {
+    setCapabilities(['users:write']);
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await screen.findByText('rahaf');
+
+    await user.click(within(await openRowMenu('rahaf')).getByText('Workspaces and roles'));
+    await user.click(await screen.findByTestId('memberships-make-staff'));
+    expect(await screen.findByTestId('make-staff-role')).toBeInTheDocument();
+    expect(screen.queryByText('Grant an additional role')).not.toBeInTheDocument();
+  });
+
   it('sends the chosen role to make-staff', async () => {
     setCapabilities(['users:write']);
     const user = userEvent.setup();

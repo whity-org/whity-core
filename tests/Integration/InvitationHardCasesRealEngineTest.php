@@ -128,6 +128,69 @@ final class InvitationHardCasesRealEngineTest extends TestCase
         self::assertSame(1, $this->number("SELECT COUNT(*) FROM profile_emails WHERE LOWER(email) = 'sara@example.test'"));
     }
 
+    /** WHIT-2341: a customer is made staff, not invited, and the answer names that step with the role. */
+    public function testACustomerHereIsToldApartWithTheStepThatMakesThemStaff(): void
+    {
+        $id = $this->customer('sara@example.test');
+        $next = ['operation' => 'post_api_users_id_make_staff', 'arguments' => ['id' => $id, 'role_id' => self::NURSE]];
+
+        foreach ([$this->invite('Sara@Example.test', self::NURSE), $this->askedFirst('Sara@Example.test', self::NURSE)] as $answer) {
+            self::assertNotNull($answer);
+            self::assertSame([409, 'already_customer'], $this->answer($answer));
+            self::assertSame(['customer', $next], [$this->answer($answer, 'kind')[1], $this->answer($answer, 'next')[1]]);
+        }
+        self::assertSame(0, $this->number('SELECT COUNT(*) FROM invitations'));
+        self::assertSame([], $this->mailer->sent);
+    }
+
+    /** Who is a customer here is told to nobody who may not see the people here. */
+    public function testWhoMayNotSeePeopleHearsTheSameForACustomerAsForStaff(): void
+    {
+        $this->customer('sara@example.test');
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (201, 'inviter', '', 1, NOW())");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT 201, id FROM permissions WHERE name = 'users:write'");
+        $this->pdo->exec('UPDATE memberships SET role_id = 201 WHERE profile_id = ' . self::SECOND);
+        RoleChecker::clearCache();
+
+        $customer = $this->invite('sara@example.test', self::NURSE, self::SECOND);
+        $staff = $this->invite('owner@example.test', self::NURSE, self::SECOND);
+
+        self::assertSame([409, 'already_member'], $this->answer($customer));
+        self::assertSame($staff->getBody(), $customer->getBody());
+    }
+
+    /** WHIT-2341: what sending would refuse is known before anybody is asked, and knowing it writes nothing. */
+    public function testTheCheckBeforeAskingAnswersAsSendingWouldAndWritesNothing(): void
+    {
+        self::assertNull($this->askedFirst('new@example.test', self::NURSE));
+        self::assertSame([0, []], [$this->number('SELECT COUNT(*) FROM invitations'), $this->mailer->sent]);
+
+        $this->invited('waits@example.test');
+        self::assertNull($this->askedFirst('waits@example.test'), 'inviting again replaces the one that waits');
+        $sent = $this->askedFirst('waits@example.test', null, ['only_new' => true]);
+        self::assertNotNull($sent);
+        self::assertSame([409, 'already_invited'], $this->answer($sent));
+
+        $staff = $this->askedFirst('owner@example.test');
+        $wrong = $this->askedFirst('not an address');
+        $role = $this->askedFirst('new@example.test', 9999);
+        self::assertNotNull($staff);
+        self::assertNotNull($wrong);
+        self::assertNotNull($role);
+        self::assertSame([409, 'already_member'], $this->answer($staff));
+        self::assertSame([422, 'email'], $this->answer($wrong, 'field'));
+        self::assertSame([422, 'role_id'], $this->answer($role, 'field'));
+    }
+
+    /** A list of 50 an assistant asks about fits, and there is still an end to looking addresses up. */
+    public function testAWholeListCanBeAskedAboutButNotWithoutEnd(): void
+    {
+        for ($i = 0; $i < 150; $i++) {
+            self::assertNull($this->askedFirst("person{$i}@example.test"), "address {$i}");
+        }
+        self::assertSame(429, $this->askedFirst('one-more@example.test')?->getStatusCode());
+    }
+
     /** At most mail services a dot makes another mailbox, so nobody is let in on a guess. */
     public function testADotMakesItSomebodyElse(): void
     {
@@ -367,6 +430,21 @@ final class InvitationHardCasesRealEngineTest extends TestCase
     private function invite(string $email, ?int $role = null, int $by = self::OWNER): Response
     {
         return $this->invitations->create($this->request('POST', '/api/invitations', ['email' => $email] + ($role === null ? [] : ['role_id' => $role]), $by));
+    }
+
+    /** @param array<string, mixed> $more */
+    private function askedFirst(string $email, ?int $role = null, array $more = []): ?Response
+    {
+        return $this->invitations->refusal($this->request('POST', '/api/invitations', ['email' => $email] + ($role === null ? [] : ['role_id' => $role]) + $more));
+    }
+
+    /** Somebody who joined by themselves through the workspace's own page. */
+    private function customer(string $email): int
+    {
+        $id = $this->person($email);
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES ({$id}, 1, 2, 'active', 'customer', NOW())");
+
+        return $id;
     }
 
     private function invited(string $email, ?int $role = null, int $by = self::OWNER): int

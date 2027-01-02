@@ -14,6 +14,8 @@
  *   users.record.activity.heldSince = Held since {date}
  *   users.record.activity.ou = in unit {id}
  *   users.record.activity.role = role {role}
+ *   users.record.customer.make = Make staff
+ *   users.record.customer.role = This person is a customer. Another role here does not make them staff. To let them work here, choose Make staff.
  *   users.record.back = Back to users
  *   users.record.badge.deactivated = Deactivated
  *   users.record.badge.deactivated.byInstallation = Whoever runs this Whity switched the account off. Ask them to switch it on again.
@@ -339,6 +341,7 @@ export function UserRecordScreen({
   onBack,
   removal,
   standing,
+  makeStaff,
   wholeAccounts = false,
   className,
 }: UserRecordScreenProps) {
@@ -765,6 +768,14 @@ export function UserRecordScreen({
                   ))}
                 </SelectContent>
               </Select>
+              {makeStaff !== undefined && current.kind === 'customer' && (
+                <p className="text-sm text-muted-foreground" data-testid="user-record-customer-role">
+                  {t(
+                    'users.record.customer.role',
+                    'This person is a customer. Another role here does not make them staff. To let them work here, choose Make staff.'
+                  )}
+                </p>
+              )}
             </ChangedField>
 
             <ChangedField
@@ -866,6 +877,7 @@ export function UserRecordScreen({
   const canDeactivate =
     can(USERS_WRITE) && adapter.setAccountStatus !== undefined && (wholeAccounts || (current.accountStatus === 'inactive' && current.switchedOffByInstallation !== true));
   const canSuspend = can(USERS_WRITE) && standing !== undefined && (suspended || current.status === 'active');
+  const offerStaff = can(USERS_WRITE) && makeStaff !== undefined && current.kind === 'customer' && current.status === 'active';
   const canDelete = can(USERS_DELETE) && adapter.deleteUser !== undefined;
   const canRequireTwoStep = can(SECURITY_MANAGE) && adapter.setTwoStepRequirement !== undefined;
 
@@ -954,6 +966,11 @@ export function UserRecordScreen({
         className={className}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {offerStaff && (
+              <Button type="button" variant="outline" data-testid="user-record-make-staff" onClick={() => makeStaff?.(current)}>
+                {t('users.record.customer.make', 'Make staff')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

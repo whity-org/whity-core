@@ -18,12 +18,18 @@ export interface InviteRefusal {
   text: string;
   /** The plan is full: more room is bought on Billing. */
   full: boolean;
+  /** Already a customer here: what makes them staff with the role that was asked for (WHIT-2341). */
+  staff?: { id: number; roleId: number };
 }
 
 export function useInviteRefusal(): (error: unknown, response?: Response) => InviteRefusal {
   const t = useTranslation("admin");
   return (error, response) => {
-    const details = (error as { details?: { code?: string; reason?: string; field?: string } } | undefined)?.details;
+    const details = (
+      error as
+        | { details?: { code?: string; reason?: string; field?: string; next?: { arguments?: { id?: unknown; role_id?: unknown } } } }
+        | undefined
+    )?.details;
     const said = (text: string): InviteRefusal => ({ text, full: false });
     if (details?.code === "seat_limit") {
       return {
@@ -33,6 +39,18 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
         ),
         full: true,
       };
+    }
+    if (details?.code === "already_customer") {
+      const { id, role_id: roleId } = details.next?.arguments ?? {};
+      return typeof id === "number" && typeof roleId === "number"
+        ? {
+            ...said(t("invitations.refused.customer", "This person is already here as a customer, so no invitation was sent. Make them staff to give them this role.")),
+            staff: { id, roleId },
+          }
+        : said(t("invitations.refused.customerThere", "This person is already in that workspace as a customer, so no invitation was sent. Open that workspace and choose Make staff for them in Users."));
+    }
+    if (details?.code === "already_invited") {
+      return said(t("invitations.refused.invited", "This address already has an invitation waiting. If they can’t find it, send it again under Invitations."));
     }
     if (details?.code === "already_member") {
       return said(t("invitations.refused.member", "This person is already in the workspace. Find them in Users to change what they can do."));
@@ -94,7 +112,17 @@ function OpenBilling() {
   );
 }
 
-export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteRefusal | null; elsewhere?: boolean }) {
+export function InviteRefused({
+  refusal,
+  elsewhere = false,
+  makeStaff,
+}: {
+  refusal: InviteRefusal | null;
+  elsewhere?: boolean;
+  /** Offered when the person is a customer here: makes them staff with the role that was chosen. */
+  makeStaff?: { role: string; busy: boolean; run: () => void };
+}) {
+  const t = useTranslation("admin");
   const shown = useRef<HTMLDivElement>(null);
   // It is last in the form, so on a phone it can come out behind the buttons.
   useEffect(() => shown.current?.scrollIntoView({ block: "center" }), [refusal]);
@@ -104,6 +132,11 @@ export function InviteRefused({ refusal, elsewhere = false }: { refusal: InviteR
       <AlertDescription>
         {refusal.text}
         {refusal.full && <MorePlaces elsewhere={elsewhere} />}
+        {refusal.staff !== undefined && makeStaff !== undefined && (
+          <Button type="button" variant="outline" size="sm" className="mt-2 h-auto min-h-8 whitespace-normal" disabled={makeStaff.busy} onClick={makeStaff.run}>
+            {t("invitations.refused.makeStaff", "Make staff as {role}", { role: makeStaff.role })}
+          </Button>
+        )}
       </AlertDescription>
     </Alert>
   );

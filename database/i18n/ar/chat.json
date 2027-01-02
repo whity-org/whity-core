@@ -815,6 +815,7 @@
         "proposal.approved": "تمت الموافقة",
         "proposal.declined": "مرفوض",
         "proposal.expired": "منتهي",
+        "proposal.notRun": "تمت الموافقة، لكنه لم يُنفَّذ",
         "proposal.undone": "تم التراجع",
         "record.booking": "حجز",
         "record.bookings": "الحجوزات",

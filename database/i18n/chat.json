@@ -814,6 +814,7 @@
         "proposal.approved": "Approved",
         "proposal.declined": "Declined",
         "proposal.expired": "Expired",
+        "proposal.notRun": "Approved, but it did not run",
         "proposal.undone": "Undone",
         "record.booking": "Booking",
         "record.bookings": "Bookings",
