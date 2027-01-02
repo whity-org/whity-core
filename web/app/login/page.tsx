@@ -791,6 +791,7 @@ export default function LoginPage() {
               <EmailCodeSignIn
                 form={returnTo.form ?? undefined}
                 botCheck={codeSignIn.botCheck}
+                otherWay={hasProviders}
                 domains={codeDomains}
                 label={codeDomains.length > 0 ? t('login.code.email', '{site} email', { site: siteName }) : undefined}
                 onStep={setCodeStep}

@@ -477,6 +477,89 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertArrayNotHasKey('user', $this->decode($half));
     }
 
+    /** WHIT-2347: somebody made here without a password or a sign-in service can come back another day. */
+    public function testAnAccountWithNoPasswordAndNoServiceComesBackWithACode(): void
+    {
+        $profile = $this->account('back@learnco.example', 'local');
+        $this->signUp('off', []);
+
+        $in = $this->verify($this->ask('back@learnco.example'), $this->code());
+        self::assertSame(200, $in->getStatusCode(), $in->getBody());
+        self::assertSame('back@learnco.example', $this->decode($in)['user']['email']);
+        self::assertSame('', $this->scalar("SELECT COALESCE(password_hash, '') FROM profiles WHERE id = {$profile}"), 'still no password');
+
+        $this->pdo->exec("UPDATE profiles SET two_factor_enabled = TRUE WHERE id = {$profile}");
+        $half = $this->verify($this->ask('back@learnco.example'), $this->code());
+        self::assertSame(202, $half->getStatusCode(), $half->getBody());
+        self::assertTrue($this->decode($half)['requires_2fa']);
+        self::assertArrayNotHasKey('user', $this->decode($half));
+    }
+
+    /** WHIT-2347: an account only a sign-in service looks after gets no code, and the answer doesn't show it. */
+    public function testAnAccountOnlyAServiceLooksAfterGetsNoCodeAndTheSameAnswer(): void
+    {
+        $this->account('service@learnco.example', 'idp');
+        $this->account('both@learnco.example', 'both');
+        $strip = fn (Response $r): array => [$r->getStatusCode(), ['challenge' => ''] + $this->decode($r)['data']];
+
+        foreach (['off', 'open'] as $mode) {
+            $this->signUp($mode, ['uni.example']);
+            $this->sent = [];
+            $service = $this->request('service@learnco.example');
+            $unknown = $this->request('unknown@learnco.example');
+            $both = $this->request('both@learnco.example');
+
+            self::assertSame($strip($unknown), $strip($service), $mode);
+            self::assertSame($strip($unknown), $strip($both), $mode);
+            self::assertSame(['both@learnco.example'], array_column($this->sent, 'to'), 'an account with a password as well gets one');
+
+            $guess = $this->verify($this->decode($service)['data']['challenge'], '123456');
+            $stranger = $this->verify($this->decode($unknown)['data']['challenge'], '123456');
+            self::assertSame([401, $stranger->getBody()], [$guess->getStatusCode(), $guess->getBody()]);
+        }
+    }
+
+    /** WHIT-2347: turning codes on never opens sign-up, whether or not people may make their own workspace. */
+    public function testWhereWorkspacesAreOpenedByHandAStrangerGetsNoAccount(): void
+    {
+        $this->signUp('off', []);
+        $count = fn (): string => $this->scalar('SELECT COUNT(*) FROM profiles') . '/' . $this->scalar('SELECT COUNT(*) FROM memberships') . '/' . $this->scalar('SELECT COUNT(*) FROM tenants');
+        $before = $count();
+
+        foreach (['false', 'true'] as $ownWorkspaces) {
+            $this->settings->setGlobal(SettingsRegistry::SELF_REGISTRATION_ENABLED, $ownWorkspaces);
+            $challenge = $this->ask('stranger@elsewhere.example');
+            self::assertSame([], $this->sent, 'no code is sent');
+            self::assertSame(401, $this->verify($challenge, '123456', 'Stranger')->getStatusCode());
+        }
+
+        // Even a right code makes nobody: sign-up closed between the email and the code.
+        $this->settings->setGlobal(SettingsRegistry::SELF_REGISTRATION_ENABLED, 'false');
+        $this->signUp('open', []);
+        $challenge = $this->ask('stranger@elsewhere.example');
+        $this->signUp('off', []);
+        self::assertNotSame(200, $this->verify($challenge, $this->code(), 'Stranger')->getStatusCode());
+        self::assertSame($before, $count(), 'no person, membership or workspace was made');
+    }
+
+    /** WHIT-2347: codes need the robot check set up, or the operator's choice to go without. */
+    public function testNoCodeIsSentBeforeTheRobotCheckIsSetUp(): void
+    {
+        $this->account('back@learnco.example', 'local');
+        $globals = new GlobalSettingsRepository($this->pdo);
+        $globals->set(BotCheck::SETTING_ALLOW_NONE, '0');
+
+        foreach (['back@learnco.example', 'unknown@learnco.example'] as $email) {
+            $refused = $this->request($email);
+            self::assertSame(409, $refused->getStatusCode(), $refused->getBody());
+        }
+        self::assertSame([], $this->sent);
+
+        $globals->set(BotCheck::SETTING_ALLOW_NONE, '1');
+        self::assertSame(202, $this->request('back@learnco.example')->getStatusCode());
+        self::assertCount(1, $this->sent);
+    }
+
     public function testAWorkspaceTwoStepRuleAsksStaffButNotCustomers(): void
     {
         $this->joinAs('applicant@uni.example');
@@ -533,6 +616,18 @@ final class EmailCodeSignInRealEngineTest extends TestCase
     {
         $in = $this->verify($this->ask($email, $this->slug), $this->code(), 'Some Person');
         self::assertSame(200, $in->getStatusCode(), $in->getBody());
+    }
+
+    /** A member of the first workspace with no password, signing in as `$method` says. */
+    private function account(string $email, string $method): int
+    {
+        $this->joinAs(str_replace('learnco.example', 'uni.example', $email));
+        $profile = (int) $this->scalar("SELECT profile_id FROM profile_emails WHERE email = '" . str_replace('learnco.example', 'uni.example', $email) . "'");
+        $this->pdo->exec("UPDATE profile_emails SET email = '{$email}' WHERE profile_id = {$profile}");
+        $this->pdo->exec("UPDATE profiles SET auth_method = '{$method}' WHERE id = {$profile}");
+        $this->sent = [];
+
+        return $profile;
     }
 
     private function ask(string $email, ?string $form = null): string

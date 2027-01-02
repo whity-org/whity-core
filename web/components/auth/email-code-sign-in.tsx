@@ -54,6 +54,7 @@ export function EmailCodeSignIn({
   label,
   onStep,
   onPassword,
+  otherWay = false,
 }: {
   /** The public slug of the form they came from; its workspace takes them in. */
   form?: string;
@@ -80,6 +81,12 @@ export function EmailCodeSignIn({
    * never stands where the email is asked for, unless no code could be sent.
    */
   onPassword?: () => void;
+  /**
+   * WHIT-2347: the page also offers a sign-in service. An account that only a
+   * service looks after gets no code, so everybody is told to use the way they
+   * used before: saying it to some would tell who has an account.
+   */
+  otherWay?: boolean;
 }) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
@@ -493,6 +500,11 @@ export function EmailCodeSignIn({
         </Alert>
       ) : (
         !done && <NothingCame />
+      )}
+      {otherWay && !done && !askName && (
+        <p className="text-center text-sm text-muted-foreground" data-testid="email-code-other-way">
+          {t('emailCode.otherWay', 'Been here before? Sign in the way you did before.')}
+        </p>
       )}
       {!done && password}
       {offer}

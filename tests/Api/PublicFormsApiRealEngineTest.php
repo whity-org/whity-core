@@ -588,6 +588,36 @@ final class PublicFormsApiRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-2347: a form asks for an address only when a code can be sent to it. */
+    public function testAFormOffersACodeOnlyOnceTheRobotCheckIsSetUpOrGoneWithout(): void
+    {
+        $globals = new GlobalSettingsRepository($this->pdo);
+        $settings = new SettingsService($globals, new TenantSettingsRepository($this->pdo));
+        $settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::EMAIL_CODE_SIGN_IN, 'true');
+        $slug = $this->openLink($this->publishedForm());
+        $this->pdo->prepare('UPDATE forms SET public_requires_sign_in = TRUE WHERE public_slug = ?')->execute([$slug]);
+        $handler = new PublicFormsApiHandler(
+            $this->forms,
+            $this->fields,
+            (new \ReflectionProperty($this->public, 'issuer'))->getValue($this->public),
+            new DatabaseSharedStore($this->pdo),
+            (new \ReflectionProperty($this->public, 'uploads'))->getValue($this->public),
+            bot: new \Whity\Core\Plugin\PublicForm\BotCheck(
+                $globals,
+                new \Whity\Core\Security\EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'),
+                new \Whity\Core\Http\HttpFetcher(),
+            ),
+            globalSettings: $settings,
+        );
+        $offered = [];
+        foreach (['0', '1'] as $without) {
+            $globals->set(\Whity\Core\Plugin\PublicForm\BotCheck::SETTING_ALLOW_NONE, $without);
+            TenantContext::reset();
+            $offered[] = self::data($handler->render(new Request('GET', '/api/v1/public/forms/' . $slug, ['X-Whity-Client-Ip' => '198.51.100.4'], ''), ['slug' => $slug]))['email_code'];
+        }
+        self::assertSame([false, true], $offered);
+    }
+
     /** WHIT-2180: whoever reports a problem on the form is told the workspace that gets it, never the installation. */
     public function testAFormNamesItsOwnWorkspace(): void
     {

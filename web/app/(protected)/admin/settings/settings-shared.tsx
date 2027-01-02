@@ -588,7 +588,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.auth.email_code_sign_in.label', 'Sign in with an emailed code'),
       help: t(
         'settings.meta.auth.email_code_sign_in.help',
-        'On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app.'
+        'On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app. No code is offered until the bot check is set up, or you choose to go without one.'
       ),
     },
     'auth.app_sign_in': {
