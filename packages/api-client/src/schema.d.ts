@@ -49517,6 +49517,8 @@ export interface components {
             app_sign_in?: {
                 start: string;
             } | null;
+            /** @description Only with `link=1`. True where a linked account is for AI apps and can't be used to sign in, because the operator keeps single sign-on off. */
+            link_only?: boolean;
         };
         SsoWorkspaceCreateRequest: {
             name: string;

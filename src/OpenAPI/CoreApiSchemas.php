@@ -6414,6 +6414,7 @@ final class CoreApiSchemas
                 'app_sign_in' => ['type' => 'object', 'nullable' => true, 'description' => 'Whity Desktop and other apps open `start` in the browser with `port`, `code_challenge` and `state` to sign their person in with this server\'s own pages, and exchange the code at `/auth/sso/native/exchange`. Null where the server takes no apps.', 'properties' => [
                     'start' => self::str(),
                 ], 'required' => ['start']],
+                'link_only' => self::bool() + ['description' => 'Only with `link=1`. True where a linked account is for AI apps and can\'t be used to sign in, because the operator keeps single sign-on off.'],
             ], ['data', 'password_sign_in']),
             'EmailCodeRequest' => self::object([
                 'email' => self::str(),

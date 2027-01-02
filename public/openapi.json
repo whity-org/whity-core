@@ -265673,6 +265673,10 @@
                         "required": [
                             "start"
                         ]
+                    },
+                    "link_only": {
+                        "type": "boolean",
+                        "description": "Only with `link=1`. True where a linked account is for AI apps and can't be used to sign in, because the operator keeps single sign-on off."
                     }
                 },
                 "required": [

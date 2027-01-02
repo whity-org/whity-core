@@ -131,6 +131,36 @@ describe('linking Whity ID in Settings › Security', () => {
     });
   });
 
+  describe('when the operator keeps the provider for AI apps only (WHIT-2339)', () => {
+    beforeEach(() => {
+      get.mockImplementation(async (path: string, options?: { params?: { query?: { link?: string } } }) => ({
+        data:
+          path === '/api/v1/auth/sso/providers' && options?.params?.query?.link === '1'
+            ? { data: [{ provider_key: 'whity_id', display_name: 'Whity ID' }], link_only: true }
+            : { data: [] },
+        response: { ok: true },
+      }));
+    });
+
+    test('offers the link, and never says it signs the person in', async () => {
+      searchParams = new URLSearchParams('link=whity_id');
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByRole('link', { name: /Link Whity ID/ })).toBeInTheDocument();
+      expect(screen.getByText('Account for AI apps')).toBeInTheDocument();
+      expect(screen.queryByTestId('identity-link-operator')).not.toBeInTheDocument();
+    });
+
+    test('says after linking what it is for', async () => {
+      searchParams = new URLSearchParams('identity_link=linked');
+      render(<IdentityLinkCard />);
+
+      const outcome = await screen.findByTestId('identity-link-outcome');
+      expect(outcome).toHaveTextContent('AI apps that sign in with it can now work for you here');
+      expect(outcome).not.toHaveTextContent('From now on, sign in with it');
+    });
+  });
+
   test('says what happened when the provider sends the person back', async () => {
     searchParams = new URLSearchParams('identity_link=taken');
     render(<IdentityLinkCard />);

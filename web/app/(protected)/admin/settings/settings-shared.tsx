@@ -472,6 +472,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Master switch for federated sign-in. When off, every configured identity provider is disabled instance-wide.'
       ),
     },
+    'auth.sso_link_only': {
+      label: t('settings.meta.auth.sso_link_only.label', 'Identity provider for AI apps only'),
+      help: t(
+        'settings.meta.auth.sso_link_only.help',
+        'Works while single sign-on is off. On: signed-in people can link their account at this server’s identity provider in My settings › Password and two-step, so AI apps that sign in there can work for them. Nobody can use the provider to sign in, join, accept an invitation or confirm anything, and no sign-in page shows it. Off: nothing can be linked while single sign-on is off.'
+      ),
+    },
     'auth.self_2fa_recovery_enabled': {
       label: t('settings.meta.auth.self_2fa_recovery_enabled.label', 'Self-service two-step recovery'),
       help: t(
@@ -901,6 +908,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
       ),
       keys: [
         'auth.sso_enabled',
+        'auth.sso_link_only',
         'auth.password_sign_in',
         'auth.email_code_sign_in',
         'auth.app_sign_in',

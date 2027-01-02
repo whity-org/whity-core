@@ -151,6 +151,14 @@ final class SettingsRegistry
     // Default 'true' — SSO is available where a provider is configured.
     public const SSO_ENABLED = 'auth.sso_enabled';
 
+    // Linking without signing in (WHIT-2339). Global/operator-level, and read
+    // only while `auth.sso_enabled` is 'false': signed-in people may still link
+    // their account at the operator's provider, so AI apps that sign in there
+    // can work for them. The provider does nothing else: no sign-in, joining,
+    // invitation, form, app or confirmation. Default 'false'.
+    // See Api\SsoAuthHandler.
+    public const SSO_LINK_ONLY = 'auth.sso_link_only';
+
     // Self-service workspace on a first federated sign-in. Global/operator-level.
     // When 'true', a person who signs in through an OPERATOR (global-trust,
     // tenant 0) identity provider and holds no membership anywhere gets a new
@@ -1381,6 +1389,7 @@ final class SettingsRegistry
         self::PASSWORD_RESET_APPROVAL_REQUIRED,
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
+        self::SSO_LINK_ONLY,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
@@ -1499,6 +1508,7 @@ final class SettingsRegistry
         self::PASSWORD_RESET_APPROVAL_REQUIRED,
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
+        self::SSO_LINK_ONLY,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
@@ -1692,6 +1702,7 @@ final class SettingsRegistry
         // always has a path back in without an extra operator opt-in.
         self::SELF_2FA_RECOVERY_ENABLED => 'true',
         self::SSO_ENABLED => 'true',
+        self::SSO_LINK_ONLY => 'false',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
@@ -2367,6 +2378,7 @@ final class SettingsRegistry
             self::PASSWORD_RESET_APPROVAL_REQUIRED => self::validateBoolean($value, self::PASSWORD_RESET_APPROVAL_REQUIRED),
             self::SELF_2FA_RECOVERY_ENABLED => self::validateBoolean($value, self::SELF_2FA_RECOVERY_ENABLED),
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
+            self::SSO_LINK_ONLY => self::validateBoolean($value, self::SSO_LINK_ONLY),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),

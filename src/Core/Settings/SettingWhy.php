@@ -48,6 +48,7 @@ final class SettingWhy
         '/ Sentry DSN /' => 'dsn_wrong',
         '/must match the pattern/' => 'format_wrong',
         '/^Turn on an identity provider /' => 'provider_first',
+        '/^Turn on single sign-on first/' => 'sso_first',
         '/^Sign in once with the identity provider /' => 'sign_in_once',
         '/^These platform operators have no Whity ID linked .*: (?<name>.+)\. Each of them can link it /s' => 'operators_unlinked',
         '/ must be a (?:theme|skin) id like | must be a theme ref such as /' => 'choose_one',

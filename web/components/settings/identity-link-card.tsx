@@ -54,6 +54,8 @@ export function IdentityLinkCard() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [addressProviders, setAddressProviders] = useState<Provider[]>([]);
   const [linked, setLinked] = useState<LinkedIdentity[]>([]);
+  /** The operator keeps sign-in with the provider off: a link is for AI apps only. */
+  const [linkOnly, setLinkOnly] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
@@ -86,6 +88,7 @@ export function IdentityLinkCard() {
         ]);
         if (cancelled) return;
         setProviders(rowsOf<Provider>(list.data));
+        setLinkOnly((list.data as { link_only?: boolean } | undefined)?.link_only === true);
         setAddressProviders(rowsOf<Provider>(here.data));
         setLinked(rowsOf<LinkedIdentity>(mine.data));
       } catch {
@@ -102,7 +105,12 @@ export function IdentityLinkCard() {
   if (!loaded || (providers.length === 0 && linked.length === 0)) return null;
 
   const outcomeText: Record<string, string> = {
-    linked: t('identityLink.outcome.linked', 'Linked. From now on, sign in with it.'),
+    linked: linkOnly
+      ? t(
+          'identityLink.linkOnly.linked',
+          'Linked. AI apps that sign in with it can now work for you here. You keep signing in to this site as you do now.',
+        )
+      : t('identityLink.outcome.linked', 'Linked. From now on, sign in with it.'),
     taken: t(
       'identityLink.outcome.taken',
       'That account is already linked to someone else here. Sign in at the provider with a different account and try again.',
@@ -130,12 +138,19 @@ export function IdentityLinkCard() {
   return (
     <Card data-testid="identity-link-card">
       <CardHeader>
-        <CardTitle>{t('identityLink.title', 'Sign-in accounts')}</CardTitle>
+        <CardTitle>
+          {linkOnly ? t('identityLink.linkOnly.title', 'Account for AI apps') : t('identityLink.title', 'Sign-in accounts')}
+        </CardTitle>
         <CardDescription>
-          {t(
-            'identityLink.description',
-            'Link the account you sign in with, such as Whity ID. It works even if its email is different from this account’s.',
-          )}
+          {linkOnly
+            ? t(
+                'identityLink.linkOnly.description',
+                'Link the account your AI apps sign in with, so they can work for you here. It works even if its email is different from this account’s. You keep signing in to this site as you do now.',
+              )
+            : t(
+                'identityLink.description',
+                'Link the account you sign in with, such as Whity ID. It works even if its email is different from this account’s.',
+              )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -144,7 +159,7 @@ export function IdentityLinkCard() {
             <AlertDescription>{outcomeText[outcome]}</AlertDescription>
           </Alert>
         )}
-        {fromOperatorLink && !outcome && unlinkedProviders.length > 0 && (
+        {fromOperatorLink && !linkOnly && !outcome && unlinkedProviders.length > 0 && (
           <Alert data-testid="identity-link-operator">
             <AlertDescription>
               {t(

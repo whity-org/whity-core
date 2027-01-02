@@ -51,6 +51,7 @@ function reasonWords(t: TranslateFn, reason: Reason): Readonly<Record<string, st
     dsn_wrong: t('settings.refused.dsn', 'This address can’t be used. Copy it again from Sentry.'),
     format_wrong: t('settings.refused.format', 'This is not written in the form this setting needs.'),
     provider_first: t('settings.refused.providerFirst', 'Turn on an identity provider for the whole server first. Without one, nobody could sign in.'),
+    sso_first: t('settings.refused.ssoFirst', 'Turn on single sign-on first. While it is off, nobody could sign in with the identity provider.'),
     sign_in_once: t('settings.refused.signInOnce', 'Sign in once with the identity provider first, so you keep a way in.'),
     operators_unlinked: t(
       'settings.refused.operatorsUnlinked',

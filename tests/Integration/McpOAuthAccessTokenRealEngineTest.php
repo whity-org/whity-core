@@ -79,6 +79,20 @@ final class McpOAuthAccessTokenRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-2339: a server may keep its provider for AI apps alone. */
+    public function testALinkedAccountsTokenWorksWhileSingleSignOnIsOff(): void
+    {
+        $settings = new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo);
+        $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_ENABLED, 'false');
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+
+        foreach (['false', 'true'] as $linkOnly) {
+            $settings->set(\Whity\Core\Settings\SettingsRegistry::SSO_LINK_ONLY, $linkOnly);
+            self::assertSame($profileId, $this->verifier()->verify($this->token(['sub' => 'sub-1']))?->profileId);
+        }
+    }
+
     public function testARenewedTokenSaysWhenThePersonAllowedTheApp(): void
     {
         $this->member($this->linkedProfile('sub-renewed'), 7);
