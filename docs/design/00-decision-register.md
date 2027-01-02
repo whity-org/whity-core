@@ -1510,6 +1510,23 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
 | EZ.20 | Apps' places on Home | Core's actions first; where core has enough to fill the four, two are for apps, in load order | Proposed |
 
+## Home workspaces (decided 1 January 2027)
+
+The whole design is in `58-home-workspaces.md` (WHIT-2336). Nothing is built yet.
+
+| # | Decision | Choice | Status |
+| --- | --- | --- | --- |
+| HM.1 | A kind of workspace | Company or Home | Decided |
+| HM.2 | Price | Home is free of charge | Decided |
+| HM.3 | Name | Home (المنزل), not Personal: several people can share it | Decided |
+| HM.4 | How many | One owned Home per person, outside the company limit. Joining others' Homes isn't limited | Decided |
+| HM.5 | People in a Home | Up to 6, free | Decided |
+| HM.6 | Existing workspaces | An owner can turn one into a Home; nothing is deleted | Decided |
+| HM.7 | Money | Its own simple payments, not the accounting ledger | Decided |
+| HM.8 | Roles | Owner, Adult, Helper | Decided |
+| HM.9 | Operators | Never see a Home's contents | Decided |
+| HM.10 | Agents | Off until an owner turns them on | Decided |
+
 ## Carried forward, to be re-confirmed in their own stage
 
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
