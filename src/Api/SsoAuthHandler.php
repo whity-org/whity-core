@@ -175,12 +175,19 @@ final class SsoAuthHandler
         return $profileId;
     }
 
+    /**
+     * The provider being linked, so the page names the right one of several
+     * (WHIT-2344). Reset per request: workers keep this object between requests.
+     */
+    private ?string $linkProvider = null;
+
     /** Back to Settings › Security with what happened. */
     private function linkOutcome(string $outcome): Response
     {
         $base = rtrim(($this->frontendUrls ?? new \Whity\Core\Http\FrontendUrls(['APP_URL' => $this->appUrl]))->base(), '/');
 
-        return new Response(302, '', ['Location' => $base . '/settings/security?identity_link=' . rawurlencode($outcome)]);
+        return new Response(302, '', ['Location' => $base . '/settings/security?identity_link=' . rawurlencode($outcome)
+            . ($this->linkProvider !== null ? '&provider=' . rawurlencode($this->linkProvider) : '')]);
     }
 
     /**
@@ -473,10 +480,12 @@ final class SsoAuthHandler
     public function start(Request $request, array $params): Response
     {
         $this->returnTo = $this->askedPage();
+        $this->linkProvider = null;
         try {
             return $this->startFlow($request, $params);
         } finally {
             $this->returnTo = null;
+            $this->linkProvider = null;
         }
     }
 
@@ -545,6 +554,7 @@ final class SsoAuthHandler
         // flow cookie, and the same session is checked again at the callback.
         $linkProfileId = null;
         if ($reauth === null && $this->query('link') === '1') {
+            $this->linkProvider = $providerKey;
             $linkProfileId = $this->linkTarget();
             if ($linkProfileId === null) {
                 return $this->linkOutcome('sign_in_first');
@@ -703,6 +713,7 @@ final class SsoAuthHandler
         $this->reauthCallback = null;
         $this->nativeCallback = null;
         $this->linkCallback = false;
+        $this->linkProvider = null;
         $this->returnTo = null;
         try {
             return $this->handleCallback($request, $params);
@@ -711,6 +722,7 @@ final class SsoAuthHandler
             $this->reauthCallback = null;
             $this->nativeCallback = null;
             $this->linkCallback = false;
+            $this->linkProvider = null;
         }
     }
 
@@ -748,6 +760,7 @@ final class SsoAuthHandler
             return $this->fail('sso_disabled');
         }
         $this->linkCallback = $links;
+        $this->linkProvider = $links ? $providerKey : null;
         if (is_int($flow['reauth_profile_id'] ?? null)) {
             $this->reauthCallback = $flow;
         }
@@ -1334,6 +1347,9 @@ final class SsoAuthHandler
         if ($this->query('link') === '1') {
             // WHIT-2339: what is linked here is for AI apps and signs nobody in.
             $rest['link_only'] = !$this->ssoEnabled() && $this->linkingAllowed();
+        } else {
+            $rest['sign_in_note'] = \Whity\Core\Identity\SignInServices::note($this->settings);
+            $rest['sign_in_link'] = \Whity\Core\Identity\SignInServices::link($this->settings);
         }
 
         return Response::json(['data' => array_map(
@@ -1350,7 +1366,7 @@ final class SsoAuthHandler
      * browser back to the server's address, where neither the signed flow
      * cookie nor the session of this one exists, so linking could not finish.
      *
-     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}>
+     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string, creates_workspace: bool}>
      */
     private function linkProviders(Request $request): array
     {
@@ -1375,7 +1391,7 @@ final class SsoAuthHandler
      * The providers somebody may sign in with at this address, as a page shows
      * them; none while federated sign-in is off.
      *
-     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}>
+     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string, creates_workspace: bool}>
      */
     public function signInProviders(Request $request): array
     {
@@ -1386,11 +1402,14 @@ final class SsoAuthHandler
         return $this->enabledProviders($this->resolveTenantId($request));
     }
 
-    /** @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}> */
+    /** @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string, creates_workspace: bool}> */
     private function enabledProviders(int $tenantId): array
     {
         $out = [];
-        foreach ($this->providers->listForTenant($tenantId) as $row) {
+        // WHIT-2344: only the server's own providers, and only where the operator lets people
+        // who belong nowhere make a workspace; see FederatedWorkspaceProvisioner.
+        $createsWorkspace = $tenantId === 0 && ($this->workspaces?->enabled() ?? false);
+        foreach (\Whity\Core\Identity\SignInServices::inOrder($this->providers->listForTenant($tenantId), $this->settings) as $row) {
             if (($row['enabled'] ?? false) === true) {
                 $out[] = [
                     'provider_key' => (string) $row['provider_key'],
@@ -1399,6 +1418,7 @@ final class SsoAuthHandler
                     'display_name' => (string) $row['display_name'],
                     'display_names' => array_filter((array) ($row['display_names'] ?? []), is_string(...)),
                     'icon_url' => is_string($row['icon_url'] ?? null) ? $row['icon_url'] : null,
+                    'creates_workspace' => $createsWorkspace,
                 ];
             }
         }

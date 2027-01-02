@@ -9,6 +9,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\ExternalIdentityRepository;
+use Whity\Core\Identity\IdentityProviderRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
 
@@ -78,8 +79,12 @@ final class MeIdentitiesApiHandler
             return Response::error('Invalid id', 400);
         }
 
+        // WHIT-2344: with several services, a link whose service the operator
+        // switched off or removed is no way in, so it doesn't count as the other one.
+        $links = $this->identities->findByProfileId($profileId);
+
         // Lockout guard: don't let a passwordless account remove its last identity.
-        if ($this->identities->countForProfile($profileId) <= 1 && $this->isPasswordless($profileId)) {
+        if (($this->identities->countForProfile($profileId) <= 1 || $this->isLastThatOpens($id, $links)) && $this->isPasswordless($profileId)) {
             return Response::error(
                 'Cannot remove your only sign-in method. This account holds no local password; '
                 . 'ask an administrator to set one before unlinking.',
@@ -93,10 +98,10 @@ final class MeIdentitiesApiHandler
         // whatever password they hold.
         if ($this->settings !== null && !\Whity\Core\Identity\PasswordSignIn::allowed($this->settings)) {
             $global = array_filter(
-                $this->identities->findByProfileId($profileId),
+                $links,
                 static fn (array $r): bool => $r['provider_id'] === null,
             );
-            if (count($global) === 1 && (int) array_values($global)[0]['id'] === $id) {
+            if ((count($global) === 1 && (int) array_values($global)[0]['id'] === $id) || $this->isLastThatOpens($id, $global)) {
                 return Response::error(
                     'This is your only way to sign in to this server. Link another account at the provider before removing this one.',
                     409,
@@ -107,7 +112,7 @@ final class MeIdentitiesApiHandler
 
         // Read the provider before the row goes, for the trail.
         $providerKey = null;
-        foreach ($this->identities->findByProfileId($profileId) as $row) {
+        foreach ($links as $row) {
             if ((int) $row['id'] === $id) {
                 $providerKey = (string) $row['provider_key'];
             }
@@ -125,6 +130,28 @@ final class MeIdentitiesApiHandler
             'metadata'      => ['provider_key' => $providerKey],
         ]);
         return Response::json([], 204);
+    }
+
+    /**
+     * Whether `$id` can sign the person in and none of their other links can:
+     * a link at the server's own provider works only while that provider is on.
+     *
+     * @param array<int, array<string, mixed>> $links
+     */
+    private function isLastThatOpens(int $id, array $links): bool
+    {
+        $on = [];
+        foreach ((new IdentityProviderRepository($this->db))->listForTenant(0) as $provider) {
+            if (($provider['enabled'] ?? false) === true) {
+                $on[] = (string) $provider['provider_key'];
+            }
+        }
+        $open = array_filter(
+            $links,
+            static fn (array $r): bool => $r['provider_id'] !== null || in_array((string) $r['provider_key'], $on, true),
+        );
+
+        return count($open) === 1 && (int) array_values($open)[0]['id'] === $id;
     }
 
     /**
