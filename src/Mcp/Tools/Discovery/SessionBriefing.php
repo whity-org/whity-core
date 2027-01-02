@@ -146,7 +146,7 @@ final class SessionBriefing
             $briefing['askFirst'] = ($ar
                 ? 'التغييرات اليومية المعلّمة askFirst يسأل Whity الشخص عنها هنا في المحادثة، إن كان تطبيقك يستطيع عرض سؤال Whity (MCP 2026-07-28 مع elicitation)؛ لا تجب عنه بنفسك أبدًا. وما عدا ذلك ينتظر موافقته في Whity: '
                 : 'For everyday changes marked askFirst, Whity asks the person here in the chat, if your app can show Whity\'s question (MCP 2026-07-28 with elicitation). Never answer it yourself. Everything else waits for them in Whity: ')
-                . $briefing['askFirst'];
+                . ($briefing['askFirst'] ?? '');
         }
         if ($isAgent) {
             $off = 0;

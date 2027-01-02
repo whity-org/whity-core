@@ -28,7 +28,7 @@ final class ChatQuestionText
     /**
      * @param array{en: string, ar: ?string}       $operation its name for people
      * @param string|null                          $record    what it is about, by name
-     * @param list<array<string, mixed>>|null      $preview   rows `{label|field, before?, after}`; null when it has none
+     * @param list<mixed>|null                     $preview   rows `{label|field, before?, after}`; null when it has none
      * @param array<string, mixed>                 $arguments shown when there is no preview
      */
     public static function of(string $language, string $app, ?string $workspace, array $operation, ?string $record, ?array $preview, array $arguments): ?string

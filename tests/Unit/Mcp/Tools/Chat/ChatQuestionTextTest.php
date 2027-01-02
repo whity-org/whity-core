@@ -44,7 +44,7 @@ final class ChatQuestionTextTest extends TestCase
     /** What can't be said in full, or not to the app, is not asked here. */
     public function testItNeverLeavesAnythingOut(): void
     {
-        $ask = static fn (?array $preview, array $arguments = []): ?string => ChatQuestionText::of('en', 'Claude', null, self::NAME, null, $preview, $arguments);
+        $ask = static fn (?array $preview, array $arguments = []): ?string => ChatQuestionText::of('en', 'Claude', null, self::NAME, null, $preview === null ? null : array_values($preview), $arguments);
 
         self::assertNull($ask(null, ['notes' => str_repeat('a', 4000)]), 'too long');
         self::assertNull($ask([['label' => 'Body', 'after' => 'a… (+400)']]), 'cut short');

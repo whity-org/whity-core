@@ -1762,8 +1762,12 @@ final class ToolsCallHandler implements MethodHandler
         if ($this->askFirst === null || $this->chatQuestions === null || $chat === null || AgentScopeGrant::appliesTo($principal)) {
             return '';
         }
-        if ($this->askFirst->modeFor($principal) !== AskFirst::CHAT) {
-            return $this->askFirst->required($principal->tenantId) ? 'This workspace has AI apps approved in Whity. ' : 'The person chose to approve what this app asks for in Whity. ';
+        if ($this->askFirst->required($principal->tenantId)) {
+            return 'This workspace has AI apps approved in Whity. ';
+        }
+        // Where only the area asks, the person's choice is not why it waits.
+        if ($connectionAsks && $this->askFirst->modeFor($principal) !== AskFirst::CHAT) {
+            return 'Changes by this app are approved in Whity. ';
         }
         if (!$connectionAsks || TaskaatTools::alwaysWaits($toolName, $arguments) || !$this->isForTheChat($toolName, $tool) || ChatChanges::sendsMore($arguments)) {
             return 'This is not one of the everyday changes that can be approved in the chat, so it is approved in Whity. ';
@@ -1866,7 +1870,7 @@ final class ToolsCallHandler implements MethodHandler
 
     private function appName(McpPrincipal $principal): string
     {
-        return $this->connectedApps?->callingApp($principal)?->name ?? 'AI app';
+        return $this->connectedApps?->callingApp($principal)->name ?? 'AI app';
     }
 
     /**

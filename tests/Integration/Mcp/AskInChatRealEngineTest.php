@@ -212,7 +212,7 @@ final class AskInChatRealEngineTest extends TestCase
         self::assertSame(0, $this->rows('agent_proposals'), 'no approval item');
         self::assertSame(0, $this->rows('notifications'), 'and nobody is told');
 
-        $entry = $this->pdo->query("SELECT actor_user_id, metadata FROM audit_log WHERE action = 'mcp.change.approved_in_chat'")->fetchAll(PDO::FETCH_ASSOC);
+        $entry = $this->all("SELECT actor_user_id, metadata FROM audit_log WHERE action = 'mcp.change.approved_in_chat'");
         self::assertCount(1, $entry);
         self::assertSame(self::RANA, (int) $entry[0]['actor_user_id']);
         $said = json_decode((string) $entry[0]['metadata'], true);
@@ -340,7 +340,7 @@ final class AskInChatRealEngineTest extends TestCase
     public function testAnAnswerAfterFiveMinutesCounts(): void
     {
         $asked = $this->ask();
-        $row   = $this->pdo->query('SELECT created_at, expires_at FROM mcp_chat_questions')->fetch(PDO::FETCH_ASSOC);
+        $row   = $this->all('SELECT created_at, expires_at FROM mcp_chat_questions')[0];
         self::assertGreaterThanOrEqual(300, strtotime((string) $row['expires_at']) - strtotime((string) $row['created_at']));
         $this->answer($asked);
         self::assertSame(['tag Later'], $this->ran);
@@ -349,7 +349,7 @@ final class AskInChatRealEngineTest extends TestCase
     public function testOnlyHashesAreKept(): void
     {
         $asked = $this->ask();
-        $row   = json_encode($this->pdo->query('SELECT * FROM mcp_chat_questions')->fetch(PDO::FETCH_ASSOC));
+        $row   = json_encode($this->all('SELECT * FROM mcp_chat_questions'));
 
         self::assertStringNotContainsString($asked['requestState'], (string) $row);
         self::assertStringNotContainsString('Later', (string) $row);
@@ -417,7 +417,7 @@ final class AskInChatRealEngineTest extends TestCase
         $this->askFirst->require(self::TENANT, false);
         $asked = $this->ask('post_api_tags', ['name' => 'Second']);
         $this->choose('whity');
-        self::assertStringContainsString('The person chose', $this->waits($this->answer($asked, 'accept', 'post_api_tags', ['name' => 'Second'])));
+        self::assertStringContainsString('Changes by this app are approved in Whity.', $this->waits($this->answer($asked, 'accept', 'post_api_tags', ['name' => 'Second'])));
         self::assertSame([], $this->ran);
     }
 
@@ -625,6 +625,14 @@ final class AskInChatRealEngineTest extends TestCase
         }
     }
 
+    /** It waits for the area, so it doesn't say that the person's choice is why. */
+    public function testAnAreaThatWaitsSaysSoForAnAppThatNeedNotAsk(): void
+    {
+        $this->choose('never');
+
+        self::assertStringContainsString('not one of the everyday changes', $this->waits($this->ask('council_note', ['name' => 'x'])));
+    }
+
     public function testAWorkspaceThatRequiresWhityIsUnaffected(): void
     {
         $this->askFirst->require(self::TENANT, true);
@@ -665,7 +673,7 @@ final class AskInChatRealEngineTest extends TestCase
             $this->signedIn($client);
             $this->pdo->prepare('UPDATE mcp_connected_apps SET first_used_at = ? WHERE app_key = ?')->execute([$first, ConnectedApps::keyOf($this->principal($client))]);
 
-            return (int) $this->pdo->query("SELECT MAX(id) FROM mcp_connected_apps")->fetchColumn();
+            return (int) $this->all('SELECT MAX(id) AS id FROM mcp_connected_apps')[0]['id'];
         };
         $key = $this->makeKey([])['jti'];
         $off = $this->makeKey(['asks' => 'never'])['jti'];
@@ -821,6 +829,15 @@ final class AskInChatRealEngineTest extends TestCase
 
     private function rows(string $table): int
     {
-        return (int) $this->pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn();
+        return count($this->all("SELECT 1 FROM {$table}"));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function all(string $sql): array
+    {
+        $found = $this->pdo->query($sql);
+        self::assertNotFalse($found);
+
+        return array_values($found->fetchAll(PDO::FETCH_ASSOC));
     }
 }
