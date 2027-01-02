@@ -8,6 +8,8 @@ use Closure;
 use PDO;
 use Throwable;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Privacy\PrivatePeople;
+use Whity\Http\Validation\Field;
 
 /**
  * What a proposal about a person asks for, as one sentence in English and Arabic
@@ -19,7 +21,8 @@ use Whity\Core\Log\ScrubbedErrorLog;
  * Anything it can't say in full has no sentence, and the card keeps the name.
  *
  * TENANCY: people, roles and invitations are read in the proposal's workspace
- * only, so an id copied from another workspace names nobody.
+ * only, so an id copied from another workspace names nobody. A connected app that
+ * reads its person's inbox is never told a private person's name.
  */
 final class ProposalSentences
 {
@@ -139,7 +142,7 @@ final class ProposalSentences
     {
         $email = $arguments['email'] ?? null;
         // One that replaces another keeps that one's role, which the call doesn't name.
-        if (!is_string($email) || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false || isset($arguments['replaces'])) {
+        if (!is_string($email) || !Field::isEmail(trim($email)) || isset($arguments['replaces'])) {
             return null;
         }
 
@@ -159,7 +162,7 @@ final class ProposalSentences
         }
         $stmt = $this->db->prepare(
             'SELECT p.display_name FROM profiles p
-              WHERE p.id = :id AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id)'
+              WHERE p.id = :id AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id' . PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . ')'
         );
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
 

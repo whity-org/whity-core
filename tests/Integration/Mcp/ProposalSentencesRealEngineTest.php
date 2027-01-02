@@ -62,6 +62,19 @@ final class ProposalSentencesRealEngineTest extends TestCase
         self::assertSame('Also give Awss Haddad the role Reviewer', $this->of('post_api_users_id_memberships', ['id' => 101, 'role_id' => 201])['en'] ?? null);
     }
 
+    /** The person who decides reads the name; an app that asks about a number learns nothing. */
+    public function testAConnectedAppIsNotToldAPrivatePersonsName(): void
+    {
+        $this->pdo->exec('UPDATE roles SET private_set_by = \'owner\' WHERE id = 200');
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+                          VALUES (103, 'Sara Learner', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES (103, 1, 200, 'active', CURRENT_TIMESTAMP)");
+        $ask = fn (): ?array => $this->of('post_api_users_id_make_staff', ['id' => 103, 'role_id' => 201]);
+
+        self::assertSame('Make Sara Learner staff as Reviewer', $ask()['en'] ?? null);
+        self::assertNull(\Whity\Mcp\Auth\McpCallerScope::runAs((object) ['profile_id' => 101], $ask));
+    }
+
     public function testWhatCantBeSaidInFullKeepsTheOperationsName(): void
     {
         self::assertNull($this->of('post_api_invitations', ['email' => 'sara@example.com', 'role_id' => 300]), 'another workspace\'s role');

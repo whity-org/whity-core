@@ -393,7 +393,8 @@ final class InvitationsApiHandler
         $customer = $this->roleChecker->hasPermissionForProfile($ctx['userId'], CorePermissions::USERS_READ, $ctx['tenantId'])
             ? $this->service->customerHere($ctx['tenantId'], $email)
             : null;
-        if ($customer === null) {
+        // A connected app is not told apart who is a private person here either.
+        if ($customer === null || PrivatePeople::hides($this->db, $customer, $ctx['tenantId'])) {
             return Response::error('That address is already an active member of this tenant', 409, ['code' => 'already_member']);
         }
 
