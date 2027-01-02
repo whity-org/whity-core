@@ -144,11 +144,30 @@ final class GetProposalRealEngineTest extends TestCase
         }
     }
 
-    public function testAnApprovedCallThatFailedSaysSoAndNotWhy(): void
+    /** WHIT-2354: the words the app would have read had its call needed no approval. */
+    public function testAnApprovedCallThatFailedSaysWhyWhenItRanAsTheAppAsked(): void
+    {
+        $this->answer = Response::error('A form has this name already', 409, ['field' => 'name']);
+        $id = $this->ask();
+        $this->approve($id);
+
+        $result = $this->get($id)['result'];
+        self::assertFalse($result['done']);
+        self::assertSame('A form has this name already {"field":"name"}', $result['reason']);
+
+        $this->answer = Response::error(str_repeat('long ', 400), 422);
+        $this->created = [];
+        $second = $this->ask();
+        $this->approve($second);
+        self::assertSame(601, mb_strlen($this->get($second)['result']['reason']));
+    }
+
+    /** The person's own changes can be quoted in the reason, so that one is theirs. */
+    public function testAnApprovedCallThePersonChangedSaysItFailedAndNotWhy(): void
     {
         $this->answer = Response::error('Rana Haddad has a form with this name', 409);
         $id   = $this->ask();
-        $card = $this->approve($id);
+        $card = $this->approve($id, ['arguments' => ['name' => 'Rana Haddad']]);
 
         self::assertStringContainsString('Rana Haddad', $card['result']['content'][0]['text']);
         $read = $this->get($id);
@@ -431,10 +450,13 @@ final class GetProposalRealEngineTest extends TestCase
         return AgentProposalsApiHandler::present($this->proposals->newestFor(self::TENANT, self::RANA, true, 1, 0)[0]);
     }
 
-    /** @return array<string, mixed> the card, as the person sees it */
-    private function approve(int $id): array
+    /**
+     * @param array<string, mixed> $body what the person changed
+     * @return array<string, mixed> the card, as the person sees it
+     */
+    private function approve(int $id, array $body = []): array
     {
-        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '');
+        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], $body === [] ? '' : (string) json_encode($body));
         $request->user = (object) ['profile_id' => self::RANA];
         $response      = $this->inbox->approve($request, ['id' => (string) $id]);
         self::assertSame(200, $response->getStatusCode());

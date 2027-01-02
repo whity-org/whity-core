@@ -18,6 +18,7 @@ use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Form\SubmissionHeadline;
+use Whity\Core\Form\SubmissionBrief;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Form\SubmissionProgress;
 use Whity\Core\Form\UsualAnswerTime;
@@ -217,6 +218,24 @@ final class FormSubmissionsApiHandler
 
             $form = $this->forms->find($tenantId, (int) $submission['form_id']);
             $fields = $this->fields->listForForm($tenantId, (int) $submission['form_id']);
+
+            $query = self::queryParams($request);
+            if (self::wantsBrief($request, $query)) {
+                $only = self::answersAsked($query);
+                $unknown = self::unknownAnswer($only, $fields);
+                if ($unknown !== null) {
+                    return $unknown;
+                }
+
+                return Response::json(['data' => SubmissionBrief::one(
+                    $this->submissions->shown($tenantId, [$submission])[0],
+                    $fields,
+                    self::publicFiles($this->filesOf($tenantId, (int) $submission['id'], $fields, $submission['data'] ?? null)),
+                    $this->submissions->answerNames($tenantId, $fields, $submission['data'] ?? null),
+                    self::language($request),
+                    $only,
+                ) + ['form_changed_since' => $form !== null && (int) $form['version'] !== (int) $submission['form_version']]]);
+            }
 
             return Response::json([
                 'data' => $this->submissions->shown($tenantId, [$submission])[0] + [
@@ -725,6 +744,15 @@ final class FormSubmissionsApiHandler
             }
 
             $profileId = $forcedProfileId ?? self::intQuery($query, 'submitted_by');
+            // WHIT-2354: an AI app reads short rows; a person's own list stays as it is.
+            $brief = $forcedProfileId === null && self::wantsBrief($request, $query);
+            $only = $brief ? self::answersAsked($query) : [];
+            if ($only !== [] && $formId !== null) {
+                $unknown = self::unknownAnswer($only, $this->fields->listForForm($tenantId, $formId));
+                if ($unknown !== null) {
+                    return $unknown;
+                }
+            }
 
             // The late ones are the oldest, so a page of the newest would not have them.
             $late = $forcedProfileId === null && $this->usual !== null && ($query['late'] ?? '') === '1'
@@ -740,7 +768,7 @@ final class FormSubmissionsApiHandler
                 $tenantId,
                 $formId,
                 $profileId,
-                self::intQuery($query, 'limit') ?? 50,
+                self::intQuery($query, 'limit') ?? ($brief ? SubmissionBrief::LIST_LIMIT : 50),
                 self::intQuery($query, 'offset') ?? 0,
                 $late,
                 $order === ListOrders::OLDEST,
@@ -758,12 +786,85 @@ final class FormSubmissionsApiHandler
                 $rows = array_map(static fn (array $row): array => $row + ['easy' => isset($easy[(int) $row['id']])], $rows);
             }
 
+            if ($brief) {
+                return $this->briefList($tenantId, $rows, $only, $order, self::language($request), $this->submissions->countFor($tenantId, $formId, $profileId, $late), self::intQuery($query, 'offset') ?? 0);
+            }
+
             return Response::json(['data' => $rows, 'order' => $order]);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] list failed: ' . $e->getMessage());
 
             return Response::error('Failed to fetch submissions', 500);
         }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param list<string>               $only the questions whose answers were asked for
+     */
+    private function briefList(int $tenantId, array $rows, array $only, string $order, string $language, int $total, int $offset): Response
+    {
+        $forms = [];
+        $brief = [];
+        foreach ($rows as $row) {
+            $answers = [];
+            if ($only !== []) {
+                $fields = $forms[(int) $row['form_id']] ??= array_values(array_filter(
+                    $this->fields->listForForm($tenantId, (int) $row['form_id']),
+                    static fn (array $field): bool => in_array($field['field_key'], $only, true),
+                ));
+                $files = in_array(FieldType::FILE, array_column($fields, 'field_type'), true)
+                    ? self::publicFiles($this->filesOf($tenantId, (int) $row['id'], $fields, $row['data'] ?? null))
+                    : [];
+                $answers = SubmissionBrief::answers($row['data'] ?? null, $fields, $files, $this->submissions->answerNames($tenantId, $fields, $row['data'] ?? null), $language, [], SubmissionBrief::LIST_CUT)['answers'];
+            }
+            $brief[] = SubmissionBrief::row($row, $language, $answers);
+        }
+
+        return Response::json(['data' => $brief, 'order' => $order, 'total' => $total]
+            + ($offset + count($rows) < $total && $rows !== [] ? ['next_offset' => $offset + count($rows)] : []));
+    }
+
+    /**
+     * Whether to answer in few words: what the call asks for, and otherwise an
+     * AI app, which pays for every character it reads (WHIT-2354).
+     *
+     * @param array<string, string> $query
+     */
+    private static function wantsBrief(Request $request, array $query): bool
+    {
+        return match ($query['view'] ?? '') {
+            'brief' => true,
+            'full'  => false,
+            default => is_object($request->user ?? null) && ($request->user->type ?? null) === 'mcp',
+        };
+    }
+
+    /**
+     * @param array<string, string> $query
+     * @return list<string>
+     */
+    private static function answersAsked(array $query): array
+    {
+        return array_values(array_unique(array_filter(array_map(trim(...), explode(',', $query['answers'] ?? '')), static fn (string $key): bool => $key !== '')));
+    }
+
+    /**
+     * @param list<string>               $only
+     * @param list<array<string, mixed>> $fields
+     */
+    private static function unknownAnswer(array $only, array $fields): ?Response
+    {
+        $keys = array_map(strval(...), array_column($fields, 'field_key'));
+
+        return array_diff($only, $keys) === [] ? null : Response::error('answers names a question this form does not have. Its questions: ' . implode(', ', $keys), 422);
+    }
+
+    private static function language(Request $request): string
+    {
+        $language = $request->getAttribute(Request::ATTR_LANGUAGE);
+
+        return is_string($language) && $language !== '' ? $language : 'en';
     }
 
     /**
