@@ -669,7 +669,7 @@ final class BookingService
      */
     private function created(int $tenantId, int $id, BookingQuote $quote, ?PaymentRequirement $requirement, ?DateTimeImmutable $hold, ?BookingPaymentStep $step, bool $asRequest, bool $notify): array
     {
-        $booking = $this->afterWrite($tenantId, $id);
+        $booking = $this->afterWrite($tenantId, $id, true);
         if ($requirement !== null && $hold !== null && $step !== null) {
             return $this->startPayment($tenantId, $booking, $quote, $requirement, $hold, $step);
         }
@@ -2298,7 +2298,9 @@ final class BookingService
         $booking = $this->bookingOrFail($tenantId, $bookingId);
         $email = trim((string) ($booking['customer']['email'] ?? ''));
         $phone = trim((string) ($booking['customer']['phone'] ?? ''));
-        if ($this->links !== null && ($email !== '' || $phone !== '')) {
+        $texts = $this->textReminders ??= BookingTextReminders::fromApp($this->settings);
+        if ($this->links !== null && ($email !== '' || ($phone !== '' && $texts->anyOn($tenantId)))) {
+            // Only when a message goes out: a new link stops the one they have.
             // A fresh link for I'm coming and I can't come; the reminder is now
             // the customer's latest message, so it carries the link that works.
             $booking['manage_token'] = $this->links->issue($tenantId, $bookingId, $start);
@@ -2325,8 +2327,7 @@ final class BookingService
         // C4: and by text on every channel a plugin adds (design 3.3: WhatsApp
         // is paid), through the one way Whity messages customers.
         try {
-            $texts = ($this->textReminders ??= BookingTextReminders::fromApp($this->settings))->remind($tenantId, $booking);
-            foreach ($texts as $channel => $outcome) {
+            foreach ($texts->remind($tenantId, $booking) as $channel => $outcome) {
                 $this->logReminder($tenantId, $bookingId, $hoursBefore, $channel, $outcome, $now);
             }
         } catch (Throwable $e) {
@@ -2443,16 +2444,20 @@ final class BookingService
 
     /**
      * The booking after a create or a move: a fresh manage link when the
-     * customer gave an email, and the reminder queued.
+     * customer gave an email, and the reminder queued. Someone with only a phone
+     * number was shown the link once, when they booked, and no message brings a
+     * new one: after that, the link they kept stays good for the new time.
      *
      * @return array<string, mixed>
      */
-    private function afterWrite(int $tenantId, int $bookingId): array
+    private function afterWrite(int $tenantId, int $bookingId, bool $new = false): array
     {
         $booking = $this->bookingOrFail($tenantId, $bookingId);
         $start = Interval::fromApi($booking['starts_at']) ?? $this->now();
-        if ($this->links !== null && $booking['customer']['email'] !== '') {
+        if ($this->links !== null && ($booking['customer']['email'] !== '' || ($new && $booking['customer']['phone'] !== ''))) {
             $booking['manage_token'] = $this->links->issue($tenantId, $bookingId, $start);
+        } elseif ($this->links !== null && !$new) {
+            $this->links->extend($tenantId, $bookingId, $start);
         }
         if ($this->queue !== null) {
             $row = $this->bookings->find($tenantId, $bookingId);

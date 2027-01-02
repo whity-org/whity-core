@@ -71,7 +71,7 @@ export function ManageBookingScreen({ token: initialToken }: { token: string }) 
   const [token, setToken] = useState(initialToken);
   const [phase, setPhase] = useState<Phase>(isManageToken(initialToken) ? 'loading' : 'invalid');
   const [booking, setBooking] = useState<PublicBooking | null>(null);
-  useSuggestedLanguage(booking?.workspace.language);
+  useSuggestedLanguage(booking?.workspace?.language);
   const [mode, setMode] = useState<'view' | 'move'>('view');
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
