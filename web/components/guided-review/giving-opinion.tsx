@@ -16,6 +16,7 @@ import { EasyButton, EasyCard, EasyLink, EasyNote, EasyPage, EasyProblem, EasyTe
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
+import { onlyPraise } from '@/lib/only-praise';
 import { ReviewHead } from './head';
 import { FIELD_PART, numbered, readingSections, type GuidedForm, type GuidedView } from './model';
 import { NOTE_CARD, useReviewNotes } from './notes';
@@ -229,7 +230,7 @@ interface ThinkProps {
 }
 
 /** What they think, what goes with it, and sending it: one page. */
-function Think({ opinion, asker, overall, onOverall, written, more, onMore, saved, version, last, onDone }: ThinkProps) {
+function Think({ opinion, asker, overall, onOverall, written: all, more, onMore, saved, version, last, onDone }: ThinkProps) {
   const t = useTranslation('documents');
   const whyRefused = useRoutingRefusal();
   const counted = useCounted();
@@ -237,15 +238,26 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
   const changedSince = useChangedSince();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Chose that nothing has to change, and wrote notes: asked once which it is.
+  const [asks, setAsks] = useState(false);
+  // "Good" under an answer says what the choice says, so it isn't a note.
+  const written = all.filter((one) => !onlyPraise(one.text));
+  const praised = all.length > written.length;
+  const extra = onlyPraise(more) ? '' : more.trim();
   const n = written.length;
 
-  async function send() {
-    if (overall === null) {
+  async function send(chosen: Overall | null = overall, sure = false) {
+    if (chosen === null) {
       setProblem(t('easyReview.think.missing', 'Choose one first.'));
       return;
     }
-    if (overall !== 'good' && n === 0 && more.trim() === '') {
+    if (chosen !== 'good' && n === 0 && extra === '') {
       setProblem(t('easyReview.write.missing', 'Say what or why in a few words.'));
+      return;
+    }
+    if (chosen === 'good' && !sure && (n > 0 || extra !== '')) {
+      setProblem(null);
+      setAsks(true);
       return;
     }
     setBusy(true);
@@ -253,11 +265,11 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
     const failed = t('easyReview.check.failed', 'It was not sent. Try again.');
     try {
       await saved();
-      const parts = [...written.map(({ part, text }) => ({ part, text })), ...(more.trim() === '' ? [] : [{ part: WHOLE, text: more.trim() }])];
+      const parts = [...written.map(({ part, text }) => ({ part, text })), ...(extra === '' ? [] : [{ part: WHOLE, text: extra }])];
       const { response, error } = await api.POST('/api/v1/route-opinions/{id}/answer', {
         params: { path: { id: opinion.id } },
         // The version they read: if the applicant changed it since, they look at it first.
-        body: { overall, parts, ...(version === null ? {} : { seen_version: version }) },
+        body: { overall: chosen, parts, ...(version === null ? {} : { seen_version: version }) },
       });
       if (!response.ok) setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       // Sent, or somebody was first: either way it is read again.
@@ -276,10 +288,11 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
         value={overall}
         onChange={(chosen) => {
           setProblem(null);
+          setAsks(false);
           onOverall(chosen);
         }}
         options={[
-          { value: 'good', label: words.good, line: t('easyReview.think.good', 'Nothing has to change') },
+          { value: 'good', label: words.good, line: t('easyReview.think.good', 'It can go ahead as it is') },
           { value: 'changes', label: words.changes, line: n > 0 ? t('easyReview.think.changes', 'Your notes say what') : t('easyReview.think.changesBelow', 'Say what below') },
           { value: 'against', label: words.against, line: t('easyReview.think.against', 'Say why below') },
         ]}
@@ -297,9 +310,28 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
           <TheirNotes written={written} />
         </section>
       )}
+      {praised && <p>{t('easyReview.think.praise', 'A note that only says “Good” is not sent as a note. Your choice above says it.')}</p>}
       <EasyText label={t('easyReview.back.else', 'Anything else?')} hint={t('easyReview.mayBeEmpty', 'You can leave it empty.')} value={more} onChange={onMore} maxLength={MAX_TEXT} />
       <p>{t('easyReview.think.who', 'Only {name} reads this. The applicant does not see your name. You send it once.', { name: asker })}</p>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
+      {asks && (
+        <section role="group" aria-label={t('easyReview.think.sure', 'Does the applicant have to change something?')} className={NOTE_CARD}>
+          <p className="font-semibold">{t('easyReview.think.sure', 'Does the applicant have to change something?')}</p>
+          <p>{t('easyReview.think.sure.line', 'You chose “{choice}”, and you also wrote something.', { choice: words.good })}</p>
+          <Buttons>
+            <EasyButton
+              label={t('easyReview.think.sure.yes', 'Yes, it needs changes')}
+              disabled={busy}
+              onClick={() => {
+                setAsks(false);
+                onOverall('changes');
+                void send('changes');
+              }}
+            />
+            <EasyButton label={t('easyReview.think.sure.no', 'No, send it as it is')} disabled={busy} onClick={() => void send('good', true)} />
+          </Buttons>
+        </section>
+      )}
       <Buttons>
         <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who: asker })} loading={busy} disabled={busy} onClick={() => void send()} />
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />

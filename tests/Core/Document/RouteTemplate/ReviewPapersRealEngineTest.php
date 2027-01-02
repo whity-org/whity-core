@@ -162,7 +162,7 @@ final class ReviewPapersRealEngineTest extends TestCase
         $reviewer = $this->paper(Flow::REVIEWER, $id);
         self::assertNotNull($reviewer);
         $words = self::words($reviewer);
-        foreach (['Good as it is', 'It needs changes', 'It should not go ahead', 'Please look at the budget.', 'Orbit study'] as $shown) {
+        foreach (['No changes needed', 'It needs changes', 'It should not go ahead', 'Please look at the budget.', 'Orbit study'] as $shown) {
             self::assertStringContainsString($shown, $words);
         }
         self::assertStringNotContainsString($this->reviews->nameOf(Flow::TENANT, Flow::APPLICANT), $words, 'Who applied is not for a reviewer.');
