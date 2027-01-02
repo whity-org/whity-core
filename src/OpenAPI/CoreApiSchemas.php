@@ -2535,14 +2535,17 @@ final class CoreApiSchemas
                     . 'Each row carries the form key and name so a list renders without a round trip '
                     . 'per row. `document_id` is null for a submission to a form with no route template '
                     . '(it collected, it did not circulate) and for one whose document was later '
-                    . 'deleted — both ordinary states, not failures.',
+                    . 'deleted — both ordinary states, not failures. '
+                    . 'An AI app gets short rows with no answers, 20 at a time, and `total` and `next_offset`.',
                 'tags' => ['forms'],
                 'parameters' => [
                     self::queryParam('form_id', 'integer', 'Restrict to one form.'),
                     self::queryParam('submitted_by', 'integer', 'Restrict to one submitter.'),
+                    self::submissionView(),
+                    self::queryParam('answers', 'string', 'In a short answer: also these answers of each response, by question key, separated by commas.'),
                     ['name' => 'order', 'in' => 'query', 'required' => false, 'description' => '`oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place.', 'schema' => ['type' => 'string', 'enum' => ['chosen', 'newest', 'oldest']]],
                     self::queryParam('late', 'integer', '1 for only those that have waited for the office longer than their form says is usual.'),
-                    self::queryParam('limit', 'integer', 'Page size (default 50, max 200).'),
+                    self::queryParam('limit', 'integer', 'Page size (default 50, or 20 for short rows; max 200).'),
                     self::queryParam('offset', 'integer', 'Rows to skip.'),
                 ],
                 'responses' => [
@@ -2556,11 +2559,18 @@ final class CoreApiSchemas
                     . 'apart — an answer of `41` means nothing without the field that says what was '
                     . 'asked. They are TODAY\'s fields, and `form_version_now` is returned beside the '
                     . 'submission\'s own `form_version` so a reader can SEE when the two do not line up '
-                    . 'and knows they are looking at drift rather than at a bug.',
+                    . 'and knows they are looking at drift rather than at a bug. '
+                    . 'An AI app gets each question beside its answer instead, with long texts cut, and no '
+                    . 'question definitions or drawn signatures.',
                 'tags' => ['forms'],
+                'parameters' => [
+                    self::submissionView(),
+                    self::queryParam('answers', 'string', 'In a short answer: only these, by question key, separated by commas, and in full.'),
+                ],
                 'responses' => [
                     200 => self::jsonResponse('The submission and its fields', 'FormSubmissionDetailResponse'),
                     404 => self::errorResponse('Submission not found'),
+                    422 => self::errorResponse('`answers` names a question the form does not have'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', 'forms:read', [
@@ -12774,6 +12784,8 @@ final class CoreApiSchemas
             'FormSubmissionListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSubmission')],
                 'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these are in (WHIT-2151).'],
+                'total' => ['type' => 'integer', 'description' => 'With `view=brief`: how many match in all.'],
+                'next_offset' => ['type' => 'integer', 'description' => 'With `view=brief`: where the next page starts; absent on the last.'],
             ], ['data']),
             'FormSubmissionDetailResponse' => self::dataEnvelope([
                 'allOf' => [
@@ -27205,6 +27217,12 @@ final class CoreApiSchemas
             self::queryParam('profile_ids', 'string', 'With `service_ids`: the person for each service, comma-separated, 0 for anyone (11,0,12).'),
             self::queryParam('same_person', 'boolean', 'With `service_ids`: one person who does them all.'),
         ];
+    }
+
+    /** @return array<string, mixed> how much a form response says (WHIT-2354) */
+    private static function submissionView(): array
+    {
+        return ['name' => 'view', 'in' => 'query', 'required' => false, 'description' => '`brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else.', 'schema' => ['type' => 'string', 'enum' => ['brief', 'full']]];
     }
 
     /**

@@ -10644,7 +10644,7 @@ export interface paths {
         };
         /**
          * List the tenant's submissions
-         * @description Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures.
+         * @description Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures. An AI app gets short rows with no answers, 20 at a time, and `total` and `next_offset`.
          */
         get: operations["get_api_v1_form_submissions"];
         put?: never;
@@ -10664,7 +10664,7 @@ export interface paths {
         };
         /**
          * Get one submission, with the fields it was answering
-         * @description The fields travel with the submission because the two are useless apart — an answer of `41` means nothing without the field that says what was asked. They are TODAY's fields, and `form_version_now` is returned beside the submission's own `form_version` so a reader can SEE when the two do not line up and knows they are looking at drift rather than at a bug.
+         * @description The fields travel with the submission because the two are useless apart — an answer of `41` means nothing without the field that says what was asked. They are TODAY's fields, and `form_version_now` is returned beside the submission's own `form_version` so a reader can SEE when the two do not line up and knows they are looking at drift rather than at a bug. An AI app gets each question beside its answer instead, with long texts cut, and no question definitions or drawn signatures.
          */
         get: operations["get_api_v1_form_submissions_id"];
         put?: never;
@@ -36876,6 +36876,10 @@ export interface components {
              * @enum {string}
              */
             order?: "newest" | "oldest";
+            /** @description With `view=brief`: how many match in all. */
+            total?: number;
+            /** @description With `view=brief`: where the next page starts; absent on the last. */
+            next_offset?: number;
         };
         FormSubmissionProgress: {
             state: string;
@@ -108837,11 +108841,15 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description `brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else. */
+                view?: "brief" | "full";
+                /** @description In a short answer: also these answers of each response, by question key, separated by commas. */
+                answers?: string;
                 /** @description `oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place. */
                 order?: "chosen" | "newest" | "oldest";
                 /** @description 1 for only those that have waited for the office longer than their form says is usual. */
                 late?: number;
-                /** @description Page size (default 50, max 200). */
+                /** @description Page size (default 50, or 20 for short rows; max 200). */
                 limit?: number;
                 /** @description Rows to skip. */
                 offset?: number;
@@ -108919,7 +108927,12 @@ export interface operations {
     };
     get_api_v1_form_submissions_id: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `brief` for what a person would read, `full` for every field and definition. Left out: `brief` for an AI app, `full` for anyone else. */
+                view?: "brief" | "full";
+                /** @description In a short answer: only these, by question key, separated by commas, and in full. */
+                answers?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -108966,6 +108979,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `answers` names a question the form does not have */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

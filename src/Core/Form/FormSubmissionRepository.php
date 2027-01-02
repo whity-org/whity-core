@@ -533,6 +533,27 @@ final class FormSubmissionRepository
         return $counts;
     }
 
+    /**
+     * How many {@see self::listForTenant()} would give without a page.
+     *
+     * @param list<int>|null $onlyIds
+     */
+    public function countFor(int $tenantId, ?int $formId, ?int $submittedByProfileId, ?array $onlyIds = null): int
+    {
+        if ($onlyIds === []) {
+            return 0;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM form_submissions WHERE tenant_id = ?'
+            . ($formId !== null ? ' AND form_id = ?' : '')
+            . ($submittedByProfileId !== null ? ' AND submitted_by_profile_id = ?' : '')
+            . ($onlyIds !== null ? ' AND id IN (' . implode(', ', array_map(intval(...), $onlyIds)) . ')' : '')
+        );
+        $stmt->execute(array_values(array_filter([$tenantId, $formId, $submittedByProfileId], static fn (?int $value): bool => $value !== null)));
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function countForForm(int $tenantId, int $formId): int
     {
         $stmt = $this->db->prepare(

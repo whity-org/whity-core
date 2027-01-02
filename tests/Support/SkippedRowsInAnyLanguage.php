@@ -10,7 +10,6 @@ use Whity\Core\i18n\Language;
 use Whity\Core\i18n\LanguageRegistry;
 use Whity\Core\i18n\LanguageRepositoryInterface;
 use Whity\Core\i18n\ServerLabels;
-use Whity\Core\i18n\Translation;
 use Whity\Core\i18n\TranslationRepositoryInterface;
 use Whity\Core\Tenant\StaticTenantContextAdapter;
 
@@ -29,11 +28,11 @@ trait SkippedRowsInAnyLanguage
         foreach ([1 => 'admin', 2 => 'ar/admin'] as $id => $file) {
             $catalogue = json_decode((string) file_get_contents(dirname(__DIR__, 2) . "/database/i18n/{$file}.json"), true);
             foreach ($catalogue['keys'] as $key => $text) {
-                $rows[$id]['admin'][$key] = new Translation(1, $id, 'admin', $key, $text, null, $at, $at);
+                $rows[$id]['admin'][$key] = $text;
             }
         }
         $translations = self::createStub(TranslationRepositoryInterface::class);
-        $translations->method('findAllSystemDefaults')->willReturnCallback(static fn (int $id): array => $rows[$id] ?? []);
+        $translations->method('systemTexts')->willReturnCallback(static fn (int $id): array => $rows[$id] ?? []);
 
         return new SkippedRowWords(
             (new ServerLabels(new LanguageRegistry($languages, $translations, new StaticTenantContextAdapter())))->in($language),
