@@ -33,6 +33,12 @@ if (typeof global.ResizeObserver === 'undefined') {
   };
 }
 
+// jsdom makes no addresses for files. A test that looks at them puts its own here.
+if (typeof URL.createObjectURL === 'undefined') {
+  URL.createObjectURL = () => 'blob:http://localhost/a-file';
+  URL.revokeObjectURL = () => undefined;
+}
+
 // Polyfill Response for node environment
 if (typeof global.Response === 'undefined') {
   global.Response = class Response {

@@ -1,7 +1,7 @@
 /** Using a file already attached to another question (WHIT-1914). Invented answers for Example Bakery. */
 
 import React, { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField } from '@/components/forms/form-fill';
@@ -61,12 +61,18 @@ test('nothing is offered with nothing attached, and a file without a known name 
   expect(filesElsewhere(FIELDS, { plan: 'ref/unknown', photos: ['ref/room', 'ref/room'] }, KNOWN, 'appendix')).toEqual([{ reference: 'ref/room', name: 'room.png' }]);
 });
 
+test('a file sent before belongs to its own question, so it is not offered to another', () => {
+  expect(filesElsewhere(FIELDS, { plan: 'keep:5' }, { 'keep:5': { filename: 'plan.pdf', byte_size: 10 } }, 'appendix')).toEqual([]);
+});
+
 test('after "sent back", replacing the file in one question leaves the other one’s alone', async () => {
   // `true` is a file already on the submission being changed.
   render(<Harness start={{ plan: true, appendix: true }} />);
 
-  expect(screen.getAllByText('Attached earlier. It stays as it is.')).toHaveLength(2);
-  await userEvent.click(screen.getAllByRole('button', { name: 'Attach another instead' })[1]!);
-  expect(latest).toEqual({ plan: true, appendix: '' });
-  expect(screen.getAllByText('Attached earlier. It stays as it is.')).toHaveLength(1);
+  expect(screen.getAllByText('Sent before, stays as it is')).toHaveLength(2);
+  upload.mockResolvedValue({ reference: 'ref/new', filename: 'new.pdf', byte_size: 9 });
+  await userEvent.click(screen.getAllByRole('button', { name: 'Replace' })[1]!);
+  await userEvent.upload(screen.getByTestId('field-appendix-input'), new File(['%PDF-1.7'], 'new.pdf', { type: 'application/pdf' }));
+  await waitFor(() => expect(latest).toEqual({ plan: true, appendix: 'ref/new' }));
+  expect(screen.getAllByText('Sent before, stays as it is')).toHaveLength(1);
 });

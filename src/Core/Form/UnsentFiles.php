@@ -23,9 +23,11 @@ final class UnsentFiles
      * @param list<array<string, mixed>> $fields
      * @param array<mixed> $data
      * @param bool $attached whether `true` is an answer: the file already on the submission stays
+     * @param array<string, mixed>|null $sent the newest answers of the submission that came back, whose files {@see EarlierFiles} may keep
+     * @param list<array{id: int, storage_key: string, ...}> $uploads that submission's files
      * @return array{0: array<string, mixed>, 1: string|null}
      */
-    public function answers(int $tenantId, int $formId, int $profileId, array $fields, array $data, bool $attached = false): array
+    public function answers(int $tenantId, int $formId, int $profileId, array $fields, array $data, bool $attached = false, ?array $sent = null, array $uploads = []): array
     {
         $kept = [];
         $fileAnswers = [];
@@ -35,11 +37,15 @@ final class UnsentFiles
                 continue;
             }
             if ($field['field_type'] === FieldType::FILE && !($attached && $data[$key] === true)) {
-                $references = self::references($data[$key]);
-                if ($references === null) {
+                $byFile = $sent !== null && EarlierFiles::isGiven($data[$key]);
+                $references = $byFile ? EarlierFiles::newReferences($data[$key]) : self::references($data[$key]);
+                if ($references === null || ($byFile && EarlierFiles::resolve($data[$key], $sent[$key] ?? null, $uploads) === false)) {
                     return [[], $key];
                 }
                 if ($references === []) {
+                    if ($byFile) {
+                        $kept[$key] = $data[$key];
+                    }
                     continue;
                 }
                 $fileAnswers[$key] = $references;
@@ -75,7 +81,7 @@ final class UnsentFiles
             $key = (string) $field['field_key'];
             // `true` names no upload: it is the file already on the submission.
             if ($field['field_type'] === FieldType::FILE && array_key_exists($key, $data) && $data[$key] !== true) {
-                $wanted[$key] = self::references($data[$key]) ?? [];
+                $wanted[$key] = (EarlierFiles::isGiven($data[$key]) ? EarlierFiles::newReferences($data[$key]) : self::references($data[$key])) ?? [];
             }
         }
         $own = $wanted === [] ? [] : $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, array_merge(...array_values($wanted)));
@@ -86,7 +92,9 @@ final class UnsentFiles
             foreach ($kept as $reference) {
                 $files[$reference] = ['filename' => $own[$reference]['filename'], 'byte_size' => $own[$reference]['byte_size']];
             }
-            if ($kept === []) {
+            if (EarlierFiles::isGiven($data[$key])) {
+                $data[$key] = EarlierFiles::stillThere($data[$key], static fn (string $ref): bool => isset($own[$ref]));
+            } elseif ($kept === []) {
                 unset($data[$key]);
             } else {
                 $data[$key] = is_array($data[$key]) ? $kept : $kept[0];

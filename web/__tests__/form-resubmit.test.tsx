@@ -18,7 +18,7 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(query),
 }));
 
-const field = (key: string, type: string, position: number, more: object = {}) => ({
+const field = (key: string, type: string, position: number, more: object = {}): Record<string, unknown> => ({
   field_key: key,
   field_type: type,
   label: { en: `Question ${key}` },
@@ -71,6 +71,7 @@ async function open(search: string, down?: (url: string) => boolean) {
       return json(200, {
         data: {
           data: { supplier: 'Northwind', crew: [{ person: 'Sam', lead: true }], paper: true, sign: { name: 'Sam Rivera', signed_at: '2026-01-01T00:00:00Z' } },
+          files: [{ id: 12, field_key: 'paper', content_type: 'application/pdf', byte_size: 2048, filename: 'plan.pdf' }],
           progress: { can_resubmit: true, notes: [{ kind: 'sent_back', note: 'Add the crates.' }, { kind: 'note', note: 'Thank you.' }, { kind: 'sent_back', note: '1. Name the driver.\n2. Sign again.' }] },
         },
       });
@@ -101,7 +102,7 @@ const box = (id: string) => document.getElementById(`field-${id}`) as HTMLInputE
 it('brings back rows and the attached file, and asks for the signature again', async () => {
   await open('edit=9');
   expect(box('crew-0-person').value).toBe('Sam');
-  expect(screen.getByText('Attached earlier. It stays as it is.')).toBeTruthy();
+  expect(screen.getByText(/Sent before, stays as it is/)).toBeTruthy();
   expect(box('sign').value).toBe('');
 
   await userEvent.type(box('sign'), 'Sam Rivera');
@@ -115,7 +116,7 @@ it('brings back rows and the attached file, and asks for the signature again', a
 it('carries no file into a new submission started from an old one', async () => {
   await open('from=9');
   expect(box('crew-0-person').value).toBe('Sam');
-  expect(screen.queryByText('Attached earlier. It stays as it is.')).toBeNull();
+  expect(screen.queryByText(/Sent before, stays as it is/)).toBeNull();
 });
 
 it('shows what is asked now line by line, and what was asked the time before', async () => {
@@ -148,7 +149,7 @@ it('opens with the kept changes, an emptied answer included, and can go back to 
   await open('edit=9');
   expect(screen.getByText(/Your changes from before are back/)).toBeTruthy();
   expect(box('supplier').value).toBe('');
-  expect(screen.getByText('Attached earlier. It stays as it is.')).toBeTruthy();
+  expect(screen.getByText(/Sent before, stays as it is/)).toBeTruthy();
 
   await userEvent.click(screen.getByRole('button', { name: 'Go back to what I sent' }));
   expect(await screen.findByRole('alertdialog')).toHaveTextContent('Go back to what you sent?');
@@ -204,4 +205,53 @@ it('goes on without kept changes that could not be read, and saves nothing over 
   expect(await screen.findByText('What you write here is not saved until you send it.')).toBeTruthy();
   await act(async () => void (await new Promise((done) => setTimeout(done, 2000))));
   expect(kept).toBe(theirs);
+});
+
+const sentBody = () => JSON.parse(client.mock.calls.find((call) => isSend(call as never))?.[1].body).data;
+const again = async () => {
+  await userEvent.type(box('sign'), 'Sam Rivera');
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+};
+
+it('names the file sent before, and taking it out is said in so many words, with Undo', async () => {
+  rendered.fields[2].is_required = false;
+  try {
+    await open('edit=9');
+    expect(screen.getByTestId('field-paper-attached')).toHaveTextContent(/plan\.pdf.*2 KB.*Sent before, stays as it is/);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }));
+    await screen.findByText(/^Saved at /, undefined, saved);
+    expect(kept?.data).toMatchObject({ paper: { files: [] } });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByTestId('field-paper-attached')).toHaveTextContent('plan.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }));
+    await again();
+    await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+    expect(sentBody().paper).toEqual({ files: [] });
+  } finally {
+    rendered.fields[2].is_required = true;
+  }
+});
+
+it('brings back a file taken out, and one that stays beside a new one, from changes not sent yet', async () => {
+  rendered.fields[2].validation = { maxFiles: 3 };
+  try {
+    kept = { ...theirs, data: { supplier: 'Northwind', crew: [{ person: 'Sam' }], paper: { files: [{ keep: 12 }, 'ref/new'] } } };
+    await open('edit=9');
+    expect(screen.getAllByTestId('field-paper-attached')).toHaveLength(2);
+    await again();
+    await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+    expect(sentBody().paper).toEqual({ files: [{ keep: 12 }, 'ref/new'] });
+  } finally {
+    delete rendered.fields[2].validation;
+  }
+});
+
+it('a required file taken out has to be given again before it is sent', async () => {
+  await open('edit=9');
+  await userEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }));
+  await again();
+  expect(await screen.findByText('Add at least one file here, then try again.')).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Choose a file' })).toHaveFocus());
+  expect(client.mock.calls.some((call) => isSend(call as never))).toBe(false);
 });

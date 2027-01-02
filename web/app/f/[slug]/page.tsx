@@ -58,6 +58,9 @@ import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-ref
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { api } from '@/lib/api/client';
+import { PUBLIC_RULES } from '@/lib/files/check-file';
+import { sendFile, storedIn, type SendOptions } from '@/lib/files/upload';
+import { useUploadPass } from '@/components/files/use-upload-pass';
 import { localizedText } from '@whity/ui/localized-text';
 
 interface PublicForm {
@@ -219,6 +222,11 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
     if (token !== null) setBotFailed(false);
   }, []);
   const onBotError = useCallback(() => setBotFailed(true), []);
+  const newToken = useCallback(() => {
+    setBotToken(null);
+    setResetKey((k) => k + 1);
+  }, []);
+  const passes = useUploadPass(botToken, newToken);
 
   useEffect(() => {
     let cancelled = false;
@@ -287,29 +295,13 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
    * NOTHING: no list, no id resolved against their records, and one opaque
    * reference to the visitor's own bytes coming back.
    *
-   * Same multipart shape as the authenticated page, and the same reason for not
-   * setting `Content-Type` by hand (the boundary is the browser's to write).
-   * The limits differ — the server refuses at half the size on this surface and
-   * throttles more tightly — and the server's own sentence is what gets shown,
-   * so this page needs to know neither number.
+   * With a bot check on, the first file carries its token and the rest a pass (WHIT-2078).
    */
-  async function uploadAttachment(file: File): Promise<UploadedFileRef> {
-    const body = new FormData();
-    body.append('file', file);
-
-    const { data: uploaded, error: uploadError, response } = await api.POST('/api/v1/public/forms/{slug}/uploads', {
-      params: { path: { slug } },
-      body: body as never,
-      bodySerializer: (b: unknown) => b as FormData,
-    });
-    const payload = ((uploaded ?? uploadError ?? {}) as unknown) as RefusalBody & { data?: UploadedFileRef };
-    if (!response.ok || payload.data === undefined) {
-      throw new Error(
-        refusalMessage(payload, labelOf, t('field.uploadFailed', 'That file could not be uploaded. Please try again.'))
-      );
-    }
-
-    const stored = payload.data;
+  async function uploadAttachment(file: File, options?: SendOptions): Promise<UploadedFileRef> {
+    const send = (headers: Record<string, string>) => sendFile(`/api/v1/public/forms/${encodeURIComponent(slug)}/uploads`, file, options, headers);
+    const stored = storedIn<UploadedFileRef>(form?.bot_check ? await passes.send(send, options?.signal) : await send({}), (body) =>
+      refusalMessage((body ?? {}) as RefusalBody, labelOf, t('field.uploadFailed', 'That file could not be uploaded. Please try again.'))
+    );
     setKnownFiles((known) => ({ ...known, [stored.reference]: { filename: stored.filename, byte_size: stored.byte_size } }));
 
     return stored;
@@ -345,21 +337,20 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
 
   /** Resolves with a refusal, or null once the server has the answers. */
   async function submitAnswers(toSend: Record<string, Answer>, suggested?: { kept: number; changed: number }): Promise<RefusalBody | null> {
-    if (form?.bot_check && botToken === null) {
+    // A file that has just gone used the last token, so a new one may be on its way.
+    const token = form?.bot_check ? await passes.tokenReady(10_000) : null;
+    if (form?.bot_check && token === null) {
       return { error: t('fill.botPending', 'Wait for the check beside the button to finish, then try again.') };
     }
     await guidedTest.beforeSubmit(suggested);
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const { data: sentBody, error: sentError, response } = await api.POST('/api/v1/public/forms/{slug}/submissions', {
       params: { path: { slug } },
-      body: { data: toSend, website, ...(botToken !== null ? { bot_token: botToken } : {}), ...(intake !== null ? { intake } : {}) } as never,
+      body: { data: toSend, website, ...(token !== null ? { bot_token: token } : {}), ...(intake !== null ? { intake } : {}) } as never,
     });
     const body = ((sentBody ?? sentError ?? {}) as unknown) as RefusalBody & { data?: { reference?: string | null } };
     if (!response.ok) {
-      if (form?.bot_check) {
-        setBotToken(null);
-        setResetKey((k) => k + 1);
-      }
+      if (form?.bot_check) newToken();
 
       return body;
     }
@@ -612,6 +603,7 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
               suggestedMarks={marks}
               preferArabic={preferArabic}
               upload={uploadAttachment}
+              fileRules={PUBLIC_RULES}
               knownFiles={knownFiles}
               submitLabel={submitLabel}
               submit={submitAnswers}

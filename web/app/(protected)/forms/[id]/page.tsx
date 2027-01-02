@@ -53,6 +53,8 @@ import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
 import { answersFrom } from '@/lib/form-answers';
+import { earlierAnswers, fromEarlier, keepReference, withEarlier, type EarlierFile } from '@/lib/files/answer';
+import { sendFile, storedIn, type SendOptions } from '@/lib/files/upload';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
 type UnitRow = UnitNames & { id: number; ou_type_key?: string | null };
@@ -89,6 +91,8 @@ interface RenderedForm {
 /** WHIT-920: the parts of the person's own submission that seed the answers. */
 interface OwnSubmission {
   data: Record<string, unknown> | [];
+  /** The files it holds now, to open, keep or take out one by one. */
+  files?: EarlierFile[];
   progress?: { can_resubmit: boolean; notes: Array<{ kind: string; note: string }> } | null;
 }
 
@@ -140,6 +144,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   // What the workspace already knows, which Start over goes back to.
   const prefilled = useRef<Record<string, Answer>>({});
   const stepRef = useRef(0);
+  // On an edit, the files that were sent, by question (WHIT-2078).
+  const earlierFiles = useRef<Record<string, string | string[]>>({});
 
   const [rendered, setRendered] = useState<RenderedForm | null>(null);
   // Which failure, not its wording: the words are chosen when they are drawn, so a
@@ -276,6 +282,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         const seed: Record<string, Answer> = {};
         // On an edit, the files already on the submission.
         const attached: Record<string, Answer> = {};
+        const maxOf = (key: string) => body.data?.fields.find((field) => field.field_key === key)?.validation?.maxFiles ?? 1;
+        let sentBefore: KnownFiles = {};
         for (const [key, value] of Object.entries(body.data.prefill ?? {})) {
           if (typeof value === 'string' && value !== '') seed[key] = value;
         }
@@ -296,6 +304,15 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
           const earlier = answersFrom(ownBody.data.data, fileKeys, editId !== null);
           Object.assign(seed, earlier);
           for (const [key, value] of Object.entries(earlier)) if (value === true && fileKeys.has(key)) attached[key] = true;
+          if (editId !== null) {
+            const files = (ownBody.data.files ?? []).filter((file) => attached[file.field_key] === true);
+            earlierFiles.current = earlierAnswers(files, maxOf);
+            sentBefore = Object.fromEntries(
+              files.map((file) => [keepReference(file.id), { filename: file.filename, byte_size: file.byte_size, address: `/api/v1/me/form-submissions/${Number(editId)}/files/${Number(file.id)}` }])
+            );
+            Object.assign(attached, earlierFiles.current);
+            Object.assign(seed, earlierFiles.current);
+          }
           const asked = (ownBody.data.progress?.notes ?? []).filter((note) => note.kind === 'sent_back');
           setChangesAsked(asked.map((note) => note.note));
         }
@@ -311,11 +328,11 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         if (cancelled) return;
         // Changes are kept whole, so an answer they emptied stays empty. A new form's draft
         // goes over the prefill.
-        setAnswers(saved !== null && editId !== null ? { ...attached, ...saved.answers } : { ...seed, ...(saved?.answers ?? {}) });
+        setAnswers(saved !== null && editId !== null ? { ...attached, ...(fromEarlier(saved.answers, earlierFiles.current, maxOf) as Record<string, Answer>) } : { ...seed, ...(saved?.answers ?? {}) });
         touched.current = false;
         if (round > 0) setAttempt((current) => current + 1);
         setMarks(saved?.marks ?? {});
-        setKnownFiles(saved?.files ?? {});
+        setKnownFiles({ ...saved?.files, ...sentBefore });
         setRestored(saved !== null);
         setRestoredAt(saved?.savedAt ?? null);
         stepRef.current = saved?.step ?? 0;
@@ -343,7 +360,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   // form, and the daily sweep leaves alone the files a draft still names.
   function keepDraft(next: Record<string, Answer>, step: number, nextMarks: SuggestedMarks) {
     if (!keeps) return;
-    draft.schedule(next, step, nextMarks);
+    draft.schedule(withEarlier(next, earlierFiles.current) as Record<string, Answer>, step, nextMarks);
   }
 
   function changeAnswers(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson: boolean) {
@@ -365,7 +382,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     if (!(await draft.discard())) return;
     setAnswers(prefilled.current);
     setMarks({});
-    setKnownFiles({});
+    // What was sent before is still there; only the files of the changes are gone.
+    setKnownFiles((known) => Object.fromEntries(Object.entries(known).filter(([, file]) => file?.address !== undefined)));
     setRestored(false);
     setRestoredAt(null);
     stepRef.current = 0;
@@ -401,41 +419,14 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   /**
    * Upload one file and hand back the reference the `file` answer will carry.
    *
-   * MULTIPART via FormData, and the `Content-Type` header is deliberately NOT
-   * set: the browser has to write it itself so it can include the boundary it
-   * generated. Setting it by hand produces a body no parser can read, with a
-   * header that says it should be readable.
-   *
-   * `X-Requested-With` because this call carries the session cookie, and
-   * CsrfGuard requires the custom header on any state-changing request with an
-   * ambient credential. A cross-site page cannot set it without a preflight the
-   * origin allowlist refuses.
-   *
    * THROWS the refusal in the reader's language. The server is the only party that
    * knows the size ceiling and the accepted kinds, and it sends them as a reason
    * and numbers for {@link useRefusalMessage} to word.
    */
-  async function uploadAttachment(file: File): Promise<UploadedFileRef> {
-    const body = new FormData();
-    body.append('file', file);
-
-    const upload = {
-      params: { path: { id: Number(id) } },
-      body,
-      bodySerializer: (b: unknown) => b as FormData,
-    } as never;
-    const { data: uploaded, error: uploadError, response } =
-      apiBase === '/api/v1/forms'
-        ? await api.POST('/api/v1/forms/{id}/uploads', upload)
-        : await api.POST('/api/v1/me/forms/{id}/uploads', upload);
-    const payload = ((uploaded ?? uploadError ?? {}) as unknown) as RefusalBody & { data?: UploadedFileRef };
-    if (!response.ok || payload.data === undefined) {
-      throw new Error(
-        refusalMessage(payload, labelOf, t('field.uploadFailed', 'That file could not be uploaded. Please try again.'))
-      );
-    }
-
-    const stored = payload.data;
+  async function uploadAttachment(file: File, options?: SendOptions): Promise<UploadedFileRef> {
+    const stored = storedIn<UploadedFileRef>(await sendFile(`${apiBase}/${Number(id)}/uploads`, file, options), (body) =>
+      refusalMessage((body ?? {}) as RefusalBody, labelOf, t('field.uploadFailed', 'That file could not be uploaded. Please try again.'))
+    );
     setKnownFiles((known) => ({ ...known, [stored.reference]: { filename: stored.filename, byte_size: stored.byte_size } }));
 
     return stored;
@@ -448,7 +439,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     await Promise.all([draft.pause(), guidedTest.beforeSubmit(suggested)]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
-    const payload = { body: { data: toSend, ...(editId !== null ? draft.place() : {}) } as never };
+    const payload = { body: { data: withEarlier(toSend, earlierFiles.current), ...(editId !== null ? draft.place() : {}) } as never };
     const sent =
       editId !== null
         ? await api.PUT('/api/v1/me/form-submissions/{id}', { params: { path: { id: Number(editId) } }, ...payload })
@@ -565,7 +556,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                 <div className="space-y-1 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
                   <p>
                     {editId !== null
-                      ? `${t('fill.editing', 'You are changing a submission that was sent back to you. Files you attached stay unless you attach new ones.')} ${t('fill.editing.saved', 'Your changes are saved as you go. Nobody else sees them until you send.')}`
+                      ? `${t('fill.editingFiles', 'You are changing a submission that was sent back to you. The files you sent are still here. Change only what you need.')} ${t('fill.editing.saved', 'Your changes are saved as you go. Nobody else sees them until you send.')}`
                       : t('fill.startingFrom', 'Your earlier answers are filled in. Change what you need and send it as a new submission.')}
                   </p>
                   {changesAsked.length > 0 && (

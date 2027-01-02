@@ -52,8 +52,9 @@ export function focusQuestion(fieldKey: string, controlId?: string) {
     return;
   }
   question.scrollIntoView?.({ block: 'center' });
-  const control = question.querySelector<HTMLElement>(
-    'input:not([type="hidden"]):not([disabled]), textarea, select, button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  // A file question's own box is out of sight: its button stands for it.
+  const control = question.querySelector<HTMLElement>('[data-choose-files]') ?? question.querySelector<HTMLElement>(
+    'input:not([type="hidden"]):not([hidden]):not([disabled]), textarea, select, button:not([disabled]), [tabindex]:not([tabindex="-1"])'
   );
   (control ?? question).focus({ preventScroll: true });
 }
@@ -98,7 +99,9 @@ export function useAnswerChecks(labelOf: (fieldKey: string) => string, language:
         errors[key] =
           field.field_type === 'checkbox'
             ? t('refusal.mustBeTicked', '{label} must be ticked.', { label: labelOf(key) })
-            : t('refusal.required', '{label} is required.', { label: labelOf(key) });
+            : field.field_type === 'file'
+              ? t('files.missing', 'Add at least one file here, then try again.')
+              : t('refusal.required', '{label} is required.', { label: labelOf(key) });
         continue;
       }
       // A starter text nobody finished isn't an answer (WHIT-1710).

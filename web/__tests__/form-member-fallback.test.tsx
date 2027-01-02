@@ -226,7 +226,7 @@ describe('unsent answers', () => {
 
       const input = await open();
 
-      expect(screen.getByTestId('field-paper-attached').textContent).toBe('Attached: signed.pdf (2 KB)');
+      expect(screen.getByTestId('field-paper-attached')).toHaveTextContent(/signed\.pdf.*2 KB.*Attached/);
       await userEvent.type(input, ' Ltd');
       await waitFor(() => expect(draftCalls('PUT').length).toBeGreaterThan(0), { timeout: 3000 });
       const body = JSON.parse(String((draftCalls('PUT').at(-1)?.[1] as { body: string }).body));

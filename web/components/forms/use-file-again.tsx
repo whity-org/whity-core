@@ -11,13 +11,14 @@ import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useTranslation } from '@whity/features/i18n';
 import type { Answer, KnownFiles } from '@/components/forms/form-fields';
+import { isEarlier } from '@/lib/files/answer';
 
 export interface AttachedFile {
   reference: string;
   name: string;
 }
 
-/** Files attached to the other questions, once each, in the order they are asked. Only those whose name is known. */
+/** Files attached to the other questions, once each, in the order they are asked. Only those whose name is known. One sent before belongs to its own question. */
 export function filesElsewhere(
   fields: { field_key: string; field_type: string }[],
   answers: Record<string, Answer>,
@@ -31,7 +32,7 @@ export function filesElsewhere(
     if (field.field_type !== 'file' || field.field_key === fieldKey) continue;
     for (const reference of listOf(field.field_key)) {
       const name = known?.[reference]?.filename;
-      if (name && !here.has(reference)) found.set(reference, name);
+      if (name && !here.has(reference) && !isEarlier(reference)) found.set(reference, name);
     }
   }
 
@@ -45,7 +46,7 @@ export function UseFileAgain({ files, label, onUse }: { files: AttachedFile[]; l
 
   if (files.length === 1) {
     return (
-      <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal text-start" onClick={() => onUse(only.reference)}>
+      <Button type="button" variant="outline" size="sm" className="h-auto min-h-10 max-w-full py-1.5 text-sm whitespace-normal text-start max-sm:min-h-12 max-sm:text-base" onClick={() => onUse(only.reference)}>
         <Icon name="attach" size={16} aria-hidden />
         <span className="min-w-0 break-words">{t('files.useAgain', 'Use “{name}” here too', { name: only.name })}</span>
       </Button>
@@ -54,7 +55,7 @@ export function UseFileAgain({ files, label, onUse }: { files: AttachedFile[]; l
 
   return (
     <Select value="" onValueChange={onUse}>
-      <SelectTrigger className="w-full sm:w-auto sm:max-w-full" aria-label={t('files.useAgainFor', 'Use a file you already attached: {question}', { question: label })}>
+      <SelectTrigger className="w-full max-sm:min-h-12 sm:w-auto sm:max-w-full" aria-label={t('files.useAgainFor', 'Use a file you already attached: {question}', { question: label })}>
         <SelectValue placeholder={t('files.useAgainPick', 'Use a file you already attached')} />
       </SelectTrigger>
       <SelectContent>

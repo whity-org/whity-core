@@ -16,9 +16,7 @@
  * answers end up in the same table, would be a difference nobody could see.
  */
 
-import { useRef, useState } from 'react';
-import { Button } from '@whity/ui/button';
-import { Icon } from '@whity/ui/icon';
+import { useRef } from 'react';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -26,12 +24,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTranslation } from '@whity/features/i18n';
 import { localizedText } from '@whity/ui/localized-text';
 import { UseFileAgain, type AttachedFile } from '@/components/forms/use-file-again';
+import { AddFiles } from '@/components/files/add-files';
+import type { KnownAttachment } from '@/components/files/use-file-queue';
+import { SIGNED_IN_RULES, type FileRules } from '@/lib/files/check-file';
+import { withFile } from '@/lib/files/answer';
+import type { SendOptions } from '@/lib/files/upload';
 import type { SignatureAppearance } from '@/components/documents/signature-drawing';
 import {
   RepeatingField,
-  SeveralFilesField,
   SignatureField,
-  humanSize,
   type TableColumn,
   type TableRow,
 } from '@/components/forms/form-field-kinds';
@@ -235,201 +236,16 @@ export interface UploadedFileRef {
  * whether it was being rendered publicly, which is exactly the thing it must not
  * decide.
  *
- * It REJECTS with an Error whose message is the server's own sentence ("That
- * file is too large — the limit is 10 MB."), because the server is the only
- * party that knows the limits and it already writes them for a person.
+ * It REJECTS with an {@link UploadProblem}, which tells a file that is refused, with the
+ * server's reason in the reader's language, from one that only has to be sent again.
  */
-export type FileUploader = (file: File) => Promise<UploadedFileRef>;
+export type FileUploader = (file: File, options?: SendOptions) => Promise<UploadedFileRef>;
 
-/** What is known about files already attached, by reference: a draft's, or this visit's. */
-export type KnownFiles = Partial<Record<string, { filename: string | null; byte_size: number }>>;
-
-/**
- * The kinds the server accepts, as an `accept` attribute.
- *
- * A HINT, not a rule. The server decides from the file's LEADING BYTES and will
- * refuse a renamed `.pdf` this list would have let through — so nothing here is
- * load-bearing, and it is worth having only because a file picker that offers
- * the whole disk makes people choose a file that is then rejected.
- */
-export const ACCEPTED_FILE_TYPES =
-  'application/pdf,image/png,image/jpeg,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+/** What is known about files already attached, by reference: a draft's, this visit's, or ones sent before. */
+export type KnownFiles = Partial<Record<string, KnownAttachment>>;
 
 /** Mirrors the server's ceiling, for a form that sets no limit of its own. */
 const ROWS_MAX = 200;
-
-/** The file already on a submission somebody is changing, which stays unless they replace it. */
-function KeptFile({ onReplace }: { onReplace: () => void }) {
-  const t = useTranslation('forms');
-
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="inline-flex items-center gap-1.5 text-sm">
-        <Icon name="check" size={16} className="text-primary" aria-hidden />
-        {t('field.fileKept', 'Attached earlier. It stays as it is.')}
-      </span>
-      <Button type="button" variant="outline" size="sm" onClick={onReplace}>
-        {t('field.fileReplace', 'Attach another instead')}
-      </Button>
-    </div>
-  );
-}
-
-/**
- * A `file` field: a file input that UPLOADS, then holds the reference it got
- * back.
- *
- * A separate component rather than a branch inside {@link FormField} because it
- * is the only field kind with state of its own — in flight, failed, attached —
- * and hooks may not be called conditionally. Keeping them here means the other
- * nine kinds pay nothing for this one.
- *
- * THE ANSWER IS THE REFERENCE, NEVER THE FILE. A file input cannot be given a
- * value programmatically, so re-rendering the page would otherwise lose the
- * attachment silently. What is remembered is the server's reference, which is
- * what the submission actually carries — and the file's name is shown beside it
- * so the person can see that something IS attached rather than inferring it from
- * an input that looks empty.
- *
- * A FAILED UPLOAD CLEARS THE ANSWER. Leaving the previous reference in place
- * after a failed replacement would submit the OLD file while showing an error
- * about the new one — the "renders one thing, does another" failure. Clearing it
- * makes a required field refuse, which is the honest outcome.
- */
-function FileField({
-  id,
-  required,
-  value,
-  upload,
-  known,
-  onChange,
-}: {
-  id: string;
-  required: boolean;
-  value: string | undefined;
-  upload: FileUploader | undefined;
-  known?: KnownFiles;
-  onChange: (value: Answer) => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [attached, setAttached] = useState<{ reference: string; name: string; size: number } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const t = useTranslation('forms');
-
-  if (upload === undefined) {
-    // No uploader means this surface cannot accept files. Say so rather than
-    // drawing an input that would do nothing — a control that silently fails is
-    // worse than an absent one.
-    return (
-      <p className="text-sm text-muted-foreground" role="note">
-        {t('field.noFiles', 'Files cannot be attached here.')}
-      </p>
-    );
-  }
-
-  // This visit's upload, or one a draft brought back (WHIT-1684). A file that is
-  // attached always says so, even when its name isn't known here.
-  const file =
-    attached !== null && (value === undefined || value === attached.reference)
-      ? attached
-      : value !== undefined && known?.[value] !== undefined
-        ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 }
-        : null;
-  const holds = !busy && (file !== null || value !== undefined);
-
-  return (
-    <div className="space-y-1.5">
-      {/* Out of sight while a file is attached: the browser writes "No file chosen" in it
-          then, and people attached the same file again (WHIT-1941). */}
-      <input
-        ref={input}
-        id={id}
-        type="file"
-        accept={ACCEPTED_FILE_TYPES}
-        // `required` is passed through for assistive technology; both fill pages
-        // set `noValidate`, and the browser could not see the attachment anyway
-        // — the input's own value is cleared as soon as a file is picked.
-        required={required && value === undefined}
-        disabled={busy}
-        tabIndex={holds ? -1 : undefined}
-        className={
-          holds
-            ? 'sr-only'
-            : 'block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80'
-        }
-        onChange={(e) => {
-          const picked = e.target.files?.[0];
-          if (picked === undefined) return;
-          // Cleared so the same file can be tried again after a failure.
-          e.target.value = '';
-
-          setBusy(true);
-          setError(null);
-          void upload(picked)
-            .then((stored) => {
-              setAttached({ reference: stored.reference, name: stored.filename ?? picked.name, size: stored.byte_size });
-              onChange(stored.reference);
-            })
-            .catch((cause: unknown) => {
-              setAttached(null);
-              // The answer is cleared, not left pointing at whatever was
-              // attached before — see the component docblock.
-              onChange('');
-              setError(
-                cause instanceof Error
-                  ? cause.message
-                  : t('field.uploadFailed', 'That file could not be uploaded. Please try again.')
-              );
-            })
-            .finally(() => setBusy(false));
-        }}
-      />
-
-      {busy && (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t('field.uploading', 'Uploading…')}
-        </p>
-      )}
-
-      {holds && (
-        <div className="space-y-2">
-          <p className="flex items-start gap-1.5 text-sm" role="status">
-            <Icon name="check" size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden />
-            <span className="min-w-0 break-words" data-testid={`${id}-attached`}>
-              {file !== null && file.name !== ''
-                ? t('field.attached', 'Attached: {name} ({size})', { name: file.name, size: humanSize(file.size) })
-                : t('review.attached', 'Attached')}
-            </span>
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
-              {t('field.fileReplace', 'Attach another instead')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setAttached(null);
-                onChange('');
-                input.current?.focus();
-              }}
-            >
-              {t('field.remove', 'Remove')}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {error !== null && (
-        <p className="text-xs text-destructive" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 export function FormField({
   field,
@@ -440,6 +256,8 @@ export function FormField({
   upload,
   knownFiles,
   filesElsewhere = [],
+  fileRules = SIGNED_IN_RULES,
+  problem,
   labelShown = true,
 }: {
   field: FormFieldSpec;
@@ -469,6 +287,10 @@ export function FormField({
   knownFiles?: KnownFiles;
   /** Files on the form's other questions, offered while this one has none. */
   filesElsewhere?: AttachedFile[];
+  /** The kinds and the size this surface takes. */
+  fileRules?: FileRules;
+  /** Why a file question stopped them. The other kinds have it under them, from the page. */
+  problem?: string;
   /** False when the page already shows the question and its help; the label is then only read out. */
   labelShown?: boolean;
 }) {
@@ -479,6 +301,30 @@ export function FormField({
   const help = localizedText(translatedHelp, preferArabic ? 'ar' : 'en') || field.help_text;
   const id = `field-${field.field_key}`;
   const multiple = field.field_type === 'multiselect' || field.multi_valued;
+
+  if (field.field_type === 'file' && upload !== undefined) {
+    const max = Math.max(field.validation?.maxFiles ?? 1, 1);
+
+    // The answer is the server's reference, never the file: see AddFiles.
+    return (
+      <AddFiles
+        id={id}
+        slot={field.field_key}
+        label={label}
+        help={help}
+        labelShown={labelShown}
+        required={field.is_required}
+        max={max}
+        value={value}
+        onChange={onChange}
+        send={upload}
+        rules={fileRules}
+        known={knownFiles}
+        problem={problem}
+        beside={filesElsewhere.length > 0 ? <UseFileAgain files={filesElsewhere} label={label} onUse={(reference) => onChange(withFile(value, reference, max))} /> : undefined}
+      />
+    );
+  }
 
   return (
     <div className="space-y-1.5">
@@ -529,32 +375,12 @@ export function FormField({
           drawing={typeof value === 'object' && value !== null && 'drawing' in value ? (value.drawing as SignatureAppearance | null) : null}
           onChange={(name, drawing) => onChange(drawing !== null && drawing.strokes.length > 0 ? { name, drawing } : { name })}
         />
-      ) : field.field_type === 'file' && value === true && upload !== undefined ? (
-        // Already on the submission they are changing (WHIT-920).
-        <KeptFile onReplace={() => onChange('')} />
-      ) : field.field_type === 'file' && (field.validation?.maxFiles ?? 1) > 1 ? (
-        <SeveralFilesField
-          id={id}
-          accept={ACCEPTED_FILE_TYPES}
-          max={field.validation?.maxFiles ?? 1}
-          value={Array.isArray(value) ? (value as string[]) : []}
-          upload={upload}
-          known={knownFiles}
-          onChange={onChange}
-        />
       ) : field.field_type === 'file' ? (
-        // AN UPLOAD, not a text box. Before this branch existed a `file` field
-        // fell through to the `<Input type="text">` at the bottom, so the form
-        // asked somebody to "upload your paper" and gave them a place to type a
-        // storage key they had no way to obtain.
-        <FileField
-          id={id}
-          required={field.is_required}
-          value={typeof value === 'string' && value !== '' ? value : undefined}
-          upload={upload}
-          known={knownFiles}
-          onChange={onChange}
-        />
+        // No uploader means this surface cannot take files. Said, rather than drawing a
+        // button that would do nothing.
+        <p className="text-sm text-muted-foreground" role="note">
+          {t('field.noFiles', 'Files cannot be attached here.')}
+        </p>
       ) : field.field_type === 'textarea' ? (
         <Textarea
           id={id}
@@ -677,13 +503,6 @@ export function FormField({
           dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-      {field.field_type === 'file' && upload !== undefined && (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) && (
-        <UseFileAgain
-          files={filesElsewhere}
-          label={label}
-          onUse={(reference) => onChange((field.validation?.maxFiles ?? 1) > 1 ? [reference] : reference)}
         />
       )}
     </div>
