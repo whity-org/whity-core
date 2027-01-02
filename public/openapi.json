@@ -22206,7 +22206,7 @@
                 "tags": [
                     "calendar"
                 ],
-                "description": "A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted.",
+                "description": "A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted. A customer who gave only a name becomes a contact; when Contacts has someone with that name or phone it answers `contact_exists` with `contacts` (id, name, phone_end, same_phone, is_customer), and the next call says which one it is, or that it is someone new (WHIT-2361).",
                 "parameters": [
                     {
                         "name": "id",
@@ -22217,6 +22217,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CalendarBookingInvoiceRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "The invoice it already had",
@@ -22250,6 +22260,16 @@
                                     "required": [
                                         "data"
                                     ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
                                 }
                             }
                         }
@@ -22295,7 +22315,7 @@
                         }
                     },
                     "409": {
-                        "description": "Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`)",
+                        "description": "Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), its invoice was cancelled (`invoice_cancelled`), or Contacts has someone like them (`contact_exists`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -198839,6 +198859,19 @@
                     "repeated",
                     "deposit"
                 ]
+            },
+            "CalendarBookingInvoiceRequest": {
+                "type": "object",
+                "properties": {
+                    "contact_id": {
+                        "type": "integer",
+                        "description": "The contact offered with `contact_exists` that the customer is"
+                    },
+                    "new_contact": {
+                        "type": "boolean",
+                        "description": "The customer is none of those offered: add them"
+                    }
+                }
             },
             "CalendarBookingItem": {
                 "type": "object",

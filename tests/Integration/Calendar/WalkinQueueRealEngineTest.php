@@ -89,6 +89,7 @@ final class WalkinQueueRealEngineTest extends TestCase
         self::assertSame('تذوق الكعك', $waiting[0]['service']);
         self::assertSame('Baker 12', $waiting[1]['preferred']);
         self::assertSame(0, $waiting[0]['waited_minutes']);
+        self::assertSame('2026-11-15T09:00:00Z', $waiting[0]['added_at'], 'With its zone, or a browser in Amman reads 180 minutes waited');
 
         // Another workspace sees nobody.
         self::assertSame([], $this->queue->waiting(2));

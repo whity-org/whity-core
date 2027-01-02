@@ -90,16 +90,19 @@ final class BookingInvoices
     /**
      * The booking's invoice, made now or found, and what happened to its deposit.
      *
+     * @param ?int $sameAs for a customer who gave only a name: who of those {@see BookingCustomers} offered it is
+     * @param bool $newContact it is none of them
      * @return array{invoice: array{id: int, number: ?string, status: string}, repeated: bool, deposit: string}
      */
-    public function make(int $tenantId, int $bookingId, int $actor): array
+    public function make(int $tenantId, int $bookingId, int $actor, ?int $sameAs = null, bool $newContact = false): array
     {
         $booking = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($booking['status'] !== BookingRepository::STATUS_CONFIRMED) {
             throw new CalendarRejectedException('Only a booking that is going ahead or happened can be invoiced.', 409, ['code' => 'not_invoiceable']);
         }
         $contactId = isset($booking['contact_id']) ? (int) $booking['contact_id'] : 0;
-        if ($contactId <= 0) {
+        $name = trim((string) ($booking['customer_name'] ?? ''));
+        if ($contactId <= 0 && $name === '') {
             throw new CalendarRejectedException('Link this booking to a customer first, then make its invoice.', 422, ['code' => 'no_customer']);
         }
         $base = (string) $this->books->books($tenantId)['base_currency'];
@@ -110,6 +113,10 @@ final class BookingInvoices
                 409,
                 ['code' => 'other_currency', 'currency' => $currency, 'books_currency' => $base],
             );
+        }
+
+        if ($contactId <= 0) {
+            $contactId = (new BookingCustomers($this->db))->resolve($tenantId, $bookingId, $actor, $sameAs, $newContact);
         }
 
         try {

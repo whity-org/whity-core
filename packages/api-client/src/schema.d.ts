@@ -3352,7 +3352,7 @@ export interface paths {
         put?: never;
         /**
          * Make invoice: a draft invoice for the booking's services, made once; an applied deposit is its payment (WHIT-1449)
-         * @description A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted.
+         * @description A person's action; an agent is refused. One line for each service at the price the booking kept, for the booking's customer, in the books' currency. When the deposit is applied (they came or the visit was finished) it is recorded once as a Whity Pay payment with the provider's reference, and settles the invoice once the invoice is issued. A booking in another currency than the books' is refused (`other_currency`); nothing is converted. A customer who gave only a name becomes a contact; when Contacts has someone with that name or phone it answers `contact_exists` with `contacts` (id, name, phone_end, same_phone, is_customer), and the next call says which one it is, or that it is someone new (WHIT-2361).
          */
         post: operations["post_api_v1_calendar_bookings_id_invoice"];
         delete?: never;
@@ -29511,6 +29511,12 @@ export interface components {
             number: string | null;
             status: string;
         } | null;
+        CalendarBookingInvoiceRequest: {
+            /** @description The contact offered with `contact_exists` that the customer is */
+            contact_id?: number;
+            /** @description The customer is none of those offered: add them */
+            new_contact?: boolean;
+        };
         CalendarBookingInvoiceMade: {
             invoice: components["schemas"]["CalendarBookingInvoice"];
             /** @description True when the booking already had this invoice. */
@@ -69031,7 +69037,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingInvoiceRequest"];
+            };
+        };
         responses: {
             /** @description The invoice it already had */
             200: {
@@ -69053,6 +69063,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CalendarBookingInvoiceMade"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -69091,7 +69110,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), or its invoice was cancelled (`invoice_cancelled`) */
+            /** @description Not a booking going ahead (`not_invoiceable`), another currency (`other_currency`), its invoice was cancelled (`invoice_cancelled`), or Contacts has someone like them (`contact_exists`) */
             409: {
                 headers: {
                     [name: string]: unknown;

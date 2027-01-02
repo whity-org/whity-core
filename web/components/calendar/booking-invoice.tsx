@@ -16,7 +16,8 @@ import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
-import { CalendarRequestError, calendarApi, type CalendarBooking, type CalendarBookingInvoiceMade } from '@/lib/calendar/api';
+import { CalendarRequestError, calendarApi, type CalendarBooking, type CalendarBookingInvoiceMade, type CalendarBookingInvoiceRequest } from '@/lib/calendar/api';
+import { SamePersonDialog, offeredContacts, type LikelyContact } from './same-person-dialog';
 import { useCalendarWords } from './use-calendar-words';
 
 type Invoice = NonNullable<CalendarBooking['invoice']>;
@@ -27,6 +28,7 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
   const { addToast } = useToast();
   const [made, setMade] = useState<{ bookingId: number; invoice: Invoice } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [like, setLike] = useState<LikelyContact[] | null>(null);
   const invoice = made !== null && made.bookingId === booking.id ? made.invoice : (booking.invoice ?? null);
   if (booking.status !== 'confirmed' || (!canInvoice && invoice === null)) return null;
 
@@ -38,10 +40,11 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
     paid: t('invoice.paid', 'Paid'),
   };
 
-  const make = async () => {
+  const make = async (who: CalendarBookingInvoiceRequest = {}) => {
     setBusy(true);
     try {
-      const result: CalendarBookingInvoiceMade = await calendarApi.makeInvoice(booking.id);
+      const result: CalendarBookingInvoiceMade = await calendarApi.makeInvoice(booking.id, who);
+      setLike(null);
       setMade({ bookingId: booking.id, invoice: result.invoice as Invoice });
       const message: Record<string, string> = {
         on_invoice: t('invoice.madeDepositPaid', 'Invoice ready. The deposit is on it as paid.'),
@@ -52,6 +55,12 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
       };
       addToast(result.repeated && result.deposit === 'none' ? t('invoice.already', 'This booking already has its invoice.') : message[result.deposit] ?? message.none, 'success');
     } catch (error) {
+      const offered = offeredContacts(error);
+      if (offered !== null) {
+        setLike(offered);
+        return;
+      }
+      setLike(null);
       // Each refusal says what to do next; the calendar's own 409 means a taken time, not this.
       const why: Record<string, string> = {
         other_currency: t(
@@ -116,6 +125,7 @@ export function InvoiceSection({ booking, canInvoice }: { booking: CalendarBooki
           </Button>
         )}
       </div>
+      <SamePersonDialog name={booking.customer.name ?? ''} contacts={like} busy={busy} onAnswer={(who) => void make(who)} onClose={() => setLike(null)} />
     </section>
   );
 }

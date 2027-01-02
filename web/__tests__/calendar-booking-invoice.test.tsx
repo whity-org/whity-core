@@ -66,6 +66,28 @@ describe('Make invoice on a booking', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('asks whether it is someone already in Contacts before adding a second', async () => {
+    const sent: unknown[] = [];
+    mockApiClient.mockImplementation((_url: string, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}');
+      sent.push(body);
+      return body.contact_id === undefined
+        ? respond(409, { error: 'x', details: { code: 'contact_exists', contacts: [{ id: 43, name: 'Example C.', phone_end: '0001', same_phone: true }] } })
+        : respond(201, { data: { invoice: { id: 52, number: null, status: 'draft' }, repeated: false, deposit: 'none' } });
+    });
+    render(<InvoiceSection booking={booking} canInvoice />);
+    fireEvent.click(screen.getByTestId('booking-make-invoice'));
+    const dialog = await screen.findByTestId('same-person-dialog');
+    expect(dialog).toHaveTextContent('Is this Awss Haddad?');
+    expect(dialog).toHaveTextContent('0001');
+    expect(mockToast).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('same-person-43'));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Invoice drafted.', 'success'));
+    expect(sent).toEqual([{}, { contact_id: 43 }]);
+    expect(screen.queryByTestId('same-person-dialog')).toBeNull();
+  });
+
   it('says plainly why it was refused', async () => {
     mockApiClient.mockImplementation(() =>
       respond(409, { error: 'This booking is in USD and your books are in JOD.', details: { code: 'other_currency', currency: 'USD', books_currency: 'JOD' } })

@@ -5,7 +5,7 @@
  * waiting is started from the side panel.
  */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FrontDesk } from '@/components/calendar/front-desk';
 import { DESK_FILL, DESK_SELECTED } from '@/lib/calendar/desk-state';
@@ -49,7 +49,7 @@ beforeEach(() => {
   mockApiClient.mockImplementation(async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0];
     if (init?.method === 'POST') {
-      posted.push({ url: path, body: JSON.parse(String(init.body)) });
+      posted.push({ url: path, body: init.body ? JSON.parse(String(init.body)) : null });
       return { ok: true, status: 200, json: async () => ({ data: { ...bookings[3], desk_status: 'with_staff' } }) };
     }
     return { ok: true, status: 200, json: async () => ({ data: ANSWERS[path] ?? [] }) };
@@ -100,4 +100,36 @@ it('shows the same states in the List', async () => {
   expect(rows).toHaveLength(7);
   rows.forEach((row, i) => expect(row).toHaveClass(...DESK_FILL[STATES[i]].split(' ')));
   expect(screen.getByTestId('desk-state-2')).toHaveTextContent('Didn’t come');
+});
+
+describe('a walk-in waiting', () => {
+  const omar = { profile_id: 11, name: 'Omar', free: true, label: 'Omar · free now' };
+  beforeEach(() => {
+    ANSWERS['/api/v1/calendar/walkins'] = [{ id: 7, name: 'Lina', service_id: 1, service: 'Haircut', added_at: new Date(new Date(NOW).getTime() - 5 * 60_000).toISOString() }];
+    ANSWERS['/api/v1/calendar/walkins/staff'] = [{ profile_id: 12, name: 'Sami', free: false, label: 'Sami · busy' }, omar];
+  });
+  afterEach(() => {
+    delete ANSWERS['/api/v1/calendar/walkins'];
+    delete ANSWERS['/api/v1/calendar/walkins/staff'];
+  });
+
+  it('is handed over from the desk to whoever is free', async () => {
+    await show();
+    expect(await screen.findByText(/Waiting 5 min/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('desk-hand-over-7'));
+    expect(await screen.findByText('Omar · free now')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('desk-hand-over-save'));
+    });
+    expect(posted[0]).toEqual({ url: '/api/v1/calendar/walkins/assign', body: { walkin_id: 7, profile_id: 11 } });
+  });
+
+  it('can leave without being served', async () => {
+    await show();
+    fireEvent.click(await screen.findByTestId('desk-hand-over-7'));
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('desk-walkin-left'));
+    });
+    expect(posted[0].url).toBe('/api/v1/calendar/walkins/7/left');
+  });
 });
