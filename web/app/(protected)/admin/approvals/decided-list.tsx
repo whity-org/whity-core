@@ -22,6 +22,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { FilterMenu } from '@/components/admin/filter-menu';
 import { ListItems } from './list-items';
+import { didNotRun, useNotRunReason } from '@/components/agents/not-run';
 import { AnswerLinks, AnswerLost } from '@/components/agents/answer-links';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, plainSummary, undoSecondsLeft, type AgentAction, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
@@ -49,6 +50,8 @@ const ICON: Record<DecidedOutcome, IconName> = {
 export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: DecidedListProps) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
+  const notRunReason = useNotRunReason();
+  const notRunWord = t('agentActivity.status.failed', 'Didn’t run');
   const [filters, setFilters] = useState<DecidedFilters>({ outcome: [], agent: [], days: 30 });
 
   const outcomeWords: Record<DecidedOutcome, string> = {
@@ -79,7 +82,7 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
         .replace('{done}', String(proposal.items.filter((row) => row.status === 'done').length))
         .replace('{count}', String(proposal.items.length));
     }
-    if (proposal.status === 'approved' && (proposal.result as { isError?: boolean } | null)?.isError) {
+    if (didNotRun(proposal)) {
       return t('approvals.decided.failedDetail', 'approved, but it did not run');
     }
     if (proposal.answerLost) return t('approvals.decided.lostDetail', 'its answer was lost');
@@ -108,7 +111,7 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
       ],
       rows.map((p) => [
         settledAt(p),
-        outcomeWords[p.status as DecidedOutcome],
+        didNotRun(p) ? notRunWord : outcomeWords[p.status as DecidedOutcome],
         plainSummary(p, words),
         agentOf(p),
         who(p),
@@ -173,6 +176,10 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
               {group.items.map((proposal) => {
                 const outcome = proposal.status as DecidedOutcome;
                 const action = proposal.action ?? null;
+                // Approved and not done is no success: it looks and reads as what it is (WHIT-2341).
+                const failed = didNotRun(proposal);
+                const why = failed ? notRunReason(proposal) : null;
+                const icon: IconName = failed ? 'alert' : ICON[outcome];
                 const canUndo = outcome === 'approved' && action !== null && undoSecondsLeft(action, now) !== null;
                 return (
                   <li
@@ -184,11 +191,15 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                       aria-hidden
                       className={cn(
                         'flex size-8 shrink-0 items-center justify-center rounded-full',
-                        outcome === 'approved' ? 'bg-success-tint text-success-text' : 'bg-muted text-muted-foreground',
+                        failed
+                          ? 'bg-error-tint text-error-text'
+                          : outcome === 'approved'
+                            ? 'bg-success-tint text-success-text'
+                            : 'bg-muted text-muted-foreground',
                         outcome === 'expired' && 'border-[1.5px] border-dashed border-input bg-transparent',
                       )}
                     >
-                      <Icon name={ICON[outcome]} size={16} />
+                      <Icon name={icon} size={16} />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate">{plainSummary(proposal, words)}</div>
@@ -200,16 +211,17 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                       <div className="truncate text-sm text-muted-foreground">
                         {agentOf(proposal)} · {detail(proposal)}
                       </div>
+                      {why !== null && <div className="text-sm break-words text-error-text">{why}</div>}
                       <AnswerLost lost={proposal.answerLost} />
                       <AnswerLinks links={proposal.links} />
                     </div>
                     <div className="col-start-2 flex flex-wrap items-center gap-2 md:col-start-auto">
                       <Badge
-                        icon={ICON[outcome]}
-                        variant={outcome === 'approved' ? 'success' : undefined}
+                        icon={icon}
+                        variant={failed ? 'destructive' : outcome === 'approved' ? 'success' : undefined}
                         className={outcome === 'approved' ? undefined : 'bg-muted text-muted-foreground'}
                       >
-                        {outcomeWords[outcome]}
+                        {failed ? notRunWord : outcomeWords[outcome]}
                       </Badge>
                       {proposal.items && (
                         <Button

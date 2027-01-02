@@ -146,6 +146,8 @@
         "dashboard.waiting.incomplete": "Some of what is waiting could not be loaded.",
         "dashboard.waiting.loading": "Loading what is waiting for you",
         "dashboard.waiting.more": "and {count} more",
+        "dashboard.waiting.notRun": "Approved, but it did not run: {summary}",
+        "dashboard.waiting.notRunWhy": "Approved, but it did not run: {summary}. {why}",
         "dashboard.waiting.nothing": "Nothing is waiting for you.",
         "dashboard.waiting.open": "Open",
         "dashboard.waiting.openApprovals": "Open Approvals ({count})",

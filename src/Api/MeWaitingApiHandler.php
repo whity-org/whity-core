@@ -89,6 +89,8 @@ final class MeWaitingApiHandler
         private readonly ?\Whity\Core\Agent\ProposalChecks $checks = null,
         /** WHIT-2274: what assistants ask the person. */
         private readonly ?AgentQuestionRepository $questions = null,
+        /** WHIT-2341: who and which role, in place of the operation's name. */
+        private readonly ?\Whity\Core\Agent\ProposalSentences $sentences = null,
     ) {
         $this->visible = new VisibleInboxSources($sources, $hiddenPages);
     }
@@ -278,14 +280,24 @@ final class MeWaitingApiHandler
             'kind'     => 'proposal',
             'at'       => (string) $proposal['created_at'],
             'source'   => self::PROPOSALS_KEY,
-            'proposal' => AgentProposalsApiHandler::present(
+            'proposal' => $this->said($tenantId, $proposal, AgentProposalsApiHandler::present(
                 $proposal,
                 $names,
                 null,
                 in_array((string) $proposal['agent_principal_id'], $paused, true),
                 $subjects[(int) $proposal['id']] ?? null,
-            ) + ['toolInfo' => $tools[$proposal['tool']] ?? null] + ($this->checks?->of($proposal) ?? []),
+            ) + ['toolInfo' => $tools[$proposal['tool']] ?? null] + ($this->checks?->of($proposal) ?? [])),
         ], $proposals);
+    }
+
+    /**
+     * @param array<string, mixed> $proposal
+     * @param array<string, mixed> $card
+     * @return array<string, mixed>
+     */
+    private function said(int $tenantId, array $proposal, array $card): array
+    {
+        return $this->sentences?->onto($card, $tenantId, $proposal) ?? $card;
     }
 
     /**

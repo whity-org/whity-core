@@ -1505,6 +1505,7 @@
         "inbox.state.done": "منجز",
         "inbox.state.expired": "انتهى وقته",
         "inbox.state.info": "للعلم",
+        "inbox.state.notRun": "تمت الموافقة، لكنه لم يُنفَّذ",
         "inbox.state.opinionSent": "أرسلت رأيك",
         "inbox.state.rejected": "رفضت",
         "inbox.state.returned": "أُعيد إليك",

@@ -43,6 +43,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation, type TranslateFn } from "@whity/features/i18n";
 import { InviteList, type InviteCheck } from "./invite-list";
+import { usePeopleRefusal } from "@/components/use-people-refusal";
 import { InviteNote, useInviteNote } from "./invite-note";
 import { InviteRefused, PlacesUsed, useInviteRefusal, type InvitePlaces, type InviteRefusal } from "./invite-refusals";
 
@@ -325,6 +326,8 @@ interface InviteModalProps {
   check: InviteCheck;
   /** Some of a list were invited: reload what is behind the window. */
   onListSent?: () => void;
+  /** They were a customer here and are staff now, so no invitation is needed. */
+  onMadeStaff?: () => void;
   /** Words of a quick command that aren't addresses. */
   leftOut?: string[];
   /** The workspace they are invited to, when it isn't the one on screen. */
@@ -349,9 +352,14 @@ export function InviteModal({
   places,
   check,
   onListSent,
+  onMadeStaff,
   leftOut = [],
 }: InviteModalProps) {
   const refusalOf = useInviteRefusal();
+  const refused = usePeopleRefusal();
+  const { addToast } = useToast();
+  // The role as it was when the invitation was refused: the choice above may change after.
+  const [refusedRole, setRefusedRole] = useState("");
   const [refusal, setRefusal] = useState<InviteRefusal | null>(null);
   const t = useTranslation("admin");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -403,6 +411,7 @@ export function InviteModal({
 
       if (error !== undefined || body === undefined || !response.ok) {
         setRefusal(refusalOf(error, response));
+        setRefusedRole(roleOptions.find((option) => option.value === values.role)?.label ?? values.role);
         return;
       }
 
@@ -415,6 +424,31 @@ export function InviteModal({
       setIsSubmitting(false);
     }
   };
+
+  const makeStaff = async (person: { id: number; roleId: number }) => {
+    setIsSubmitting(true);
+    const failed = t("users.makeStaff.error", "Could not make this person staff");
+    try {
+      const { error, response } = await api.POST("/api/v1/users/{id}/make-staff", {
+        params: { path: { id: person.id } },
+        body: { role_id: person.roleId },
+      });
+      if (error !== undefined || !response.ok) {
+        setRefusal({ text: refused(error, failed), full: false });
+        return;
+      }
+      addToast(t("users.makeStaff.success", "{name} is now staff", { name: form.getValues("name").trim() || form.getValues("email") }), "success");
+      form.reset();
+      startAgain();
+      close();
+      onMadeStaff?.();
+    } catch {
+      setRefusal({ text: failed, full: false });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+  const staff = refusal?.staff;
 
   return (
     <Dialog
@@ -570,7 +604,11 @@ export function InviteModal({
 
             <InviteNote note={note} onChange={write} />
             <PlacesUsed places={places} elsewhere={workspaceName !== undefined} />
-            <InviteRefused refusal={refusal} elsewhere={workspaceName !== undefined} />
+            <InviteRefused
+              refusal={refusal}
+              elsewhere={workspaceName !== undefined}
+              makeStaff={staff && { role: refusedRole, busy: isSubmitting, run: () => void makeStaff(staff) }}
+            />
 
             <DialogFooter>
               <Button

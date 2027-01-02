@@ -8791,6 +8791,7 @@ final class CoreApiSchemas
                     'tool' => self::str(),
                     'summary' => self::str(),
                     'status' => self::str(),
+                    'not_run' => self::bool() + ['description' => 'It was approved, and then could not be done.'],
                     'waiting_for' => SchemaBuilder::ref('ChatPerson'),
                     'can_decide' => self::bool(),
                     'expires_at' => self::str(true),
@@ -19918,7 +19919,7 @@ final class CoreApiSchemas
                 'request' => 'InvitationCreateRequest',
                 'responses' => [
                     201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
-                    409 => self::errorResponse('Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
+                    409 => self::errorResponse('Already an active member (`already_member`), already here as a customer (`already_customer`: `details.next` names the operation that makes them staff with this role, and its arguments; only for callers who may see users), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`)'),
                     422 => self::errorResponse('Invalid email address, role, or organizational unit'),
                     429 => self::errorResponse('Too many invitations sent'),
                 ] + self::authErrors(),

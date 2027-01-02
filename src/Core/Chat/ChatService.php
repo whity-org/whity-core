@@ -1032,6 +1032,7 @@ final class ChatService
                     'tool' => (string) $p['tool'],
                     'summary' => (string) $p['summary'],
                     'status' => (string) $p['status'],
+                    'not_run' => (string) $p['status'] === 'approved' && self::failed($p['result'] ?? null),
                     'waiting_for' => ['id' => (int) $p['on_behalf_of_profile_id'], 'name' => (string) ($p['decider_name'] ?? '')],
                     'can_decide' => !$viewer->isAgent() && (int) $p['on_behalf_of_profile_id'] === $viewer->profileId,
                     'expires_at' => self::iso($p['expires_at']),
@@ -2267,5 +2268,13 @@ final class ChatService
         $ts = strtotime($at . (preg_match('/(Z|[+-]\d{2}(:?\d{2})?)$/', $at) === 1 ? '' : ' UTC'));
 
         return $ts === false ? $at : gmdate('Y-m-d\TH:i:s\Z', $ts);
+    }
+
+    /** Whether what a proposal answered says it could not be done. A list answers for each of its items instead. */
+    private static function failed(mixed $result): bool
+    {
+        $answer = is_string($result) ? json_decode($result, true) : null;
+
+        return is_array($answer) && ($answer['isError'] ?? false) === true;
     }
 }

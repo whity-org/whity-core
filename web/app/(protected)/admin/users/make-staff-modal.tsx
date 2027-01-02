@@ -21,7 +21,7 @@ import type { User } from './page';
 interface MakeStaffModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
-  user: User;
+  user: Pick<User, 'id' | 'name' | 'email'>;
   onSuccess: () => void;
 }
 

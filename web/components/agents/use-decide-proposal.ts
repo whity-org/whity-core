@@ -11,6 +11,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
+import { didNotRun, useNotRunReason } from './not-run';
 import { useProposalRefusal } from './use-proposal-refusal';
 import { plainSummary, type AgentAction, type AgentProposal } from './proposals';
 
@@ -20,6 +21,7 @@ export function useDecideProposal(onDecided: () => void) {
   const locale = useFormattingLocale();
   const { addToast } = useToast();
   const refusal = useProposalRefusal();
+  const notRunReason = useNotRunReason();
 
   const undo = async (action: AgentAction) => {
     const { error, response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
@@ -66,6 +68,21 @@ export function useDecideProposal(onDecided: () => void) {
       if (!response.ok) {
         addToast(refusal(errBody, decideFailed), 'error', 6000);
         return false;
+      }
+      // Approved and then refused is no success: say so, and why (WHIT-2341).
+      if (verdict === 'approve' && body?.data && didNotRun(body.data)) {
+        const why = notRunReason(body.data);
+        const summary = plainSummary(proposal, { arabic: locale === 'ar' });
+        addToast(
+          why === null
+            ? t('dashboard.waiting.notRun', 'Approved, but it did not run: {summary}', { summary })
+            : t('dashboard.waiting.notRunWhy', 'Approved, but it did not run: {summary}. {why}', { summary, why }),
+          'error',
+          15000
+        );
+        window.dispatchEvent(new Event(WAITING_CHANGED_EVENT));
+        onDecided();
+        return true;
       }
       // Approving shows the Undo toast, as the Approvals page does.
       const ran = verdict === 'approve' ? (body?.data?.action ?? null) : null;

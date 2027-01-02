@@ -206,6 +206,53 @@ final class ToolsCallHandler implements MethodHandler
         $this->recordPlugin = $plugin;
     }
 
+    /** @var array<string, \Closure(Request, array<string, mixed>): ?\Whity\Sdk\Http\Response> */
+    private array $checksFirst = [];
+
+    /**
+     * Gives core routes a check that says beforehand why a call would be refused
+     * (WHIT-2341), so no person is asked to approve what can't be done. It reads
+     * and never writes, and the call itself checks everything again. By method and
+     * plain path, such as `POST /api/invitations`.
+     *
+     * @param array<string, \Closure(Request, array<string, mixed>): ?\Whity\Sdk\Http\Response> $checks
+     */
+    public function setChecksFirst(array $checks): void
+    {
+        $this->checksFirst = $checks;
+    }
+
+    /**
+     * What the app would be told if the call ran now and was refused, or null. A
+     * check that itself goes wrong stops nobody from asking.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>|null
+     */
+    private function refusedBeforehand(McpPrincipal $principal, string $toolName, array $arguments): ?array
+    {
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        $path        = (string) ($declaration['path'] ?? '');
+        $method      = strtoupper((string) ($declaration['method'] ?? ''));
+        $check       = $this->checksFirst[$method . ' ' . ProposalSubjects::plainPath($path)] ?? null;
+        if ($declaration === null || $check === null) {
+            return null;
+        }
+        [$concrete, $names] = $this->substitutePath($path, $arguments);
+        $request            = $this->buildRequest($method, $concrete, $arguments, $names, $declaration, $principal);
+        try {
+            $response = \Whity\Mcp\Auth\McpCallerScope::runAs($request->user, static fn () => $check($request, array_intersect_key($arguments, array_flip($names))));
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure("[mcp] {$toolName} could not be checked before asking", $e);
+
+            return null;
+        }
+
+        return $response === null || $response->getStatusCode() < 400 || $response->getStatusCode() >= 500
+            ? null
+            : ['isError' => true, 'content' => self::contentOf($response, $path)];
+    }
+
     /** @param array<string, mixed> $arguments */
     private function recordPluginOf(?string $path, array $arguments): ?string
     {
@@ -1574,6 +1621,11 @@ final class ToolsCallHandler implements MethodHandler
             return $invalid;
         }
 
+        $refused = $this->refusedBeforehand($principal, $toolName, $arguments);
+        if ($refused !== null) {
+            return $refused;
+        }
+
         $permission = is_string($access['requiredPermission'] ?? null) ? $access['requiredPermission'] : null;
         $summary    = $this->summaryOf($toolName, $tool);
 
@@ -1789,7 +1841,12 @@ final class ToolsCallHandler implements MethodHandler
                 continue;
             }
             $seen[$hash] = $n;
-            $checked[]   = $arguments;
+            $beforehand  = $this->refusedBeforehand($principal, $toolName, $arguments);
+            if ($beforehand !== null) {
+                $problems[] = "Item {$n}: " . ProposalList::message($beforehand);
+                continue;
+            }
+            $checked[] = $arguments;
         }
         if ($problems !== []) {
             return self::notAsked("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));

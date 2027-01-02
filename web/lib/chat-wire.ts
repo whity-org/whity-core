@@ -90,6 +90,8 @@ export interface ChatProposal {
   tool: string;
   summary: string;
   status: string;
+  /** Approved, and then it could not be done. */
+  not_run?: boolean;
   waiting_for: ChatPerson;
   can_decide: boolean;
   expires_at: string | null;
