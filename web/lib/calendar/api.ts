@@ -45,6 +45,8 @@ export type CalendarDeskDay = Schemas['CalendarDeskDay'];
 export type CalendarLatePlanStep = Schemas['CalendarLatePlanStep'];
 export type CalendarLateResult = Schemas['CalendarLateResult'];
 export type CalendarWalkin = Schemas['CalendarWalkin'];
+/** Someone who can serve a walk-in; `label` says whether they are free. */
+export type CalendarWalkinStaff = { profile_id: number; name: string; free: boolean; label: string };
 export type DeskStatus = 'expected' | 'arrived' | 'with_staff' | 'done';
 export type CalendarWaitlistEntry = Schemas['CalendarWaitlistEntry'];
 export type CalendarServiceForm = Schemas['CalendarServiceForm'];
@@ -534,6 +536,12 @@ export const calendarApi = {
   walkins: async () => read<CalendarWalkin[]>(await api.GET('/api/v1/calendar/walkins'), 'The walk-ins could not be loaded'),
   addWalkin: async (body: Schemas['CalendarWalkinRequest']) =>
     send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins', { body }), 'The walk-in could not be added'),
+  /** Who can serve them, the free ones first. */
+  walkinStaff: async () => read<CalendarWalkinStaff[]>(await api.GET('/api/v1/calendar/walkins/staff'), 'The team could not be loaded'),
+  handOverWalkin: async (id: number, profileId: number) =>
+    send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins/assign', { body: { walkin_id: id, profile_id: profileId } }), 'They could not be handed over'),
+  walkinLeft: async (id: number) =>
+    send<CalendarWalkin>(await api.POST('/api/v1/calendar/walkins/{id}/left', { params: { path: { id } } }), 'That could not be saved'),
 
   /** WHIT-1440 (AP.16): branches with their own time zones. */
   branches: async () => {

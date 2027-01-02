@@ -10,6 +10,7 @@ use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Payments;
+use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Sdk\Hooks\Events;
 
@@ -99,7 +100,8 @@ final class BookingInvoices
             throw new CalendarRejectedException('Only a booking that is going ahead or happened can be invoiced.', 409, ['code' => 'not_invoiceable']);
         }
         $contactId = isset($booking['contact_id']) ? (int) $booking['contact_id'] : 0;
-        if ($contactId <= 0) {
+        $name = trim((string) ($booking['customer_name'] ?? ''));
+        if ($contactId <= 0 && $name === '') {
             throw new CalendarRejectedException('Link this booking to a customer first, then make its invoice.', 422, ['code' => 'no_customer']);
         }
         $base = (string) $this->books->books($tenantId)['base_currency'];
@@ -110,6 +112,10 @@ final class BookingInvoices
                 409,
                 ['code' => 'other_currency', 'currency' => $currency, 'books_currency' => $base],
             );
+        }
+
+        if ($contactId <= 0) {
+            $contactId = $this->customerByName($tenantId, $bookingId, $name, $actor);
         }
 
         try {
@@ -133,6 +139,20 @@ final class BookingInvoices
             'repeated' => $made['repeated'],
             'deposit' => $this->settleDeposit($tenantId, $booking, $invoice, $actor),
         ];
+    }
+
+    /**
+     * Someone who walked in and gave only a name still pays: they become a
+     * customer with that name, and the booking keeps them. Never matched to a
+     * contact of the same name, which may be another person's.
+     */
+    private function customerByName(int $tenantId, int $bookingId, string $name, int $actor): int
+    {
+        $contactId = (new ContactRepository($this->db))->insert($tenantId, ['name' => mb_substr($name, 0, 200), 'is_customer' => true], $actor);
+        $this->db->prepare('UPDATE calendar_bookings SET contact_id = :contact_id WHERE tenant_id = :tenant_id AND id = :id AND contact_id IS NULL')
+            ->execute([':contact_id' => $contactId, ':tenant_id' => $tenantId, ':id' => $bookingId]);
+
+        return $contactId;
     }
 
     /**

@@ -50,6 +50,7 @@ import {
   type CalendarLatePlanStep,
   type CalendarStaff,
   type CalendarWalkin,
+  type CalendarWalkinStaff,
   type DeskStatus,
 } from '@/lib/calendar/api';
 import { DESK_SELECTED, deskCounts, deskFill } from '@/lib/calendar/desk-state';
@@ -173,6 +174,7 @@ export function FrontDesk() {
   const [sheet, setSheet] = useState<CalendarBooking | null>(null);
   const [actions, setActions] = useState<CalendarBooking | null>(null);
   const [addWalkin, setAddWalkin] = useState(false);
+  const [handOver, setHandOver] = useState<CalendarWalkin | null>(null);
   const [newBooking, setNewBooking] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const since = useRef<string | null>(null);
@@ -410,7 +412,7 @@ export function FrontDesk() {
                   </CardContent>
                 </Card>
               )}
-              <WaitingNow bookings={list} walkins={walkins} timeZone={timeZone} nowMs={nowMs} busy={busy} onSelect={setSelected} onStep={step} />
+              <WaitingNow bookings={list} walkins={walkins} timeZone={timeZone} nowMs={nowMs} busy={busy} onSelect={setSelected} onStep={step} onHandOver={setHandOver} />
               <DidTheyComeCard unitId={null} reloadKey={reloadKey} timeZone={timeZone} canChange={access.canWrite} onChanged={() => void load(false)} />
               <Card data-testid="desk-waitlist">
                 <CardHeader>
@@ -481,6 +483,16 @@ export function FrontDesk() {
             onChanged={(booking) => {
               setSheet(booking);
               changed(booking);
+            }}
+          />
+          <HandOverDialog
+            walkin={handOver}
+            onClose={() => setHandOver(null)}
+            onDone={(message) => {
+              setHandOver(null);
+              setReloadKey((k) => k + 1);
+              addToast(message, 'success');
+              void load(false);
             }}
           />
           {walkinsOn && (
@@ -892,6 +904,7 @@ function WaitingNow({
   busy,
   onSelect,
   onStep,
+  onHandOver,
 }: {
   bookings: CalendarBooking[];
   walkins: CalendarWalkin[];
@@ -900,6 +913,7 @@ function WaitingNow({
   busy: number | null;
   onSelect: (id: number) => void;
   onStep: (b: CalendarBooking, to: DeskStatus) => void | Promise<void>;
+  onHandOver: (w: CalendarWalkin) => void;
 }) {
   const t = useTranslation('calendar');
   const desk = useDeskWords();
@@ -907,10 +921,10 @@ function WaitingNow({
   const waiting = [
     ...bookings
       .filter((b) => b.desk_status === 'arrived' && b.checked_in_at)
-      .map((b) => ({ key: `b${b.id}`, id: b.id, booking: b as CalendarBooking | null, name: b.customer.name ?? '', contactId: b.contact_id ?? null, personId: b.customer_profile_id ?? null, since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
+      .map((b) => ({ key: `b${b.id}`, id: b.id, booking: b as CalendarBooking | null, walkin: null as CalendarWalkin | null, name: b.customer.name ?? '', contactId: b.contact_id ?? null, personId: b.customer_profile_id ?? null, since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
     ...walkins
       .filter((w) => (w.status ?? 'waiting') === 'waiting' && w.added_at)
-      .map((w) => ({ key: `w${w.id}`, id: null, booking: null, name: w.name, contactId: w.contact_id ?? null, personId: null, since: w.added_at as string, walkIn: true, at: null })),
+      .map((w) => ({ key: `w${w.id}`, id: null, booking: null, walkin: w, name: w.name, contactId: w.contact_id ?? null, personId: null, since: w.added_at as string, walkIn: true, at: null })),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
   return (
@@ -940,6 +954,12 @@ function WaitingNow({
                 {w.booking && (
                   <Button variant="outline" size="lg" loading={busy === w.id} onClick={() => w.booking && void onStep(w.booking, 'with_staff')} data-testid={`desk-waiting-start-${w.id}`}>
                     {desk.step('with_staff')}
+                    <span className="sr-only">{w.name}</span>
+                  </Button>
+                )}
+                {w.walkin && (
+                  <Button variant="outline" size="lg" onClick={() => w.walkin && onHandOver(w.walkin)} data-testid={`desk-hand-over-${w.walkin.id}`}>
+                    {t('desk.handOver', 'Hand over')}
                     <span className="sr-only">{w.name}</span>
                   </Button>
                 )}
@@ -1182,6 +1202,99 @@ function DeskActionsSheet({
 }
 
 /** Add walk-in: their name, the service, and optionally a phone and a note. */
+/** Who serves a walk-in, the free ones first; or they left without being served. */
+function HandOverDialog({ walkin, onClose, onDone }: { walkin: CalendarWalkin | null; onClose: () => void; onDone: (message: string) => void }) {
+  return (
+    <Dialog open={walkin !== null} onOpenChange={(next) => !next && onClose()}>
+      {walkin && <HandOverBody key={walkin.id} walkin={walkin} onDone={onDone} />}
+    </Dialog>
+  );
+}
+
+function HandOverBody({ walkin, onDone }: { walkin: CalendarWalkin; onDone: (message: string) => void }) {
+  const t = useTranslation('calendar');
+  const words = useCalendarWords();
+  const [staff, setStaff] = useState<CalendarWalkinStaff[] | null>(null);
+  const [chosen, setChosen] = useState('');
+  const [saving, setSaving] = useState<'hand' | 'left' | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let here = true;
+    calendarApi
+      .walkinStaff()
+      .then((people) => {
+        if (!here) return;
+        setStaff(people);
+        // Whoever they asked for if free, else the first free one.
+        const free = people.filter((p) => p.free);
+        const first = free.find((p) => p.profile_id === walkin.preferred_profile_id) ?? free[0];
+        if (first) setChosen(String(first.profile_id));
+      })
+      .catch((error) => here && setProblem(words.errorText(error, t('desk.error.step', 'That didn’t work. Try again.'))));
+    return () => {
+      here = false;
+    };
+    // Loaded once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const run = async (what: 'hand' | 'left') => {
+    const person = staff?.find((p) => String(p.profile_id) === chosen);
+    if (what === 'hand' && !person) {
+      setProblem(t('desk.handOverMissing', 'Choose who serves them.'));
+      return;
+    }
+    setSaving(what);
+    setProblem(null);
+    try {
+      if (what === 'hand' && person) {
+        const served = await calendarApi.handOverWalkin(walkin.id, person.profile_id);
+        // With someone who is free, the visit starts now; otherwise they wait for them.
+        if (person.free && served.booking_id) await calendarApi.deskStatus(served.booking_id, 'with_staff').catch(() => undefined);
+        onDone(t('desk.handedOver', '{name} is with {person}', { name: walkin.name, person: person.name }));
+      } else {
+        await calendarApi.walkinLeft(walkin.id);
+        onDone(t('desk.walkinLeftDone', '{name} left', { name: walkin.name }));
+      }
+    } catch (error) {
+      setProblem(words.errorText(error, t('desk.error.step', 'That didn’t work. Try again.')));
+      setSaving(null);
+    }
+  };
+
+  return (
+    <DialogContent data-testid="desk-hand-over-dialog">
+      <DialogHeader>
+        <DialogTitle>{t('desk.handOverTitle', 'Hand over {name}', { name: walkin.name })}</DialogTitle>
+        <DialogDescription>{walkin.service || t('desk.walkIn', 'Walk-in')}</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-1">
+        <label htmlFor="desk-hand-over-to" className="text-sm font-medium text-foreground">
+          {t('desk.handOverTo', 'Who serves them')}
+        </label>
+        <FieldSelect
+          id="desk-hand-over-to"
+          value={chosen}
+          onChange={setChosen}
+          disabled={staff === null}
+          placeholder={t('desk.handOverChoose', 'Choose someone')}
+          options={(staff ?? []).map((p) => ({ value: String(p.profile_id), label: p.label }))}
+        />
+      </div>
+      {problem && <p className="text-sm text-error-text" role="alert">{problem}</p>}
+      <DialogFooter>
+        <Button variant="outline" onClick={() => void run('left')} loading={saving === 'left'} disabled={saving !== null} data-testid="desk-walkin-left">
+          {t('desk.walkinLeft', 'They left')}
+        </Button>
+        <Button onClick={() => void run('hand')} loading={saving === 'hand'} disabled={saving !== null || staff === null} data-testid="desk-hand-over-save">
+          {t('desk.handOver', 'Hand over')}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
 function WalkinDialog({
   open,
   services,

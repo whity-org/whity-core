@@ -228,6 +228,7 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
     public function testOnlyABookingGoingAheadWithACustomerIsInvoiced(): void
     {
         $noCustomer = $this->booking('2026-11-16T10:00:00+03:00', null);
+        $this->pdo->exec("UPDATE calendar_bookings SET customer_name = '' WHERE id = {$noCustomer}");
         $this->expectCode('no_customer', fn () => $this->bookingInvoices->make(1, $noCustomer, self::AMRO));
 
         $cancelled = $this->booking('2026-11-16T11:00:00+03:00');
@@ -243,6 +244,25 @@ final class CalendarBookingInvoiceRealEngineTest extends TestCase
             self::assertStringContainsString('is not marked as a customer', $e->clientMessage);
             self::assertSame('not_customer', $e->extra['code']);
         }
+    }
+
+    public function testSomeoneWhoGaveOnlyANameBecomesACustomerAndIsInvoiced(): void
+    {
+        $id = $this->booking('2026-11-16T10:00:00+03:00', null);
+
+        $made = $this->bookingInvoices->make(1, $id, self::AMRO);
+        $contactId = $this->invoices->get(1, $made['invoice']['id'])['contact_id'];
+        self::assertNotSame(self::CUSTOMER, $contactId, 'Somebody else may have the same name');
+
+        $stmt = $this->pdo->prepare('SELECT c.name, c.is_customer, b.contact_id FROM calendar_bookings b JOIN contacts c ON c.id = b.contact_id WHERE b.id = :id');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($row);
+        self::assertSame('Example Cafe', $row['name']);
+        self::assertSame($contactId, (int) $row['contact_id']);
+
+        self::assertTrue($this->bookingInvoices->make(1, $id, self::AMRO)['repeated']);
+        self::assertSame(3, $this->rows('contacts'), 'Made once');
     }
 
     public function testAnInvoiceNotMadeFromABookingIsLeftAlone(): void

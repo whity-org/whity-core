@@ -75,7 +75,7 @@ final class WalkinQueue
                 'preferred_profile_id' => $preferred,
                 'preferred' => $preferred !== null ? ($staff[$preferred] ?? '') : '',
                 'note' => (string) $row['note'],
-                'added_at' => (string) $row['added_at'],
+                'added_at' => self::instant($row['added_at']),
                 'waited_minutes' => $added === false ? 0 : max(0, intdiv($now - $added, 60)),
             ];
         }
@@ -266,6 +266,9 @@ final class WalkinQueue
         foreach (['id', 'tenant_id', 'service_id', 'preferred_profile_id', 'assigned_profile_id', 'booking_id', 'contact_id', 'added_by_profile_id', 'legacy_id'] as $key) {
             $row[$key] = isset($row[$key]) ? (int) $row[$key] : null;
         }
+        foreach (['added_at', 'assigned_at', 'left_at'] as $key) {
+            $row[$key] = self::instant($row[$key] ?? null);
+        }
 
         return $row;
     }
@@ -327,6 +330,14 @@ final class WalkinQueue
     private function now(): DateTimeImmutable
     {
         return $this->clock !== null ? ($this->clock)() : $this->booking->now();
+    }
+
+    /** A stored UTC time with its zone, so a browser in Amman doesn't read it three hours off. */
+    private static function instant(mixed $value): ?string
+    {
+        $at = is_string($value) && $value !== '' ? strtotime($value . ' UTC') : false;
+
+        return $at === false ? null : gmdate('Y-m-d\TH:i:s\Z', $at);
     }
 
     private static function int(mixed $value): ?int
