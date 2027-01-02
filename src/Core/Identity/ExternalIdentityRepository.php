@@ -30,6 +30,9 @@ use PDO;
  */
 final class ExternalIdentityRepository
 {
+    /** `linked_via` of a link made because an email address matched, for AI apps (WHIT-2340). NULL is every other link. */
+    public const VIA_AI_APP = 'ai_app';
+
     private PDO $db;
 
     public function __construct(PDO $db)
@@ -53,6 +56,8 @@ final class ExternalIdentityRepository
      * recording that it did. On a duplicate the INSERT throws before the stamp,
      * which is correct — nothing was linked.
      *
+     * @param string|null $linkedVia {@see self::VIA_AI_APP}, or null when the person linked it or signed in with it.
+     *
      * @return int The new row's id.
      */
     public function link(
@@ -62,11 +67,12 @@ final class ExternalIdentityRepository
         string $subject,
         ?string $email = null,
         ?int $providerId = null,
+        ?string $linkedVia = null,
     ): int {
         $stmt = $this->db->prepare(
             'INSERT INTO external_identities
-                 (profile_id, provider_id, provider_key, issuer, subject, email, linked_at, created_at)
-             VALUES (:profile_id, :provider_id, :provider_key, :issuer, :subject, :email, NOW(), NOW())'
+                 (profile_id, provider_id, provider_key, issuer, subject, email, linked_via, linked_at, created_at)
+             VALUES (:profile_id, :provider_id, :provider_key, :issuer, :subject, :email, :linked_via, NOW(), NOW())'
         );
         $stmt->execute([
             ':profile_id'   => $profileId,
@@ -75,6 +81,7 @@ final class ExternalIdentityRepository
             ':issuer'       => $issuer,
             ':subject'      => $subject,
             ':email'        => $email,
+            ':linked_via'   => $linkedVia,
         ]);
         $id = (int) $this->db->lastInsertId();
 
@@ -167,6 +174,22 @@ final class ExternalIdentityRepository
     }
 
     /**
+     * The person linked this account themselves, so a link made because their
+     * address matched is theirs from now on (WHIT-2340).
+     *
+     * @return bool False when it was an ordinary link already, or is not theirs.
+     */
+    public function linkedByHand(int $id, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE external_identities SET linked_via = NULL WHERE id = :id AND profile_id = :profile_id AND linked_via IS NOT NULL'
+        );
+        $stmt->execute([':id' => $id, ':profile_id' => $profileId]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
      * Record that this external identity was just used to sign in.
      *
      * @return int Rows affected (1 on success, 0 if id not found).
@@ -222,6 +245,7 @@ final class ExternalIdentityRepository
             'issuer'        => (string) $row['issuer'],
             'subject'       => (string) $row['subject'],
             'email'         => $row['email'] !== null ? (string) $row['email'] : null,
+            'linked_via'    => isset($row['linked_via']) ? (string) $row['linked_via'] : null,
             'linked_at'     => (string) $row['linked_at'],
             'last_login_at' => $row['last_login_at'] !== null ? (string) $row['last_login_at'] : null,
             'created_at'    => (string) $row['created_at'],

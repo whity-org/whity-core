@@ -26,6 +26,12 @@ export interface TrailEvent {
   occurred_at: string;
 }
 
+/** The days the issued document shows instead of the ones the applicant wrote. */
+export interface CertificateDates {
+  start: { wrote: string; printed: string } | null;
+  end: { wrote: string; printed: string } | null;
+}
+
 export interface GuidedRoute extends DocumentRoute {
   guided?: boolean;
   can_send_back?: boolean;
@@ -34,7 +40,7 @@ export interface GuidedRoute extends DocumentRoute {
   my_item?: { step_id: number; on_behalf_of: string | null } | null;
   finalisation?: { status: 'waiting' | 'done' | 'failed' } | null;
   /** Somebody prints and signs it by hand; the applicant hears of an approval only then (WHIT-1866). */
-  certificate?: { approved: boolean; told_at: string | null; told_by: number | null; place: string | null; can_tell: boolean } | null;
+  certificate?: { approved: boolean; told_at: string | null; told_by: number | null; place: string | null; can_tell: boolean; dates?: CertificateDates | null } | null;
   trail: TrailEvent[];
   recipients: RouteRecipient[];
   changes: {

@@ -139,6 +139,7 @@ final class AuditExportFields
         'feed.key.used' => ['day'],
         'form.suggestions_changed' => ['questions'],
         'form_submission.route_moved' => ['from_route_id', 'to_route_id', 'route_template_id'],
+        'forms.certificate_dates_set' => ['route_id', 'document_id', 'start_wrote', 'start_printed', 'end_wrote', 'end_printed'],
         'forms.certificate_paper' => ['profile_id', 'route_id', 'printed', 'signed'],
         'forms.certificate_ready' => ['profile_id', 'route_id'],
         'forms.responses_exported' => ['profile_id', 'rows'],

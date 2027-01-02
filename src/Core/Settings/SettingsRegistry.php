@@ -175,6 +175,17 @@ final class SettingsRegistry
     public const SIGN_IN_LINK_EN = 'auth.sign_in_link_en';
     public const SIGN_IN_LINK_AR = 'auth.sign_in_link_ar';
     public const SIGN_IN_LINK_MAX = 60;
+    // Matching people by email for their AI apps (WHIT-2340). Global/operator-level.
+    // When 'true', the operator's sign-in provider may read who belongs to a
+    // workspace here (name, email and language), and an AI app somebody allows
+    // there works for them without linking first when both sides have proved the
+    // same address. Never for administrators, people with two-step or the System
+    // workspace. Default 'false'. See Core\Identity\AiAppMatch.
+    public const AI_APP_EMAIL_MATCH = 'auth.ai_app_email_match';
+
+    // Whose people that covers: 'members' (default) or 'members_customers'.
+    // Anything else that is stored means members only.
+    public const AI_APP_EMAIL_MATCH_WHO = 'auth.ai_app_email_match_who';
 
     // Self-service workspace on a first federated sign-in. Global/operator-level.
     // When 'true', a person who signs in through an OPERATOR (global-trust,
@@ -1413,6 +1424,8 @@ final class SettingsRegistry
         self::SIGN_IN_LINK_URL,
         self::SIGN_IN_LINK_EN,
         self::SIGN_IN_LINK_AR,
+        self::AI_APP_EMAIL_MATCH,
+        self::AI_APP_EMAIL_MATCH_WHO,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
@@ -1532,6 +1545,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_LINK_ONLY,
+        self::AI_APP_EMAIL_MATCH,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
@@ -1639,6 +1653,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::AI_APP_EMAIL_MATCH_WHO => ['members', 'members_customers'],
         self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
         self::DOCUMENTS_WHITY_CREDIT => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
@@ -1732,6 +1747,8 @@ final class SettingsRegistry
         self::SIGN_IN_LINK_URL => '',
         self::SIGN_IN_LINK_EN => '',
         self::SIGN_IN_LINK_AR => '',
+        self::AI_APP_EMAIL_MATCH => 'false',
+        self::AI_APP_EMAIL_MATCH_WHO => 'members',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
@@ -2414,6 +2431,8 @@ final class SettingsRegistry
             self::SIGN_IN_LINK_URL => \Whity\Core\Identity\SignInServices::isLinkAddress($value) || $value === ''
                 ? null
                 : self::SIGN_IN_LINK_URL . ' must be a path on this site that starts with /, or an https:// address.',
+            self::AI_APP_EMAIL_MATCH => self::validateBoolean($value, self::AI_APP_EMAIL_MATCH),
+            self::AI_APP_EMAIL_MATCH_WHO => self::validateEnum($key, $value),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),

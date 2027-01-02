@@ -98,6 +98,36 @@ final class TwoFactorPolicyResolverRealEngineTest extends TestCase
         );
     }
 
+    /** One question about many people has the answers of many questions (WHIT-2340). */
+    public function testAskingAboutManyPeopleAgreesWithAskingAboutEach(): void
+    {
+        $above = $this->seedOu(null);
+        $below = $this->seedOu($above);
+        $beside = $this->seedOu(null);
+        $people = [];
+        foreach ([null, null, $above, $below, $below, $beside, $beside] as $ou) {
+            $people[$this->seedProfile($ou)] = $ou;
+        }
+        $each = fn (): array => array_values(array_filter(array_keys($people), fn (int $id): bool => $this->resolver()->isEnforced(self::TENANT_ID, $id, $people[$id])));
+        $many = function () use ($people): array {
+            $ids = $this->resolver()->enforcedAmong(self::TENANT_ID, $people);
+            sort($ids);
+
+            return $ids;
+        };
+
+        self::assertSame([], $many());
+        $ids = array_keys($people);
+        $this->insertPolicy('user', $ids[1], 5);
+        $this->insertPolicy('user', $ids[6], 0);
+        self::assertSame([$ids[1], $ids[6]], $many());
+        $this->insertPolicy('ou', $above, 5);
+        self::assertSame($each(), $many());
+        self::assertCount(5, $many());
+        $this->insertPolicy('tenant', null, 5);
+        self::assertSame($ids, $many());
+    }
+
     public function testStrictestDeadlineWinsAcrossOverlappingPolicies(): void
     {
         $ouId = $this->seedOu(null);

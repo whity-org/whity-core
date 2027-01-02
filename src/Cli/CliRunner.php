@@ -43,6 +43,8 @@ class CliRunner
         'forms:suggestions' => 'Whity\\Cli\\Commands\\FormsSuggestionsCommand',
         // WHIT-1590: addresses held by more than one account, left for the operator by migration 432.
         'identity:duplicate-emails' => 'Whity\Cli\Commands\IdentityDuplicateEmailsCommand',
+        // WHIT-2340: in numbers, what matching people by email for AI apps would do.
+        'identity:ai-app-match' => 'Whity\Cli\Commands\IdentityAiAppMatchCommand',
         // WHIT-1318: account balances recomputed from the ledger, and its hash chain checked.
         'accounting:rebuild-balances' => 'Whity\Cli\Commands\AccountingRebuildBalancesCommand',
         'accounting:verify-chain' => 'Whity\Cli\Commands\AccountingVerifyChainCommand',
@@ -277,6 +279,7 @@ class CliRunner
         echo "  plugin     Manage plugins (list, enable, disable, reload)\n";
         echo "  tenant     Manage tenants (list, create, update, delete)\n";
         echo "  handles:check List what migration 356 does to each workspace's @handle, without writing\n";
+        echo "  identity:ai-app-match     Count who would be shared and matched by email for AI apps (changes nothing)\n";
         echo "  identity:duplicate-emails List addresses held by more than one account (merges nothing)\n";
         echo "  totp       TOTP secret maintenance (reencrypt legacy secrets)\n";
         echo "  auth       Sign-in switches (password-sign-in status|on|off, the break-glass)\n";

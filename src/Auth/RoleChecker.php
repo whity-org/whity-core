@@ -610,6 +610,40 @@ class RoleChecker
     }
 
     /**
+     * The roles somebody placed like this has: their own, and every role on
+     * their OU and the OUs above it (WHIT-2340).
+     *
+     * @return list<int>
+     */
+    public function roleIdsAt(int $tenantId, ?int $roleId, ?int $ouId): array
+    {
+        $roleIds = $ouId === null ? [] : $this->getOuChainRoleIds($ouId, $tenantId);
+        if ($roleId !== null) {
+            $roleIds[] = $roleId;
+        }
+
+        return array_values(array_unique($roleIds));
+    }
+
+    /**
+     * What these roles give in one workspace, with what an operator approved
+     * for them there (WHIT-1592). Nobody's own limits are applied: that is
+     * {@see self::getEffectivePermissionsForProfile()}.
+     *
+     * @param list<int> $roleIds
+     * @return list<string>
+     */
+    public function permissionsOfRoles(array $roleIds, int $tenantId): array
+    {
+        $permissions = $this->workspaceApprovedPermissions($roleIds, $tenantId);
+        foreach ($roleIds as $roleId) {
+            array_push($permissions, ...$this->getEffectivePermissionsForRole($roleId, $tenantId));
+        }
+
+        return array_values(array_unique($permissions));
+    }
+
+    /**
      * WHERE a profile holds each of its permissions in a tenant (#2224).
      *
      * `null` means tenant-wide: the permission comes from a membership's own

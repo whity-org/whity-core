@@ -82220,6 +82220,108 @@
                 ]
             }
         },
+        "/api/v1/identity/people": {
+            "get": {
+                "operationId": "get_api_v1_identity_people",
+                "summary": "List the people the sign-in provider may know, a page at a time",
+                "tags": [
+                    "auth"
+                ],
+                "description": "Called by the authorization server with a JWT as for the workspace list, with header `typ` `whity-people+jwt` and `aud` exactly APP_URL + /api/v1/identity/people, without the query. Active people with an active membership, and with a customer one when the operator chose that, and an address they have shown they hold. Never anybody of the system workspace, or a service account.",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "description": "The `next` of the page before.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "People on a page, at most 200, which is also the default.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of people, in a steady order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityPeopleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "after or limit is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired assertion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "OAuth is not configured, or the operator does not match people by email",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/imports/from/{source}/{file}": {
             "get": {
                 "operationId": "get_api_v1_imports_from_source_file",
@@ -122252,6 +122354,88 @@
                 ]
             }
         },
+        "/api/v1/oauth/link": {
+            "post": {
+                "operationId": "post_api_v1_oauth_link",
+                "summary": "Link a person who agreed at the sign-in provider, so their AI apps work here",
+                "tags": [
+                    "auth"
+                ],
+                "description": "Called by the authorization server with `Authorization: Bearer <assertion>` and no body: a JWT as for the workspace list, with header `typ` `whity-link+jwt`, `aud` exactly APP_URL + /api/v1/oauth/link, `exp` at most 60 seconds after `iat`, a `jti` of at most 64 characters that works once, `sub`, `email` and `email_verified: true`. The account is linked when the address safely belongs to one person here. `linked: false` never says why. After a 503 call again with a new `jti`.",
+                "responses": {
+                    "200": {
+                        "description": "Whether the person is linked now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OAuthLinkResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid, expired or used assertion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "OAuth is not configured, or the operator does not match people by email",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Nothing was saved; try again with a new assertion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/oauth/workspaces": {
             "get": {
                 "operationId": "get_api_v1_oauth_workspaces",
@@ -122259,7 +122443,7 @@
                 "tags": [
                     "auth"
                 ],
-                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.",
+                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. While the operator lets people be matched by email, the assertion may carry `email` with `email_verified: true`; an unlinked subject who can be matched is `linked: false` with `linkable: true` and their workspaces, and nothing is saved. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.",
                 "responses": {
                     "200": {
                         "description": "Whether the subject is linked, and its active workspaces",
@@ -166257,6 +166441,82 @@
                 ]
             }
         },
+        "/api/v1/settings/ai-app-match": {
+            "get": {
+                "operationId": "get_api_v1_settings_ai_app_match",
+                "summary": "Count who would be shared and matched by email for AI apps, and who links by hand and why, for both choices (system workspace only)",
+                "tags": [
+                    "settings"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The counts, without names",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AiAppMatchCountsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/settings/customer-area": {
             "get": {
                 "operationId": "get_api_v1_settings_customer_area",
@@ -195244,6 +195504,82 @@
                         },
                         "required": [
                             "revokedCredentials"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AiAppMatchCounts": {
+                "type": "object",
+                "properties": {
+                    "shared": {
+                        "type": "integer",
+                        "description": "People whose name, email address and language the provider could read."
+                    },
+                    "match": {
+                        "type": "integer"
+                    },
+                    "linked": {
+                        "type": "integer"
+                    },
+                    "by_hand": {
+                        "type": "object",
+                        "properties": {
+                            "operator": {
+                                "type": "integer"
+                            },
+                            "administrator": {
+                                "type": "integer"
+                            },
+                            "two_step": {
+                                "type": "integer"
+                            },
+                            "other_account": {
+                                "type": "integer"
+                            },
+                            "address": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "operator",
+                            "administrator",
+                            "two_step",
+                            "other_account",
+                            "address"
+                        ]
+                    }
+                },
+                "required": [
+                    "shared",
+                    "match",
+                    "linked",
+                    "by_hand"
+                ]
+            },
+            "AiAppMatchCountsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "provider": {
+                                "type": "boolean",
+                                "description": "Whether AI apps sign in at a provider here at all."
+                            },
+                            "members": {
+                                "$ref": "#/components/schemas/AiAppMatchCounts"
+                            },
+                            "members_customers": {
+                                "$ref": "#/components/schemas/AiAppMatchCounts"
+                            }
+                        },
+                        "required": [
+                            "provider",
+                            "members",
+                            "members_customers"
                         ]
                     }
                 },
@@ -226014,6 +226350,49 @@
                     "data"
                 ]
             },
+            "IdentityPeopleResponse": {
+                "type": "object",
+                "properties": {
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/IdentityPerson"
+                        }
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "people",
+                    "next"
+                ]
+            },
+            "IdentityPerson": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "language"
+                ]
+            },
             "IdentityProvider": {
                 "type": "object",
                 "properties": {
@@ -234434,13 +234813,18 @@
                     },
                     "from_workspace": {
                         "type": "boolean"
+                    },
+                    "stopped": {
+                        "type": "boolean",
+                        "description": "AI apps can no longer use this link: it was made because an email address matched, and this person must link by hand now."
                     }
                 },
                 "required": [
                     "id",
                     "provider_key",
                     "linked_at",
-                    "from_workspace"
+                    "from_workspace",
+                    "stopped"
                 ]
             },
             "MeIdentityListResponse": {
@@ -237890,6 +238274,17 @@
                     "push"
                 ]
             },
+            "OAuthLinkResponse": {
+                "type": "object",
+                "properties": {
+                    "linked": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "linked"
+                ]
+            },
             "OAuthWorkspace": {
                 "type": "object",
                 "properties": {
@@ -237924,6 +238319,10 @@
                     },
                     "several": {
                         "type": "boolean"
+                    },
+                    "linkable": {
+                        "type": "boolean",
+                        "description": "Only ever true, and only there, when the person can be matched by email: call the link route after they agree."
                     }
                 },
                 "required": [
@@ -259140,6 +259539,49 @@
                                     "button"
                                 ],
                                 "nullable": true
+                            },
+                            "dates": {
+                                "type": "object",
+                                "properties": {
+                                    "start": {
+                                        "type": "object",
+                                        "properties": {
+                                            "wrote": {
+                                                "type": "string"
+                                            },
+                                            "printed": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "wrote",
+                                            "printed"
+                                        ],
+                                        "nullable": true
+                                    },
+                                    "end": {
+                                        "type": "object",
+                                        "properties": {
+                                            "wrote": {
+                                                "type": "string"
+                                            },
+                                            "printed": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "wrote",
+                                            "printed"
+                                        ],
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "start",
+                                    "end"
+                                ],
+                                "nullable": true,
+                                "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                             }
                         },
                         "required": [
@@ -259148,7 +259590,8 @@
                             "told",
                             "paper",
                             "emailed",
-                            "email"
+                            "email",
+                            "dates"
                         ]
                     }
                 },
@@ -261083,6 +261526,49 @@
                                                         "can_tell": {
                                                             "type": "boolean",
                                                             "description": "Whether the caller may say that it is signed and ready."
+                                                        },
+                                                        "dates": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "start": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "wrote": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "printed": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "wrote",
+                                                                        "printed"
+                                                                    ],
+                                                                    "nullable": true
+                                                                },
+                                                                "end": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "wrote": {
+                                                                            "type": "string"
+                                                                        },
+                                                                        "printed": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "wrote",
+                                                                        "printed"
+                                                                    ],
+                                                                    "nullable": true
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "start",
+                                                                "end"
+                                                            ],
+                                                            "nullable": true,
+                                                            "description": "The days the applicant wrote and the days the issued document shows, where the approval set another. Null when it shows what they wrote."
                                                         }
                                                     },
                                                     "required": [
@@ -261090,7 +261576,8 @@
                                                         "told_at",
                                                         "told_by",
                                                         "place",
-                                                        "can_tell"
+                                                        "can_tell",
+                                                        "dates"
                                                     ],
                                                     "nullable": true,
                                                     "description": "Null unless the route ends with a certificate signed by hand."

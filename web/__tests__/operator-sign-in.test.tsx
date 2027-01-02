@@ -120,6 +120,16 @@ describe('linking Whity ID in Settings › Security', () => {
 
       expect(await screen.findByText('Whity ID')).toBeInTheDocument();
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('identity-link-stopped')).not.toBeInTheDocument();
+    });
+
+    it('says when AI apps can no longer use an account that was linked automatically, and offers linking it', async () => {
+      answers([], [whityId], [{ id: 1, provider_key: 'whity_id', email: 'a@acme.test', from_workspace: false, stopped: true }]);
+      render(<IdentityLinkCard />);
+
+      expect(await screen.findByTestId('identity-link-stopped')).toHaveTextContent(/you must link it yourself/);
+      expect(screen.getByRole('link', { name: 'Link Whity ID' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
     });
 
     test('shows nothing when nothing may be linked', async () => {

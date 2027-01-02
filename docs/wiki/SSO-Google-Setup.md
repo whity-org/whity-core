@@ -164,6 +164,33 @@ own workspace. Then:
 - Password sign-in can't be turned off while SSO is off: a linked account is no
   way in.
 
+### Matching people by email for AI apps
+
+Without this, each person links their provider account themselves before an AI
+app can work for them. `auth.ai_app_email_match`, off by default, lets the
+installation do it when they allow the app at the provider and have confirmed the
+same email address there and here. It works while `auth.sso_enabled` or
+`auth.sso_link_only` is on.
+
+- **It shares personal data.** The provider can read the name, email address and
+  language of everybody who is a member of a workspace here and has confirmed
+  their address. With `auth.ai_app_email_match_who` set to `members_customers`,
+  customers too. Turn it on only if your privacy notice allows it.
+- The settings page shows, without names and before you turn it on, how many people
+  each choice shares, how many would be matched, and how many link their account
+  themselves and why. `whity-cli identity:ai-app-match` prints the same.
+- Administrators, people with two-step or who must turn it on, members of the platform's own workspace
+  and people linked to another account are never matched.
+- Somebody matched who later becomes an administrator, joins the platform's own
+  workspace or has or must turn on two-step has to link the account themselves before AI apps
+  work for them again. My settings › Password and two-step tells them.
+- It makes no account and signs nobody in. With SSO on, the link is also a way to
+  sign in with the provider, like any other link.
+- Turning it off stops the sharing and the matching. Links already made stay until
+  the person removes them.
+
+The calls are in [MCP-Server](MCP-Server.md#matching-people-by-email-whit-2340).
+
 ---
 
 ## Step 4 — Sign in
@@ -210,7 +237,9 @@ claim on the email's domain. A tenant IdP can never reach another tenant.
 | Setting | Default | Effect |
 |---|---|---|
 | `auth.sso_enabled` | `true` | Master SSO kill-switch. |
-| `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See below. |
+| `auth.sso_link_only` | `false` | Read only while SSO is off: signed-in people may still link their account at the operator's provider, for AI apps. It opens nothing else. See above. |
+| `auth.ai_app_email_match` | `false` | The operator's provider may read who belongs here, and people are linked for AI apps when both sides have confirmed the same address. See above. |
+| `auth.ai_app_email_match_who` | `members` | Whose people that covers: `members`, or `members_customers`. |
 | `auth.sign_in_order` | empty | Provider keys with commas between them, first one first. |
 | `auth.sign_in_note_en`, `auth.sign_in_note_ar` | empty | The line under the buttons. |
 | `auth.sign_in_link_url`, `auth.sign_in_link_en`, `auth.sign_in_link_ar` | empty | The link beside that line: its address and its words. |

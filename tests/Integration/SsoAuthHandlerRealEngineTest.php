@@ -1024,6 +1024,29 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertArrayNotHasKey('user', json_decode($res->getBody(), true) ?? [], 'no session is minted');
     }
 
+    public function testLinkingByHandMakesAMatchedLinkThePersonsOwn(): void
+    {
+        $links = new ExternalIdentityRepository($this->pdo);
+        $id = $links->link($this->profileId, 'google', self::ISSUER, 'wid-sub-1', 'amro@acme.test', linkedVia: ExternalIdentityRepository::VIA_AI_APP);
+        $audited = fn (): int => (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.identity.linked'");
+
+        // Another account there is refused as before, and changes nothing.
+        $this->primeLinkFlow('wid-sub-2');
+        $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+        self::assertStringContainsString('identity_link=already_linked', $this->location($res));
+        self::assertSame(ExternalIdentityRepository::VIA_AI_APP, $links->findByProfileId($this->profileId)[0]['linked_via']);
+
+        foreach ([1, 1] as $entries) {
+            $this->primeLinkFlow('wid-sub-1');
+            $res = $this->linkHandler()->callback(new Request('GET', '/api/v1/auth/sso/google/callback', [], ''), ['provider' => 'google']);
+
+            self::assertStringContainsString('identity_link=linked', $this->location($res));
+            $rows = $links->findByProfileId($this->profileId);
+            self::assertSame([[$id, null]], array_map(static fn (array $r): array => [$r['id'], $r['linked_via']], $rows));
+            self::assertSame($entries, $audited(), 'once, when it became theirs');
+        }
+    }
+
     public function testAProviderAccountLinkedToSomebodyElseIsRefused(): void
     {
         $this->exec("INSERT INTO profiles (display_name, password_hash, two_factor_enabled, token_epoch, created_at, updated_at)

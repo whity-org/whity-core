@@ -56,6 +56,47 @@ final class TwoFactorPolicyResolver
     }
 
     /**
+     * Which of these people {@see self::isEnforced()} holds for in one
+     * workspace, without asking once for each of thousands (WHIT-2340). Every
+     * yes is its answer. It is asked once per unit for nobody in particular,
+     * which settles everybody placed there, and then only for people a policy
+     * names.
+     *
+     * @param array<int, int|null> $people profile id => their OU id, or null
+     * @return list<int>
+     */
+    public function enforcedAmong(int $tenantId, array $people): array
+    {
+        $byUnit = [];
+        foreach ($people as $profileId => $ouId) {
+            $byUnit[$ouId ?? 0][] = $profileId;
+        }
+        $enforced = [];
+        $named = null;
+        foreach ($byUnit as $ouId => $profileIds) {
+            if ($this->isEnforced($tenantId, 0, $ouId === 0 ? null : $ouId)) {
+                array_push($enforced, ...$profileIds);
+                continue;
+            }
+            $inUnit = array_flip($profileIds);
+            $named ??= array_map(
+                static fn(array $row): int => (int) $row['scope_id'],
+                $this->db->query(
+                    "SELECT scope_id FROM two_factor_policies WHERE tenant_id = :tenantId AND scope_type = 'user'",
+                    [':tenantId' => $tenantId]
+                )->fetchAll()
+            );
+            foreach ($named as $profileId) {
+                if (isset($inUnit[$profileId]) && $this->isEnforced($tenantId, $profileId, $ouId === 0 ? null : $ouId)) {
+                    $enforced[] = $profileId;
+                }
+            }
+        }
+
+        return $enforced;
+    }
+
+    /**
      * The strictest (earliest) enrollment deadline across every applicable
      * policy, as a unix timestamp, or null when no policy applies.
      *

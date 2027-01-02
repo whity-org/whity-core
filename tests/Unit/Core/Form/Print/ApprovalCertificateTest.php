@@ -62,6 +62,46 @@ final class ApprovalCertificateTest extends TestCase
         self::assertSame([], ApprovalCertificate::config(['valid_months' => null]));
     }
 
+    /**
+     * WHIT-2345: nobody starts before they are approved. The decision is at 23:30
+     * UTC, which is already the next day where the workspace is.
+     *
+     * @param array<string, mixed> $answers
+     * @param array<string, mixed> $printed
+     */
+    #[DataProvider('startsAndEnds')]
+    public function testAnApprovalStartsNoEarlierThanItWasIssuedAndEndsAYearAfter(array $answers, array $printed): void
+    {
+        $config = ApprovalCertificate::config(['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]);
+        $labels = new \Whity\Core\Form\Print\FormPrintLabels('en', 'Asia/Amman');
+
+        self::assertSame($printed, ApprovalCertificate::datesWhenIssued($config, $answers, '2027-01-02 23:30:00', $labels));
+        self::assertSame($answers, ApprovalCertificate::datesWhenIssued([], $answers, '2027-01-02 23:30:00', $labels), 'only where the template asks for it');
+        self::assertSame($answers, ApprovalCertificate::datesWhenIssued($config, $answers, null, $labels), 'nothing is decided yet');
+    }
+
+    public function testWhatWasChangedIsSaidForTheHistory(): void
+    {
+        $config = ApprovalCertificate::config(['valid_months' => 12, 'dates' => ['start' => 'from', 'end' => 'until']]);
+        $wrote = ['from' => '2026-12-01', 'until' => '2027-06-01'];
+
+        self::assertSame([], ApprovalCertificate::datesSet($config, $wrote, $wrote));
+        self::assertSame(['start_wrote' => '2026-12-01', 'start_printed' => '2027-01-03'], ApprovalCertificate::datesSet($config, $wrote, ['from' => '2027-01-03'] + $wrote));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function startsAndEnds(): iterable
+    {
+        yield 'passed, and the end is still ahead' => [['from' => '2026-12-01', 'until' => '2027-06-01'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
+        yield 'both passed' => [['from' => '2026-10-01', 'until' => '2026-12-31'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
+        yield 'it would end the day it starts' => [['from' => '2027-01-02', 'until' => '2027-01-03'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
+        yield 'the day itself' => [['from' => '2027-01-03', 'until' => '2027-02-01'], ['from' => '2027-01-03', 'until' => '2028-01-03']];
+        yield 'starts later, and still ends a year from the issue' => [['from' => '2027-03-01', 'until' => '2028-06-01'], ['from' => '2027-03-01', 'until' => '2028-01-03']];
+        yield 'starts after the approval has ended' => [['from' => '2028-02-01', 'until' => '2028-09-01'], ['from' => '2028-02-01', 'until' => '2028-09-01']];
+        yield 'no start answered' => [['from' => '', 'until' => '2026-01-01'], ['from' => '', 'until' => '2028-01-03']];
+        yield 'not asked' => [['title' => 'Bread'], ['title' => 'Bread']];
+    }
+
     public function testTheFormalCertificatesOwnOptions(): void
     {
         $signer = ['label' => 'Committee member'];
@@ -117,6 +157,9 @@ final class ApprovalCertificateTest extends TestCase
         yield 'valid for no time' => [['valid_months' => 0], 'from 1 to 120'];
         yield 'valid for longer than fits' => [['valid_months' => ApprovalCertificate::VALID_MONTHS_MAX + 1], 'from 1 to 120'];
         yield 'a validity in words' => [['valid_months' => '12'], 'whole number of months'];
+        yield 'dates without a start' => [['valid_months' => 12, 'dates' => ['end' => 'until']], '{start, end?}'];
+        yield 'dates with something else' => [['dates' => ['start' => 'from', 'middle' => 'x']], '{start, end?}'];
+        yield 'an end nobody can work out' => [['dates' => ['start' => 'from', 'end' => 'until']], 'needs \'certificate.valid_months\''];
         yield 'a row naming three' => [['rows' => [['label' => 'Period', 'fields' => ['a', 'b', 'c']]]], 'must name one question'];
     }
 
